@@ -206,13 +206,44 @@ function ratingLogCard({ stars, rater, number = null, staff = null, category = n
     ]);
 }
 
+// Readable .txt transcripts: names instead of <@id>, card text instead of "(file)"
+function txWho(ch, id) {
+    const m = ch?.guild?.members?.cache?.get(id);
+    return '@' + (m?.displayName || m?.user?.username || ch?.client?.users?.cache?.get(id)?.username || id);
+}
+function txText(m) {
+    const parts = [];
+    if (m.content) parts.push(m.content);
+    const walk = (c) => {
+        if (!c) return;
+        const type = c.type ?? c.data?.type;
+        const content = c.content ?? c.data?.content;
+        if (type === 10 && content) parts.push(content);
+        (c.components || []).forEach(walk);
+        if (c.accessory) walk(c.accessory);
+    };
+    (m.components || []).forEach(walk);
+    (m.embeds || []).forEach(e => { if (e.title) parts.push(e.title); if (e.description) parts.push(e.description); });
+    if (m.attachments) m.attachments.forEach(a => parts.push(`[attachment: ${a.name}]`));
+    let text = parts.join('\n');
+    text = text
+        .replace(/<@!?(\d+)>/g, (_, id) => txWho(m.channel, id))
+        .replace(/<@&(\d+)>/g, (_, id) => '@' + (m.guild?.roles?.cache?.get(id)?.name || 'role'))
+        .replace(/<#(\d+)>/g, (_, id) => '#' + (m.guild?.channels?.cache?.get(id)?.name || 'channel'))
+        .replace(/<a?:(\w+):\d+>/g, ':$1:')
+        .replace(/<t:(\d+)(:\w)?>/g, (_, s) => new Date(s * 1000).toISOString().slice(0, 16).replace('T', ' '))
+        .replace(/^#+ /gm, '')
+        .replace(/\n+/g, '\n    ');
+    return text.trim() || '(empty)';
+}
+
 async function saveTx(ch, tk, closer, client, s, kind = 'closed', by = null) {
     const lang = pickLang(client, s?.guildId, null) || 'en';
     try {
         const fetched = await ch.messages.fetch({limit:100}).catch(()=>new Map());
         const msgs = [...fetched.values()].reverse();
-        const lines=[]; lines.push(`= TICKET LOG =`,`#${tk.number||'?'} | ${tk.category||'?'}`,`By: ${tk.creatorTag||'?'} | ${new Date(tk.createdAt).toISOString()}`,`Claimed: ${tk.claimedBy?`<@${tk.claimedBy}>`:'No'} | Closed: ${closer?`<@${closer}>`:'?'}`,`${'='.repeat(40)}`);
-        msgs.forEach(m=>{const d=new Date(m.createdTimestamp).toISOString().slice(0,19).replace('T',' ');lines.push(`[${d}] ${m.author.tag}: ${m.content||'(file)'}`);});
+        const lines=[]; lines.push(`= TICKET LOG =`,`#${tk.number||'?'} | ${tk.category||'?'}`,`By: ${tk.creatorTag||'?'} | ${new Date(tk.createdAt).toISOString()}`,`Claimed: ${tk.claimedBy?txWho(ch,tk.claimedBy):'No'} | Closed: ${closer?txWho(ch,closer):(kind==='auto'?'automatically (inactivity)':kind==='saved'?'still open':'?')} | ${new Date().toISOString().slice(0,19).replace('T',' ')}`,`${'='.repeat(40)}`);
+        msgs.forEach(m=>{const d=new Date(m.createdTimestamp).toISOString().slice(0,19).replace('T',' ');lines.push(`[${d}] ${m.author.tag}: ${txText(m)}`);});
         const tx=lines.join('\n'); const tcid=s?.ticketTranscriptChannel;
         const file=`ticket-${tk.number||ch.id}.txt`;
         if(tcid){try{const tc=await client.channels.fetch(tcid);if(tc?.guildId===tk.guildId&&(tc.type===ChannelType.GuildText||tc.type===5)){

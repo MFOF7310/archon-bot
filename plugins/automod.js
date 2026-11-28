@@ -1559,9 +1559,6 @@ async function handleAdminButton(interaction, client) {
 
     // ── Raid ──
     if (id === 'automod_raid_enable' || id === 'automod_raid_disable') {
-        if (!require('./premium.js').isPremium(client.db, interaction.guild.id)) {
-            return interaction.reply({ content: _T('admin_raidPremiumRequired'), flags: 64 });
-        }
         const en = id === 'automod_raid_enable' ? 1 : 0;
         client.db.prepare('UPDATE server_settings SET raid_enabled = ? WHERE guild_id = ?').run(en, interaction.guild.id);
         return interaction.update(buildRaidCard(client, interaction.guild, client.db));

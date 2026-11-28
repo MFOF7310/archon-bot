@@ -257,7 +257,7 @@ async function postVerifyPanel(client, db, guild, ch, lang) {
 function gateActive(guild, db) {
     try {
         const s = settingsOf(db, guild.id);
-        if (!s.verify_enabled || !isPremium(db, guild.id)) return false;
+        if (!s.verify_enabled) return false;
         const roles = Object.values(rolesOf(guild, s)).filter(Boolean);
         return roles.length > 0 && !roles.some((r) => validateVerifyRole(guild, r, null));
     } catch { return false; }
@@ -294,7 +294,7 @@ function adminView(client, guild, lang, where, notice) {
         const code = r && validateVerifyRole(guild, r, null);
         if (code) problems.push(`${icon('warn', where)} ${r} · ${guardText(code, r, lang)}`);
     }
-    const state = !s.verify_enabled ? 'off' : !premium ? 'paused' : (!vRole && !uRole) ? 'incomplete' : problems.length ? 'blocked' : 'on';
+    const state = !s.verify_enabled ? 'off' : (!vRole && !uRole) ? 'incomplete' : problems.length ? 'blocked' : 'on';
     const stateIcon = { on: 'on', off: 'off', paused: 'warn', incomplete: 'warn', blocked: 'warn' }[state];
     const panel = s.verify_panel_channel_id && guild.channels.cache.get(s.verify_panel_channel_id);
     const kick = s.verify_kick_days > 0 ? T(lang, 'kickMins', { mins: s.verify_kick_days }) : T(lang, 'kickOff');
@@ -316,7 +316,6 @@ function adminView(client, guild, lang, where, notice) {
             ...problems,
         ].join('\n') },
     ];
-    if (!premium) items.push({ text: `${icon('star', where)} ${T(lang, 'premiumNeeded')}` });
     if (week && (week.passed + week.failed + week.kicked) > 0) items.push({ text: `-# ${T(lang, 'week', week)}` });
 
     const roleMenu = (id, ph, current) => {
@@ -383,7 +382,6 @@ async function handleAdmin(ix, client) {
     }
 
     if (act === 'post') {
-        if (!isPremium(db, guild.id)) return show(T(lang, 'premiumNeeded'), 'star');
         const ch = guild.channels.cache.get(ix.values[0]);
         const d = require('../lib/canPost').diagnose(guild, ch, guild.members.me);
         if (!d.ok) {
@@ -403,7 +401,6 @@ async function handleAdmin(ix, client) {
             save(client, guild.id, 'verify_enabled', 0);
             return show(T(lang, 'nOff'), 'off');
         }
-        if (!isPremium(db, guild.id)) return show(T(lang, 'premiumNeeded'), 'star');
         const { vRole, uRole } = rolesOf(guild, s);
         if (!vRole && !uRole) return show(T(lang, 'nNeedRole'), 'warn');
         save(client, guild.id, 'verify_enabled', 1);
@@ -414,7 +411,7 @@ async function handleAdmin(ix, client) {
 // ─── command and events ──────────────────────────────────────────────────
 module.exports = {
     name: 'verify',
-    description: 'Verification of new members (Premium)',
+    description: 'Verification of new members',
     category: 'MODERATION',
     aliases: [],
     gateActive,
@@ -423,8 +420,8 @@ module.exports = {
     handleAdmin,
 
     data: new SlashCommandBuilder().setName('verify')
-        .setDescription('🛡️ Verification of new members: settings and panel (Premium)')
-        .setDescriptionLocalizations({ fr: '🛡️ Vérification des nouveaux membres : réglages et panneau (Premium)' }),
+        .setDescription('🛡️ Verification of new members: settings and panel')
+        .setDescriptionLocalizations({ fr: '🛡️ Vérification des nouveaux membres : réglages et panneau' }),
 
     execute: async (interaction, client) => {
         if (!interaction.guild) return;
@@ -471,7 +468,7 @@ module.exports = {
         for (const guild of client.guilds.cache.values()) {
             let s;
             try { s = settingsOf(db, guild.id); } catch { continue; }
-            if (!s.verify_enabled || !isPremium(db, guild.id)) continue;
+            if (!s.verify_enabled) continue;
             const { vRole, uRole } = rolesOf(guild, s);
             if (!vRole && !uRole) continue;
             const members = await guild.members.fetch().catch(() => null);
@@ -494,7 +491,7 @@ module.exports = {
         const gid = member.guild.id;
         _vdb = db;
         const s = settingsOf(db, gid);
-        if (!s.verify_enabled || !isPremium(db, gid)) return;
+        if (!s.verify_enabled) return;
         clearPending(gid, member.id);
         const { vRole, uRole } = rolesOf(member.guild, s);
         for (const r of [vRole, uRole]) {
@@ -552,7 +549,7 @@ module.exports = {
         };
 
         const s = settingsOf(db, gid);
-        if (!s.verify_enabled || !isPremium(db, gid)) return say('lock', 'notActive');
+        if (!s.verify_enabled) return say('lock', 'notActive');
         const { vRole, uRole } = rolesOf(guild, s);
         if (!vRole && !uRole) return say('warn', 'notConfigured');
         for (const r of [vRole, uRole]) if (r && validateVerifyRole(guild, r, null)) return say('warn', 'misconfigured');
