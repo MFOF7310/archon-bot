@@ -405,6 +405,7 @@ function liveConfig(client, g, lang = 'en') {
         new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${DASHBOARD}/dashboard/${g.id}/tickets`).setLabel(L('btn_cats')).setEmoji(em('dashboard', '🌐')),
         new ButtonBuilder().setCustomId('ticket_cfg_stats').setLabel(L('btn_stats')).setStyle(ButtonStyle.Secondary).setEmoji(icon('stats', g)),
     );
+    buttons.addComponents(require('../lib/ticket-ai').configButton(client, g, lang));
     return v2card(ready ? 0x378ADD : 0xBA7517, [
         { text: `## ${icon('ticket', g)} ${L('live_title', { guild: g.name })}\n-# ${L('live_sub')}` },
         { text: status },
@@ -414,6 +415,7 @@ function liveConfig(client, g, lang = 'en') {
         { text: `**${L('live_tx')}**` }, { row: row(tx) },
         { text: `**${L('live_ac')}** · **${L('live_lim')}**` }, { row: row(acSel) }, { row: row(limSel) },
         { rule: true },
+        { text: require('../lib/ticket-ai').configLine(client, g, lang) },
         { row: buttons },
     ]);
 }
@@ -445,6 +447,7 @@ async function handleLiveConfig(ix, client, lang) {
     else if (id === 'ticket_cfg_tx') save('ticketTranscriptChannel', val);
     else if (id === 'ticket_cfg_ac') { const h = Math.max(0, Math.min(168, parseInt(val, 10) || 0)); save('ticketAutoCloseHours', String(h)); for (const [cid, tk] of active) if (tk.guildId === g.id) resetACTimer(cid, client, effectiveSettings(client.getServerSettings?.(g.id) || {}, g.id)); }
     else if (id === 'ticket_cfg_lim') save('ticketLimitPerUser', String(Math.max(1, Math.min(10, parseInt(val, 10) || 1))));
+    else if (id === 'ticket_cfg_ai') require('../lib/ticket-ai').toggle(client, g.id);
     else if (id === 'ticket_cfg_post') {
         const why = await postPanel(client, g, ix.channel, lang);
         await ix.update(liveConfig(client, g, lang)).catch(() => {});
@@ -474,6 +477,7 @@ function onMessageActivity(message, client, s) {
     const cid = message.channel.id;
     if (!active.has(cid)) return;
     resetACTimer(cid, client, s);
+    require('../lib/ticket-ai').onMessage(message, client, s, active.get(cid), (m) => isStaff(m, s)).catch(() => {});
 }
 
 // The opening card once a staff member claims the ticket: the same card, a status line above the buttons, Claim turned off.
@@ -714,6 +718,7 @@ module.exports = {
                 const td = { creatorId: u.id, creatorTag: u.tag, createdAt: Date.now(), claimedBy: null, category: `${cat.emoji} ${cat.label}`, categoryValue: cat.value, guildId: g.id, number: n, participants: [u.id], issueDesc };
                 active.set(tc.id, td); saveTicket(db, tc.id, td);
                 await welcomeMsg(tc, u, cat, n, lang, false, ss, issueDesc);
+                require('../lib/ticket-ai').firstReply(client, tc, td, lang).catch(() => {});
                 logEvent(client, ss, g.id, 'evOpened', { number: n, user: `<@${u.id}>`, cat: `${cat.emoji} ${cat.label}` });
                 resetACTimer(tc.id, client, ss);
                 
@@ -735,13 +740,14 @@ module.exports = {
         let tk=active.get(cid); if(!tk&&db){tk=loadTicket(db,cid);if(tk)active.set(cid,tk);}
         if(tk&&ix.guildId!==tk.guildId)return ix.reply({content:t('ticket.wrong_server', lang),flags:1<<6}).catch(()=>{});
         const isC=uid===crid, isS=isStaff(ix.member,ss);
+        if(act==='aisolved'||act==='aistaff') return require('../lib/ticket-ai').onButton(ix, act, cid, crid, client, ss, lang, isC, isS);
 
         if(act==='claim'){
             if(!isS)return ix.reply({content:t('ticket.staffOnlyClaim', lang),flags:1<<6}).catch(()=>{});
             if(!tk)return ix.reply({content:t('ticket.data_not_found', lang),flags:1<<6}).catch(()=>{});
             if(tk.claimedBy)return ix.reply({content:t('ticket.already', lang),flags:1<<6}).catch(()=>{});
             await ix.deferReply({flags:1<<6}).catch(()=>{});
-            tk.claimedBy=uid; tk.claimedAt=Date.now(); if(db)saveTicket(db,cid,tk);
+            tk.claimedBy=uid; tk.claimedAt=Date.now(); if(db)saveTicket(db,cid,tk); require('../lib/ticket-ai').silence(client,cid);
             try{
                 const msgs=await ix.channel.messages.fetch({limit:10});
                 // the opening card (Components V2): a status line, and the Claim button turned off
