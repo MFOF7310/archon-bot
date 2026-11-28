@@ -267,6 +267,11 @@ if (message.author.id !== process.env.OWNER_ID) {
     return message.reply({ content: t.restricted });
 }
 
+// The AI broadcast is the default: styled FR/EN cards, a preview, updates or log channels only, nobody pinged.
+// The old version stays reachable with ".broadcast classic <text>".
+if (String(args[0] || '').toLowerCase() !== 'classic') return require('../lib/broadcast-ai').run(client, message, args, lang);
+args = args.slice(1);
+
 // ================= LANGUAGE SETUP =================
 
 const t = loadT(lang);
