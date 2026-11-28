@@ -11,7 +11,7 @@
   "lifetime": "永久",
   "vDays": "{days} 天",
   "featuresLabel": "✨ 高级功能",
-  "featuresList": "{check} AI 聊天 (Lydia)\n{check} 防突袭检测\n{check} 图像验证码\n{check} 高级 AutoMod\n{check} 音乐与仪表板\n{check} 优先支持",
+  "featuresList": "{check} AI 聊天 (Lydia)\n{check} 高级 AutoMod\n{check} 音乐与仪表板\n{check} 优先支持",
   "btnSubscribe": "订阅",
   "btnHaveCode": "🔑 我有兑换码",
   "featuresTitle": "✨ Premium 功能",
