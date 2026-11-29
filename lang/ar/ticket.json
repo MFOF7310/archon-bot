@@ -29,7 +29,7 @@
   "wDesc": "أهلًا <@{user}>، الطاقم جاي الحين!\n**الفئة:** {cat}",
   "claim": "استلم",
   "close": "إغلاق",
-  "transcript": "السجل",
+  "transcript": "سجل المحادثة",
   "claimed": "مستلمة",
   "claimed_msg": "🙋 <@{user}> استلم التذكرة.",
   "already": "{error} مستلمة أصلًا.",

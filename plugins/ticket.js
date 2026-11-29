@@ -380,7 +380,7 @@ async function welcomeMsg(ch, u, cat, n, lang='en', isPremium=false, s=null, iss
     const staffPing = s?.ticketStaffRole ? `<@&${s.ticketStaffRole}>` : '';
     
     const acRaw = s?.ticketAutoCloseHours, ac = (acRaw !== undefined && acRaw !== null && acRaw !== '') ? Number(acRaw) : 0;
-    const opened = `<t:${Math.floor(Date.now() / 1000)}:R>`;
+    const opened = `<t:${Math.floor(Date.now() / 1000) - 5}:R>`;   // 5 s back, so a phone a little behind never reads "in 1 seconds"
     const foot = ac > 0 ? t('ticket.welcome_foot_ac', lang, { time: opened, hours: ac }) : t('ticket.welcome_foot', lang, { time: opened });
     const quote = issueDesc ? String(issueDesc).trim().split('\n').slice(0, 12).map((l) => `> ${l}`).join('\n') : null;
     const view = _v2.card(isPremium ? 0xf1c40f : 0x3498db, [
@@ -860,7 +860,7 @@ module.exports = {
 
         if(act==='cancelclose'){await ix.deleteReply().catch(()=>{});return true;}
 
-        if(act==='transcript'){if(!isC&&!isS)return ix.reply({content:t('ticket.noPerm', lang),flags:1<<6}).catch(()=>{});await ix.deferReply({flags:1<<6});const ch=ix.channel;if(!tk)return ix.editReply({content:t('ticket.data_not_found', lang)}).catch(()=>{});const r=await saveTx(ch,tk,null,client,ss,'saved',uid);if(r===true)await ix.editReply({content:t('ticket.txSaved', lang)}).catch(()=>{});else if(r&&r.buffer)await ix.editReply({content:t('ticket.txSaved', lang),files:[{attachment:r.buffer,name:r.filename}]}).catch(()=>{});else await ix.editReply({content:t('ticket.failed_generic', lang)}).catch(()=>{});resetACTimer(cid,client,ss);return true;}
+        if(act==='transcript'){if(!isC&&!isS)return ix.reply({content:t('ticket.noPerm', lang),flags:1<<6}).catch(()=>{});await ix.deferReply({flags:1<<6});const ch=ix.channel;if(!tk)return ix.editReply({content:t('ticket.data_not_found', lang)}).catch(()=>{});const r=await saveTx(ch,tk,null,client,ss,'saved',uid);if(r===true)await ix.editReply({content:t('ticket.txSaved', lang)}).catch(()=>{});else if(r&&r.buffer)await ix.editReply({content:t('ticket.txSaved', lang),files:[{attachment:r.buffer,name:r.filename}]}).catch(()=>{});else await ix.editReply({content:t('ticket.failed_generic', lang)}).catch(()=>{});return true;}
 
         if(act==='rate'){
             const stars = Math.min(5, Math.max(1, parseInt(p[2]) || 1));

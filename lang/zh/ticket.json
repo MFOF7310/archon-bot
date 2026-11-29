@@ -29,7 +29,7 @@
   "wDesc": "你好 <@{user}>，员工马上就来，稍等哦！\n**分类：** {cat}",
   "claim": "认领",
   "close": "关闭",
-  "transcript": "日志",
+  "transcript": "聊天记录",
   "claimed": "已认领",
   "claimed_msg": "🙋 <@{user}> 认领了这个工单。",
   "already": "{error} 已经被认领啦。",

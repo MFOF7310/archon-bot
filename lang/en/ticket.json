@@ -29,7 +29,7 @@
   "wDesc": "Hey <@{user}>, the staff is on the way!\n**Category:** {cat}",
   "claim": "Claim",
   "close": "Close",
-  "transcript": "Log",
+  "transcript": "Transcript",
   "claimed": "Claimed",
   "claimed_msg": "🙋 <@{user}> is taking this ticket.",
   "already": "{error} Already claimed.",
