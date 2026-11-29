@@ -39,7 +39,7 @@ const SUB_ALIASES = {
 const em = (k, fb = '') => E[k] || fb;
 const tr = (lang) => (k, vars) => t('bot.' + k, lang, vars || {});
 const foot = (client) => `-# ARCHON CG-223 · v${version(client)}`;
-const inviteUrl = (client) => require('../lib/invite').inviteUrl(client.user.id);
+const inviteUrl = (client, source = 'bot') => require('../lib/invite').inviteUrl(client.user.id, { source });
 const voteUrl = (client) => `https://top.gg/bot/${client.user.id}/vote`;
 
 function version(client) {
@@ -237,13 +237,13 @@ function aboutCard(client, lang, userId) {
 }
 
 // ─── Invite ───
-function inviteCard(client, lang) {
+function inviteCard(client, lang, guild) {
     const _ = tr(lang);
     return v2.card(0x1d9e75, [
         { thumbnail: [`## ${em('ic_bot', '🤖')} ${_('invite_title')}\n${_('invite_desc')}`, client.user.displayAvatarURL({ size: 128 })] },
         { text: `-# ${_('invite_perms')}` },
         { row: new ActionRowBuilder().addComponents(
-            linkBtn(_('btn_add'), inviteUrl(client), 'ic_bot', '🤖'),
+            linkBtn(_('btn_add'), inviteUrl(client, guild ? 'bot' : 'dm'), 'ic_bot', '🤖'),
             linkBtn(_('btn_support'), SUPPORT_URL, 'ic_info', '🆘'),
         ) },
         { text: foot(client) },
@@ -336,7 +336,7 @@ async function build(sub, client, lang, db, guild, userId) {
         case 'stats': return statsCard(client, lang, db, guild?.id);
         case 'activity': return activityCard(client, lang, db, guild);
         case 'about': return aboutCard(client, lang, userId);
-        case 'invite': return inviteCard(client, lang);
+        case 'invite': return inviteCard(client, lang, guild);
         case 'socials': return socialsCard(client, lang, guild);
         default: return null;
     }
@@ -377,6 +377,7 @@ for (const [name, d] of Object.entries(SUB_DESC)) {
 
 module.exports = {
     name: 'bot',
+    userApp: true,   // DMs too: /bot invite to share ARCHON in a conversation (lib/slash-payload.js)
     aliases: Object.values(SUB_ALIASES).flat(),
     description: 'Ping, stats, activity, about, invite and socials',
     category: 'SYSTEM',
