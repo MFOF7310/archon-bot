@@ -105,7 +105,7 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
     const line = (i) => {
         if (i.done) return `${icon('ok', guild)} ${C(`item_${i.key}`)}`;
         const why = i.problem ? C(`problem_${i.problem}`) : C('notSet');
-        return `${i.problem && i.problem !== 'notOn' ? icon('warn', guild) : i.level === 'core' ? icon('off', guild) : icon('unset', guild)} ${C(`item_${i.key}`)} · ${why}\n-# ${C('fixIn', { where: fixLabel(i.panel) })}`;
+        return `${i.problem && i.problem !== 'notOn' ? icon('warn', guild) : i.level === 'core' ? icon('off', guild) : icon('unset', guild)} ${C(`item_${i.key}`)} · ${why}\n-# ${i.found ? C('found', { channel: `<#${i.found}>`, where: fixLabel(i.panel) }) : C('fixIn', { where: fixLabel(i.panel) })}`;
     };
     const filled = res.total ? Math.round((res.doneCount / res.total) * 10) : 0;
     const items = [{ text: `-# ARCHON · ${T(lang, 'title')}\n## ${icon('ch_title', guild)} ${C('heading', { server: safeName(guild.name) })}\n${C('progress', { done: res.doneCount, total: res.total })}${res.coreLeft ? ` · ${C(res.coreLeft === 1 ? 'coreLeftOne' : 'coreLeft', { n: res.coreLeft })}` : ` · ${C('coreDone')}`}\n\`${'█'.repeat(filled)}${'░'.repeat(10 - filled)}\`` }];
@@ -118,6 +118,17 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
             ? `${icon('ok', guild)} ${C(done.length === 1 ? 'levelAllDoneOne' : 'levelAllDone', { n: done.length })}`
             : [...todo.map(line), ...(done.length ? [`-# ${icon('ok', guild)} ${C('alsoDone', { list: done.map((i) => C(`item_${i.key}`)).join(', ') })}`] : [])].join('\n');
         items.push({ rule: true }, { text: `### ${C(`level_${level}`)}\n${body}` });
+    }
+    // the roles ARCHON noticed on its own (lib/server-audit.js): who has real power, what @everyone may do,
+    // moderators who can't see the moderation log. Read only: it says, the admin decides.
+    const ra = res.roleAudit;
+    if (ra) {
+        const rl = [];
+        const mentionList = (list, max) => list.slice(0, max).map((r) => `<@&${r.id}>`).join(', ') + (list.length > max ? ` +${list.length - max}` : '');
+        rl.push(ra.staff.length ? `${icon('ok', guild)} ${C('roles_staff', { list: mentionList(ra.staff, 6) })}` : `${icon('warn', guild)} ${C('roles_noStaff')}`);
+        rl.push(ra.everyoneRisks.length ? `${icon('warn', guild)} ${C('roles_everyone', { perms: canPost.localize(ra.everyoneRisks, lang).join(', ') })}` : `${icon('ok', guild)} ${C('roles_everyoneOk')}`);
+        if (ra.blindLog.length && ra.logId) rl.push(`${icon('warn', guild)} ${C('roles_blindLog', { roles: mentionList(ra.blindLog, 4), channel: `<#${ra.logId}>` })}`);
+        items.push({ rule: true }, { text: `### ${C('roles_title')}\n${rl.join('\n')}` });
     }
     // the wizard asks only what's still missing; when its questions are all answered it's offered to change them
     let left = STEPS.length;

@@ -118,7 +118,16 @@
     "restore_empty": "Rien dans cette copie ne peut être restauré ici.",
     "restore_failed": "La restauration n'a pas pu se faire. Réessaie dans un instant.",
     "log_reset": "Tous les réglages d'ARCHON sur ce serveur ont été effacés.",
-    "log_restore": "{n} réglages ont été restaurés depuis la copie du {when}."
+    "log_restore": "{n} réglages ont été restaurés depuis la copie du {when}.",
+    "item_raid": "Raid shield",
+    "item_updates": "Salon des nouveautés ARCHON",
+    "found": "J’ai trouvé {channel} : choisis-le dans {where}",
+    "roles_title": "Rôles",
+    "roles_staff": "Staff trouvé : {list}",
+    "roles_noStaff": "Aucun rôle de modération : seuls l’owner et les admins peuvent modérer.",
+    "roles_everyone": "@everyone peut : {perms}",
+    "roles_everyoneOk": "Aucune permission risquée pour @everyone",
+    "roles_blindLog": "{roles} peuvent modérer mais ne voient pas {channel}"
   },
   "redo": "Relancer l'assistant",
   "close": "Fermer",

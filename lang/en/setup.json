@@ -118,7 +118,16 @@
     "restore_empty": "Nothing in this copy can be restored here.",
     "restore_failed": "The restore couldn't be done. Try again in a moment.",
     "log_reset": "Every ARCHON setting on this server was erased.",
-    "log_restore": "{n} settings were restored from the copy of {when}."
+    "log_restore": "{n} settings were restored from the copy of {when}.",
+    "item_raid": "Raid shield",
+    "item_updates": "ARCHON updates channel",
+    "found": "Found {channel}: pick it in {where}",
+    "roles_title": "Roles",
+    "roles_staff": "Staff found: {list}",
+    "roles_noStaff": "No moderation role: only the owner and the admins can moderate.",
+    "roles_everyone": "@everyone can: {perms}",
+    "roles_everyoneOk": "No risky permission on @everyone",
+    "roles_blindLog": "{roles} can moderate but can’t see {channel}"
   },
   "redo": "Redo the wizard",
   "close": "Close",
