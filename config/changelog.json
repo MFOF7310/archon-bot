@@ -2,6 +2,88 @@
   "_note": "Release notes shown by /changelog, posted in each server's updates channel, and read by Lydia and the updater. Newest first. Plain language, for members: no commit jargon, no security details. Each line: en, fr, zh, ar (bm falls back to en). Bump version.txt to the same version.",
   "releases": [
     {
+      "version": "3.5.0",
+      "date": "2026-11-29",
+      "headline": {
+        "en": "ARCHON AI, free captcha and smarter tickets",
+        "fr": "ARCHON AI, captcha gratuit et des tickets plus malins",
+        "zh": "ARCHON AI、免费验证码和更聪明的工单",
+        "ar": "ARCHON AI، وكابتشا مجانية، وتذاكر أذكى"
+      },
+      "new": [
+        {
+          "en": "Lydia is now ARCHON AI: /archon replaces /lydia.",
+          "fr": "Lydia devient ARCHON AI : /archon remplace /lydia.",
+          "zh": "Lydia 现在叫 ARCHON AI：/archon 取代 /lydia。",
+          "ar": "أصبحت Lydia اسمها ARCHON AI: ‎/archon بدل ‎/lydia."
+        },
+        {
+          "en": "Captcha verification and raid protection are now free for every server.",
+          "fr": "Le captcha et la protection anti-raid sont maintenant gratuits pour tous les serveurs.",
+          "zh": "验证码验证和防突袭保护现在对所有服务器免费。",
+          "ar": "التحقق بالكابتشا والحماية من الغارات أصبحا مجانيين لكل الخوادم."
+        },
+        {
+          "en": "Tickets: ARCHON AI can answer first, right away or after 2, 5 or 10 minutes without staff (Premium, with a free trial), and the member gets the transcript.",
+          "fr": "Tickets : ARCHON AI peut répondre en premier, tout de suite ou après 2, 5 ou 10 min sans staff (Premium, avec essai gratuit), et le membre reçoit la transcription.",
+          "zh": "工单：ARCHON AI 可以先回复，立即或在 2、5、10 分钟无人工作人员回复后（高级版，可免费试用），成员会收到对话记录。",
+          "ar": "التذاكر: يمكن لـ ARCHON AI أن يرد أولًا، فورًا أو بعد 2 أو 5 أو 10 دقائق دون رد من الطاقم (Premium مع تجربة مجانية)، ويستلم العضو نسخة المحادثة."
+        },
+        {
+          "en": "Appeals: a member sanctioned by ARCHON can appeal from their DMs.",
+          "fr": "Appels : un membre sanctionné par ARCHON peut faire appel depuis ses DM.",
+          "zh": "申诉：被 ARCHON 处罚的成员可以在私信中申诉。",
+          "ar": "الطعون: يمكن للعضو المعاقَب من ARCHON تقديم طعن من رسائله الخاصة."
+        },
+        {
+          "en": "Server log: deleted and edited messages, and bans or kicks done outside ARCHON.",
+          "fr": "Journal du serveur : messages supprimés ou modifiés, et bans ou kicks faits hors d'ARCHON.",
+          "zh": "服务器日志：被删除或编辑的消息，以及在 ARCHON 之外执行的封禁或踢出。",
+          "ar": "سجل الخادم: الرسائل المحذوفة أو المعدلة، والحظر أو الطرد الذي تم خارج ARCHON."
+        }
+      ],
+      "improved": [
+        {
+          "en": "/setup asks only what's missing and can restore a copy of your settings.",
+          "fr": "/setup ne demande que ce qui manque et peut restaurer une copie des réglages.",
+          "zh": "/setup 只询问缺少的设置，还能恢复设置备份。",
+          "ar": "‎/setup يسأل فقط عما ينقص ويمكنه استعادة نسخة من الإعدادات."
+        },
+        {
+          "en": "/ban is simpler, /unban finds the person by name, and /warn fits on one record card.",
+          "fr": "/ban est plus simple, /unban trouve la personne par son nom, et /warn tient sur une seule fiche.",
+          "zh": "/ban 更简单，/unban 可按名字找人，/warn 集中在一张记录卡上。",
+          "ar": "‎/ban أبسط، و‎/unban يجد الشخص باسمه، و‎/warn في بطاقة سجل واحدة."
+        },
+        {
+          "en": "Vote leaderboard (this month or all time), and vote rewards show in /credit balance.",
+          "fr": "Classement des votes (ce mois-ci ou depuis le début), et les gains de vote apparaissent dans /credit balance.",
+          "zh": "投票排行榜（本月或全部时间），投票奖励会显示在 /credit balance 中。",
+          "ar": "ترتيب التصويت (هذا الشهر أو منذ البداية)، ومكافآت التصويت تظهر في ‎/credit balance."
+        },
+        {
+          "en": "/anime and /tts are gone: almost nobody used them.",
+          "fr": "/anime et /tts sont retirés : presque personne ne les utilisait.",
+          "zh": "/anime 和 /tts 已移除：几乎没人使用。",
+          "ar": "تمت إزالة ‎/anime و‎/tts: لم يكن يستخدمهما أحد تقريبًا."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "/claim, /mute, /ban and /slowmode no longer show \"The application did not respond\".",
+          "fr": "/claim, /mute, /ban et /slowmode n'affichent plus « L'application n'a pas répondu ».",
+          "zh": "/claim、/mute、/ban 和 /slowmode 不再显示“应用程序未响应”。",
+          "ar": "‎/claim و‎/mute و‎/ban و‎/slowmode لم تعد تُظهر «التطبيق لم يستجب»."
+        },
+        {
+          "en": "Games no longer give XP where levels are turned off.",
+          "fr": "Les jeux ne donnent plus d'XP là où les niveaux sont désactivés.",
+          "zh": "在关闭等级的服务器，游戏不再给予经验值。",
+          "ar": "الألعاب لم تعد تمنح نقاط خبرة حيث تكون المستويات معطلة."
+        }
+      ]
+    },
+    {
       "version": "3.4.0",
       "date": "2026-11-19",
       "headline": {
