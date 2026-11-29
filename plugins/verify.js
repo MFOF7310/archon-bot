@@ -81,6 +81,7 @@ function _deadlines(db) {
     if (!db) return false;
     if (!_deadlineTable) {
         db.prepare('CREATE TABLE IF NOT EXISTS verify_pending (guild_id TEXT NOT NULL, user_id TEXT NOT NULL, kick_at INTEGER NOT NULL, code TEXT, attempts INTEGER DEFAULT 0, PRIMARY KEY (guild_id, user_id))').run();
+        try { db.prepare('ALTER TABLE verify_pending ADD COLUMN dm_msg TEXT').run(); } catch { /* already there */ }
         _deadlineTable = true;
     }
     return true;
@@ -88,6 +89,21 @@ function _deadlines(db) {
 function saveDeadline(db, gid, uid, kickAt, code) {
     try { if (_deadlines(db)) db.prepare('INSERT OR REPLACE INTO verify_pending (guild_id, user_id, kick_at, code, attempts) VALUES (?, ?, ?, ?, 0)').run(String(gid), String(uid), kickAt, code); }
     catch (e) { console.error('[VERIFY] saveDeadline:', e.message); }
+}
+// The DM that holds the captcha: once it's settled (in, removed, out of tries) that card is rewritten in place,
+// so no old code and picture stay in the member's DMs. Falls back to a new message if the edit is refused.
+function dmMsgOf(db, gid, uid) {
+    try { _deadlines(db); return db.prepare('SELECT dm_msg FROM verify_pending WHERE guild_id = ? AND user_id = ?').get(String(gid), String(uid))?.dm_msg || null; } catch { return null; }
+}
+async function closeDmCard(client, uid, msgId, payload) {
+    if (msgId) {
+        const user = await client.users.fetch(String(uid)).catch(() => null);
+        const dm = user && await user.createDM().catch(() => null);
+        const msg = dm && await dm.messages.fetch(String(msgId)).catch(() => null);
+        if (msg && await msg.edit({ ...payload, files: [], attachments: [] }).then(() => true).catch(() => false)) return true;
+    }
+    const user = await client.users.fetch(String(uid)).catch(() => null);
+    return !!(user && await user.send(payload).then(() => true).catch(() => false));
 }
 function forgetDeadline(db, gid, uid) {
     try { if (_deadlines(db)) db.prepare('DELETE FROM verify_pending WHERE guild_id = ? AND user_id = ?').run(String(gid), String(uid)); }
@@ -180,8 +196,10 @@ async function letIn(client, db, guild, member, event, vars = {}) {
         await logVerify(guild, db, 'roles_failed', member.id, { error: err });
         return err;
     }
+    const dmMsg = dmMsgOf(db, guild.id, member.id);
     forgetDeadline(db, guild.id, member.id);
     clearPending(guild.id, member.id);
+    if (dmMsg) closeDmCard(client, member.id, dmMsg, inCard(guild, langOf(client, guild.id, null, member.id))).catch(() => {});
     await logVerify(guild, db, event, member.id, vars);
     try { await require('../lib/joinrole.js').applyJoinRole(member, db); } catch { /* the join role is optional */ }
     try { require('./welcome.js').afterVerify(member, client, db)?.catch?.(() => {}); } catch { /* no welcome module */ }
@@ -190,6 +208,7 @@ async function letIn(client, db, guild, member, event, vars = {}) {
 
 // Removes a member who didn't verify (time ran out, or 3 wrong codes), with a DM that lets them come back
 async function kickUnverified(client, db, gid, uid, why) {
+    const dmMsg = dmMsgOf(db, gid, uid);
     forgetDeadline(db, gid, uid);
     clearPending(gid, uid);
     const guild = client.guilds.cache.get(gid);
@@ -203,7 +222,7 @@ async function kickUnverified(client, db, gid, uid, why) {
     const lang = langOf(client, gid, null, uid);
     const row = await rejoinRow(db, guild, lang);
     const reason = why === 'timeout' ? T(lang, 'kickTimeout', { mins: s.verify_kick_days }) : T(lang, 'kickFail');
-    await m.send(card(COLOR.bad, [
+    await closeDmCard(client, uid, dmMsg, card(COLOR.bad, [
         { text: `-# ${guild.name}\n## ${icon('user_x')} ${T(lang, 'kickTitle', { server: guild.name })}\n${reason} ${T(lang, 'kickBack')}` },
         ...(row ? [{ row }] : []),
     ])).catch(() => {});
@@ -222,7 +241,7 @@ function captchaCard(guild, lang, { code, kickAt, panelId, mention }) {
     const iconUrl = guild.iconURL?.({ size: 128 });
     const info = [
         `${icon('keyboard')} ${T(lang, 'dmTries', { n: MAX_TRIES })}`,
-        kickAt ? `${icon('clock')} ${T(lang, 'dmEnds', { when: `<t:${Math.floor(kickAt / 1000)}:R>` })}` : null,
+        kickAt ? `${icon('clock')} ${T(lang, 'dmEnds', { when: `<t:${Math.floor(kickAt / 1000)}:R>`, server: guild.name })}` : null,
         `-# ${panelId ? T(lang, 'dmStuckPanel', { channel: `<#${panelId}>` }) : T(lang, 'dmStuck')}`,
     ].filter(Boolean).join('\n');
     const payload = card(COLOR.info, [
@@ -540,7 +559,9 @@ module.exports = {
         const pl = await panelLink(member.guild, db, lang);
         // Saved before the DM goes out: a restart right after sending must not leave a code the bot doesn't know
         saveDeadline(db, gid, member.id, kickAt, code);
-        let sent = await member.send(captchaCard(member.guild, lang, { code, kickAt, panelId: pl?.id })).then(() => true).catch(() => false);
+        const dmSent = await member.send(captchaCard(member.guild, lang, { code, kickAt, panelId: pl?.id })).catch(() => null);
+        if (dmSent) { try { db.prepare('UPDATE verify_pending SET dm_msg = ? WHERE guild_id = ? AND user_id = ?').run(dmSent.id, gid, member.id); } catch { /* the card just stays */ } }
+        let sent = !!dmSent;
         // DMs closed and no panel: the system channel, with a ping (the code is checked in DM only)
         if (!sent && !pl && member.guild.systemChannel) {
             sent = await member.guild.systemChannel.send(captchaCard(member.guild, lang, { code, kickAt, mention: member.id })).then(() => true).catch(() => false);
@@ -643,7 +664,7 @@ module.exports = {
     handleDM: async (message, client, db) => {
         if (message.author.bot || !message.channel.isDMBased()) return false;
         let rows = [];
-        try { _deadlines(db); rows = db.prepare('SELECT guild_id, code, attempts, kick_at FROM verify_pending WHERE user_id = ?').all(message.author.id); } catch { return false; }
+        try { _deadlines(db); rows = db.prepare('SELECT guild_id, code, attempts, kick_at, dm_msg FROM verify_pending WHERE user_id = ?').all(message.author.id); } catch { return false; }
         rows = rows.filter((r) => client.guilds.cache.has(r.guild_id));
         if (!rows.length) return false;
 
@@ -663,8 +684,9 @@ module.exports = {
             const member = await guild.members.fetch(message.author.id).catch(() => null);
             if (!member) { forgetDeadline(db, guild.id, message.author.id); return true; }
             await message.channel.sendTyping?.().catch(() => {});
-            const err = await letIn(client, db, guild, member, 'passed_dm');
-            await message.channel.send(err ? blockedCard(guild, lang) : inCard(guild, lang)).catch(() => {});
+            const err = await letIn(client, db, guild, member, 'passed_dm');   // letIn turns the captcha card into "You're in"
+            if (err) await message.channel.send(blockedCard(guild, lang)).catch(() => {});
+            else if (!row.dm_msg) await message.channel.send(inCard(guild, lang)).catch(() => {});
             return true;
         }
 
@@ -684,7 +706,7 @@ module.exports = {
         forgetDeadline(db, guild.id, message.author.id);
         await logVerify(guild, db, 'failed_panel', message.author.id);
         const pl = await panelLink(guild, db, lang);
-        await message.channel.send(card(COLOR.warn, [
+        await closeDmCard(client, message.author.id, row.dm_msg, card(COLOR.warn, [
             { text: `-# ${guild.name}\n## ${icon('user_x')} ${T(lang, 'failTitle', { n: MAX_TRIES })}\n${pl ? T(lang, 'failPanel', { server: guild.name }) : T(lang, 'failNoPanel', { server: guild.name })}` },
             ...(pl ? [{ row: pl.row }] : []),
         ])).catch(() => {});

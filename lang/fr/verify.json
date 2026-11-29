@@ -73,7 +73,7 @@
   "dmTitle": "Bienvenue ! Une dernière étape",
   "dmIntro": "Tape ici les 5 caractères de l'image pour entrer sur **{server}**.",
   "dmTries": "{n} essais · majuscules ou minuscules, peu importe",
-  "dmEnds": "Expire {when}",
+  "dmEnds": "Pas vérifié {when} ? Tu seras retiré de **{server}** automatiquement.",
   "dmStuckPanel": "Bloqué ? Le panneau dans {channel} te donne un nouveau code.",
   "dmStuck": "Bloqué ? Demande à un modérateur du serveur.",
   "dmHint": "Ça ne ressemble pas à un code : tape les 5 caractères de l'image. Cet essai ne compte pas.",

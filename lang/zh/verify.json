@@ -73,7 +73,7 @@
   "dmTitle": "欢迎！最后一步",
   "dmIntro": "在这里输入图片中的 5 个字符即可进入 **{server}**。",
   "dmTries": "{n} 次机会 · 大小写均可",
-  "dmEnds": "{when}过期",
+  "dmEnds": "{when}仍未验证？你将被自动移出 **{server}**。",
   "dmStuckPanel": "遇到问题？{channel} 中的面板可以给你新的验证码。",
   "dmStuck": "遇到问题？请联系服务器的管理员。",
   "dmHint": "这看起来不像验证码：请输入图片中的 5 个字符。本次不计入次数。",

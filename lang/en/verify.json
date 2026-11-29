@@ -73,7 +73,7 @@
   "dmTitle": "Welcome! One last step",
   "dmIntro": "Type the 5 characters from the picture here to get into **{server}**.",
   "dmTries": "{n} tries · capital or small letters, it doesn't matter",
-  "dmEnds": "Ends {when}",
+  "dmEnds": "Not verified {when}? You'll be removed from **{server}** automatically.",
   "dmStuckPanel": "Stuck? The panel in {channel} gives you a new code.",
   "dmStuck": "Stuck? Ask a moderator of the server.",
   "dmHint": "That doesn't look like a code: type the 5 characters from the picture. This one didn't count.",
