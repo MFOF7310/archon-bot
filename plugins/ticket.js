@@ -854,7 +854,7 @@ module.exports = {
                         new ButtonBuilder().setCustomId(rid(5)).setLabel('5').setEmoji(icon('star')).setStyle(ButtonStyle.Success),
                     );
                     // their copy of the conversation (.txt, and the .html on Premium servers)
-                    const txFiles = txr && txr.buffer ? [{ attachment: txr.buffer, name: txr.filename }, ...(txr.html ? [{ attachment: txr.html, name: txr.htmlName }] : [])] : [];
+                    const txFiles = txr && txr.buffer ? [txr.html ? { attachment: txr.html, name: txr.htmlName } : { attachment: txr.buffer, name: txr.filename }] : [];   // one file for the member: the .html on Premium, else the .txt
                     const ratingCard = _v2.card(0x00f0ff, [
                         { text: `## ⭐ ${t('ticket.rating_closed', lang)}` },
                         { text: `${t('ticket.rating_how', lang)}\n*${t('ticket.rating_server', lang)} ${ix.guild?.name}*` },
