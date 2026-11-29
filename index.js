@@ -5807,6 +5807,7 @@ apiApp.get('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
             })(),
             catLimits: { free: TICKET_CAT_LIMIT_FREE, premium: TICKET_CAT_LIMIT_PREMIUM },
             icons: require('./lib/ticket-icons').list(),   // the dashboard's icon picker
+            ai: (() => { try { const A = require('./lib/ticket-ai'); return { on: A.isOn(client, gid), ...A.quota(client, gid) }; } catch { return null; } })(),
         });
     } catch (e) { console.error(`[TICKET-API] get guild=${req.params.guildId}:`, e.message); res.status(500).json({ error: 'internal' }); }
 });
@@ -5820,12 +5821,13 @@ apiApp.post('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
         const g = a.guild, db = client.db, gid = g.id;
         const { isPremium } = require('./plugins/premium.js');
         const premium = !!isPremium(db, gid);
-        const allowed = ['ticketCategory','ticketStaffRole','ticketTranscriptChannel','ticketLogChannel','ticketAutoCloseHours','ticketLimitPerUser','ticketCategoriesConfig'];
+        const allowed = ['ticketCategory','ticketStaffRole','ticketTranscriptChannel','ticketLogChannel','ticketAutoCloseHours','ticketLimitPerUser','ticketCategoriesConfig','ticketAiEnabled'];
         const unknown = Object.keys(settings).filter(k => !allowed.includes(k));
         if (unknown.length) return res.status(400).json({ error: 'unknown_fields', fields: unknown });
         const isTextChan = c => c && (c.type === 0 || c.type === 5);
         const isCatChan = c => c && c.type === 4;
         const updates = {};
+        let aiWant = null;   // ARCHON AI in tickets: lives in lib/ticket-ai, not in server_settings
         for (const [k, v] of Object.entries(settings)) {
             if (k === 'ticketCategoriesConfig') {
                 if (!Array.isArray(v)) return res.status(400).json({ error: 'categories_must_be_array' });
@@ -5838,6 +5840,9 @@ apiApp.post('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
             } else if (k === 'ticketAutoCloseHours') {
                 if (!Number.isInteger(v) || v < 0 || v > 168) return res.status(400).json({ error: 'autoclose_0_to_168' });
                 updates['ticket_auto_close_hours'] = v;
+            } else if (k === 'ticketAiEnabled') {
+                if (typeof v !== 'boolean') return res.status(400).json({ error: 'ai_must_be_boolean' });
+                aiWant = v;
             } else if (k === 'ticketLimitPerUser') {
                 if (!Number.isInteger(v) || v < 1 || v > 10) return res.status(400).json({ error: 'limit_1_to_10' });
                 updates['ticket_limit_per_user'] = v;
@@ -5857,6 +5862,9 @@ apiApp.post('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
         const tx = db.transaction(() => { for (const [col, val] of Object.entries(updates)) db.prepare(`UPDATE server_settings SET ${col} = ? WHERE guild_id = ?`).run(val, gid); });
         tx();
         client.settings?.delete?.(gid); client.invalidateGuildCache?.(gid);
+        if (aiWant !== null) { try { const A = require('./lib/ticket-ai'); if (A.isOn(client, gid) !== aiWant) A.toggle(client, gid); } catch (e) { console.error('[TICKET-API] ai switch:', e.message); } }
+        // the posted panel shows the new categories and the ARCHON AI line right away
+        try { require('./plugins/ticket.js').refreshPostedPanels(client, gid).catch(() => {}); } catch { /* no panel */ }
         console.log(`[TICKET-API] update guild=${gid} by=${a.member.id}`);
         res.json({ success: true });
     } catch (e) { console.error(`[TICKET-API] post guild=${req.params.guildId}:`, e.stack || e.message); res.status(500).json({ error: 'internal' }); }
