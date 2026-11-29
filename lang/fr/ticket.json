@@ -119,6 +119,8 @@
   "rating_how": "Comment évaluerais-tu ton expérience de support ?",
   "rating_server": "Serveur :",
   "rating_tx": "Ta copie de la conversation est jointe.",
+  "txEmpty": "Il n'y a encore rien à enregistrer dans ce ticket.",
+  "txRecent": "Déjà enregistré il y a {min} min. Tu pourras réessayer dans quelques minutes.",
   "lb_title": "Classement du Staff",
   "lb_top": "Meilleurs Staffs par Note",
   "intake_title": "Nouveau Ticket : {cat}",
