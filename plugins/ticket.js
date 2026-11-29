@@ -167,7 +167,7 @@ function openFor(ms, lang) {
 
 // The ticket log card: who opened, claimed and closed the ticket, how long it stayed open, how many messages,
 // and the transcript as a download box. kind: 'closed' (by someone) · 'auto' (inactivity) · 'saved' (transcript button, still open)
-function ticketLogCard(tk, { kind = 'closed', closer = null, by = null, count = 0, file = null, lang = 'en', where = null } = {}) {
+function ticketLogCard(tk, { kind = 'closed', closer = null, by = null, count = 0, file = null, html = null, lang = 'en', where = null } = {}) {
     const I = (k) => icon(k, where);
     const L = (k, v) => t('ticket.' + k, lang, v || {});
     const at = (id) => `<@${id}>`;
@@ -189,6 +189,7 @@ function ticketLogCard(tk, { kind = 'closed', closer = null, by = null, count = 
         { text: lines.join('\n') },
     ];
     if (file) items.push({ file: `attachment://${file}` });
+    if (html) items.push({ file: `attachment://${html}` });   // Premium: the page that looks like Discord
     items.push({ text: `-# <t:${Math.floor(Date.now() / 1000)}:f>` });
     return v2card(kind === 'auto' ? 0x95a5a6 : 0x3498db, items);
 }
@@ -231,7 +232,7 @@ function txText(m) {
         .replace(/<@!?(\d+)>/g, (_, id) => txWho(m.channel, id))
         .replace(/<@&(\d+)>/g, (_, id) => '@' + (m.guild?.roles?.cache?.get(id)?.name || 'role'))
         .replace(/<#(\d+)>/g, (_, id) => '#' + (m.guild?.channels?.cache?.get(id)?.name || 'channel'))
-        .replace(/<a?:(\w+):\d+>/g, ':$1:')
+        .replace(/<a?:\w+:\d+>\s?/g, '')   // the server's emojis are pictures: a .txt can't show them
         .replace(/<t:(\d+)(:\w)?>/g, (_, s) => new Date(s * 1000).toISOString().slice(0, 16).replace('T', ' '))
         .replace(/^#+ /gm, '')
         .replace(/\n+/g, '\n    ');
@@ -243,17 +244,21 @@ async function saveTx(ch, tk, closer, client, s, kind = 'closed', by = null) {
     try {
         const fetched = await ch.messages.fetch({limit:100}).catch(()=>new Map());
         const msgs = [...fetched.values()].reverse();
-        const lines=[]; lines.push(`= TICKET LOG =`,`#${tk.number||'?'} | ${tk.category||'?'}`,`By: ${tk.creatorTag||'?'} | ${new Date(tk.createdAt).toISOString()}`,`Claimed: ${tk.claimedBy?txWho(ch,tk.claimedBy):'No'} | Closed: ${closer?txWho(ch,closer):(kind==='auto'?'automatically (inactivity)':kind==='saved'?'still open':'?')} | ${new Date().toISOString().slice(0,19).replace('T',' ')}`,`${'='.repeat(40)}`);
+        const lines=[]; lines.push(`= TICKET LOG = (times in UTC)`,`#${tk.number||'?'} | ${String(tk.category||'?').replace(/<a?:\w+:\d+>\s?/g,'').trim()}`,`By: ${tk.creatorTag||'?'} | ${new Date(tk.createdAt).toISOString().slice(0,16).replace('T',' ')}`,`Claimed: ${tk.claimedBy?txWho(ch,tk.claimedBy):'No'} | Closed: ${closer?txWho(ch,closer):(kind==='auto'?'automatically (inactivity)':kind==='saved'?'still open':'?')} | ${new Date().toISOString().slice(0,19).replace('T',' ')}`,`${'='.repeat(40)}`);
         msgs.forEach(m=>{const d=new Date(m.createdTimestamp).toISOString().slice(0,19).replace('T',' ');lines.push(`[${d}] ${m.author.tag}: ${txText(m)}`);});
         const tx=lines.join('\n'); const tcid=s?.ticketTranscriptChannel;
         const file=`ticket-${tk.number||ch.id}.txt`;
+        let html=null; const htmlName=`ticket-${tk.number||ch.id}.html`;
+        let premium=false; try{premium=!!require('../lib/lydia/config').isPremium(client.db,tk.guildId);}catch{premium=false;}
+        if(premium){try{html=Buffer.from(await require('../lib/ticket-html').build({ch,tk,msgs,kind,closer,lang,openFor:openFor(Date.now()-(Number(tk.createdAt)||Date.now()),lang)}));}catch(e){console.error('[TICKET] html transcript:',e.message);}}
         if(tcid){try{const tc=await client.channels.fetch(tcid);if(tc?.guildId===tk.guildId&&(tc.type===ChannelType.GuildText||tc.type===5)){
-            const payload=ticketLogCard(tk,{kind,closer,by,count:msgs.length,file,lang,where:tc});
+            const payload=ticketLogCard(tk,{kind,closer,by,count:msgs.length,file,html:html?htmlName:null,lang,where:tc});
             payload.files=[{attachment:Buffer.from(tx),name:file}];
+            if(html)payload.files.push({attachment:html,name:htmlName});
             const sentTx=await safeSend('ticket-log',tc,payload,{guild:tc.guild});
             if(sentTx)return true;
         }}catch(e){}}
-        return {buffer:Buffer.from(tx),filename:file};
+        return {buffer:Buffer.from(tx),filename:file,html,htmlName};
     }catch(e){return false;}
 }
 
@@ -860,7 +865,7 @@ module.exports = {
 
         if(act==='cancelclose'){await ix.deleteReply().catch(()=>{});return true;}
 
-        if(act==='transcript'){if(!isC&&!isS)return ix.reply({content:t('ticket.noPerm', lang),flags:1<<6}).catch(()=>{});await ix.deferReply({flags:1<<6});const ch=ix.channel;if(!tk)return ix.editReply({content:t('ticket.data_not_found', lang)}).catch(()=>{});const r=await saveTx(ch,tk,null,client,ss,'saved',uid);if(r===true)await ix.editReply({content:t('ticket.txSaved', lang)}).catch(()=>{});else if(r&&r.buffer)await ix.editReply({content:t('ticket.txSaved', lang),files:[{attachment:r.buffer,name:r.filename}]}).catch(()=>{});else await ix.editReply({content:t('ticket.failed_generic', lang)}).catch(()=>{});return true;}
+        if(act==='transcript'){if(!isC&&!isS)return ix.reply({content:t('ticket.noPerm', lang),flags:1<<6}).catch(()=>{});await ix.deferReply({flags:1<<6});const ch=ix.channel;if(!tk)return ix.editReply({content:t('ticket.data_not_found', lang)}).catch(()=>{});const r=await saveTx(ch,tk,null,client,ss,'saved',uid);if(r===true)await ix.editReply({content:t('ticket.txSaved', lang)}).catch(()=>{});else if(r&&r.buffer)await ix.editReply({content:t('ticket.txSaved', lang),files:[{attachment:r.buffer,name:r.filename},...(r.html?[{attachment:r.html,name:r.htmlName}]:[])]}).catch(()=>{});else await ix.editReply({content:t('ticket.failed_generic', lang)}).catch(()=>{});return true;}
 
         if(act==='rate'){
             const stars = Math.min(5, Math.max(1, parseInt(p[2]) || 1));
