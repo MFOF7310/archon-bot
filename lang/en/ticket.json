@@ -195,5 +195,6 @@
   "panel_response_short": "usually replies within 2 h",
   "panel_pick": "Pick a category: a private channel opens right away.",
   "panel_open": "Open",
-  "panel_ai": "ARCHON AI answers first while the staff is on its way"
+  "panel_ai": "ARCHON AI answers first while the staff is on its way",
+  "panel_ai_wait": "No staff reply within {n} min? ARCHON AI steps in"
 }

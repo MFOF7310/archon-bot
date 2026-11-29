@@ -195,5 +195,6 @@
   "panel_response_short": "répond en général en moins de 2 h",
   "panel_pick": "Choisis une catégorie : un salon privé s’ouvre aussitôt.",
   "panel_open": "Ouvrir",
-  "panel_ai": "ARCHON AI répond en premier en attendant le staff"
+  "panel_ai": "ARCHON AI répond en premier en attendant le staff",
+  "panel_ai_wait": "Pas de réponse du staff sous {n} min ? ARCHON AI prend le relais"
 }

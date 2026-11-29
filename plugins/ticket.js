@@ -290,7 +290,10 @@ function panelCard(s, gn, lang='en', actionRow = null, client = null, gid = null
             const btn = new ButtonBuilder().setCustomId(`ticket_catbtn_${i}`).setLabel(String(t('ticket.panel_open', lang)).slice(0, 80)).setStyle(ButtonStyle.Secondary);
             items.push({ section: [`${String(c.emoji || '').trim() || '🎫'} **${_plain(c.label, 'Support')}**\n-# ${_plain(c.desc, t('ticket.panel_pick', lang))}`, btn] });
         });
-        if (ai) items.push({ rule: true }, { text: `-# ${_icons.icon('bot')} ${t('ticket.panel_ai', lang)}` });
+        if (ai) {
+            let wait = 0; try { wait = require('../lib/ticket-ai').getDelay(client, gid); } catch { wait = 0; }
+            items.push({ rule: true }, { text: `-# ${_icons.icon('bot')} ${wait ? t('ticket.panel_ai_wait', lang, { n: wait }) : t('ticket.panel_ai', lang)}` });
+        }
         return require('../lib/games/v2').card(0xE6A817, items);
     }
     // Italics break when the text starts or ends with a space ("*Open for partnership *" showed its stars): trim,
@@ -446,6 +449,7 @@ function liveConfig(client, g, lang = 'en') {
         { text: `**${L('live_ac')}** · **${L('live_lim')}**` }, { row: row(acSel) }, { row: row(limSel) },
         { rule: true },
         { text: require('../lib/ticket-ai').configLine(client, g, lang) },
+        ...(require('../lib/ticket-ai').isOn(client, g.id) ? [{ row: row(require('../lib/ticket-ai').delaySelect(client, g, lang)) }] : []),
         { row: buttons },
     ]);
 }
@@ -477,7 +481,8 @@ async function handleLiveConfig(ix, client, lang) {
     else if (id === 'ticket_cfg_tx') save('ticketTranscriptChannel', val);
     else if (id === 'ticket_cfg_ac') { const h = Math.max(0, Math.min(168, parseInt(val, 10) || 0)); save('ticketAutoCloseHours', String(h)); for (const [cid, tk] of active) if (tk.guildId === g.id) resetACTimer(cid, client, effectiveSettings(client.getServerSettings?.(g.id) || {}, g.id)); }
     else if (id === 'ticket_cfg_lim') save('ticketLimitPerUser', String(Math.max(1, Math.min(10, parseInt(val, 10) || 1))));
-    else if (id === 'ticket_cfg_ai') require('../lib/ticket-ai').toggle(client, g.id);
+    else if (id === 'ticket_cfg_ai') { require('../lib/ticket-ai').toggle(client, g.id); schedulePanelRefresh(client, g.id); }
+    else if (id === 'ticket_cfg_aidelay') { require('../lib/ticket-ai').setDelay(client, g.id, parseInt(val, 10) || 0); schedulePanelRefresh(client, g.id); }
     else if (id === 'ticket_cfg_post') {
         const why = await postPanel(client, g, ix.channel, lang);
         await ix.update(liveConfig(client, g, lang)).catch(() => {});
