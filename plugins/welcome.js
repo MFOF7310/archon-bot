@@ -168,11 +168,18 @@ async function handleWelcome(member, client, db, opts = {}) {
     // ── STATIC welcome banner (no canvas) ──
     const _fs = require('fs');
     const _path = require('path');
-    const _bannerPath = _path.join(__dirname, '..', 'assets', 'welcome', 'welcome.png');
-    if (!_fs.existsSync(_bannerPath)) {
-        console.error('[WELCOME] welcome.png missing — aborting welcome card');
+    // One banner at random: the classic one, plus the PNGs in assets/welcome-banners/ (kept in git)
+    const _banners = [_path.join(__dirname, '..', 'assets', 'welcome', 'welcome.png')];
+    try {
+        const _dir = _path.join(__dirname, '..', 'assets', 'welcome-banners');
+        for (const f of _fs.readdirSync(_dir)) if (/\.png$/i.test(f)) _banners.push(_path.join(_dir, f));
+    } catch { /* no extra banners yet */ }
+    const _found = _banners.filter((p) => _fs.existsSync(p));
+    if (!_found.length) {
+        console.error('[WELCOME] no welcome banner found — aborting welcome card');
         return;
     }
+    const _bannerPath = _found[Math.floor(Math.random() * _found.length)];
     const attachment = new AttachmentBuilder(_fs.readFileSync(_bannerPath), { name: 'welcome.png' });
 
     // ── Compact content (Ephi style — 2 lignes) ──
@@ -197,7 +204,7 @@ async function handleWelcome(member, client, db, opts = {}) {
         : t('welcome.card_intro', lang);
     // A custom message replaces the default greeting (it used to be stacked on top of it, so members got two welcomes)
     let content = cfg.welcomeMessage
-        ? `${Style.formatTemplate(cfg.welcomeMessage, member, count)}\n${_memberLine}\n\n${_start}`
+        ? `${Style.formatTemplate(cfg.welcomeMessage, member, count)}${/\{(count|membercount)\}/i.test(cfg.welcomeMessage) ? '' : `\n${_memberLine}`}\n\n${_start}`
         : `${_greet}\n${_memberLine}\n\n${_start}`;
 
     // Embed uses attachment:// reference — NOT a base64 data URL
