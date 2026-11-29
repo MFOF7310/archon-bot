@@ -6432,32 +6432,6 @@ apiApp.listen(5000, '127.0.0.1', () => {
     console.log('\x1b[32m[API]\x1b[0m Bridge active on port 5000 (127.0.0.1, this server only)');
 });
 
-// ================= BOT PROFILE & STATUS =================
-const STATUS_MESSAGES = [
-    { name: 'ARCHON CG-223 in action', type: 1, url: 'https://www.youtube.com/watch?v=rgl5NLBEAb4' },
-    // PLAYING
-    { name: 'CODM scrims 🎯', type: 0 },
-    { name: 'with ARCHON AI 🧠', type: 0 },
-    // WATCHING
-    { name: 'the weapon meta 🔫', type: 3 },
-    { name: 'BAMAKO_223 // ONLINE 🇲🇱', type: 3 },
-    // LISTENING
-    { name: '/scrim /meta /build /war', type: 2 },
-    // COMPETING
-    { name: 'clan wars ⚔️', type: 5 },
-    { name: 'Best Bot — Mali 🇲🇱', type: 5 },
-    // CUSTOM (type 4 — raw text, no verb prefix)
-    { name: '🌍 archon223.com', type: 4 },
-    { name: '🎯 CODM clan bot | /scrim', type: 4 },
-    { name: '🎵 530+ tracks | /music', type: 4 },
-    { name: '⚔️ Bamako Steel 🇲🇱', type: 4 },
-    { name: '⚔️ /war record | track your clan wars', type: 4 },
-    { name: '🎮 /help | Try ARCHON', type: 4 },
-];
-
-let statusIndex = 0;
-
-// Rotate status every 30 minutes
 // Boot sequence and status rotation moved to lib/status-rotator
 require('./lib/status-rotator')(client);
 
