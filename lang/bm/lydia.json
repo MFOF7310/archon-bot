@@ -11,7 +11,7 @@
   "key_saved_tip": "Hakilina: i ka kile (clé) bɛ mara serveur ka dogoyɔrɔ ɲumanw kan, a tɛ jira baro kɔnɔ abada.",
   "memory_example": "**Misali:**\n`Hakili to ne ka kulɛri kanuman ye bulama ye`\n→ A bɛ mara ka kɛ `favorite_color: blue`",
   "statusActiveBody": "**Chat methods:**\n• Mention @{botName}\n• Type `{prefix}ai [message]`\n• Say `{botName} [message]`\n\n🖼️ Image analysis supported\n🌐 Universal language support\n🔑 {keyMode}",
-  "statusStandbyBody": "**Activate:** `{prefix}lydia on`\n\n📌 Memory, reminders, web search, and multilingual support available when active.",
+  "statusStandbyBody": "**Activate:** `{prefix}archon on`\n\n📌 Memory, reminders, web search, and multilingual support available when active.",
   "thinkingEmbed": {
     "label": "Thinking…",
     "text": "One sec, looking at that…"

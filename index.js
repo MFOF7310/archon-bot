@@ -3112,7 +3112,8 @@ safeOn(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.isChatInputCommand()) {
-        const command = client.commands.get(interaction.commandName);
+        // a slash name can be an alias of its plugin (/archon runs plugins/lydia.js)
+        const command = client.commands.get(interaction.commandName) || client.commands.get(client.aliases?.get?.(interaction.commandName));
 
         if (!command) {
             console.log(`${yellow}[SLASH]${reset} Unknown command: ${interaction.commandName}`);
@@ -6386,7 +6387,7 @@ const STATUS_MESSAGES = [
     { name: 'ARCHON CG-223 in action', type: 1, url: 'https://www.youtube.com/watch?v=rgl5NLBEAb4' },
     // PLAYING
     { name: 'CODM scrims 🎯', type: 0 },
-    { name: 'with Lydia AI 🧠', type: 0 },
+    { name: 'with ARCHON AI 🧠', type: 0 },
     // WATCHING
     { name: 'the weapon meta 🔫', type: 3 },
     { name: 'BAMAKO_223 // ONLINE 🇲🇱', type: 3 },

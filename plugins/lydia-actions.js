@@ -19,7 +19,7 @@ const ALLOWED = {
   welcome:        {set: 'welcomeEnabled', col: 'welcome_enabled',  type: 'bool',   label: 'Welcome messages' },
   goodbye:        {set: 'goodbyeEnabled', col: 'goodbye_enabled',  type: 'bool',   label: 'Goodbye messages' },
   market:         {set: 'marketEnabled', col: 'market_enabled',   type: 'bool',   label: 'Market' },
-  ai:             {set: 'aiEnabled', col: 'ai_enabled',       type: 'bool',   label: 'Lydia AI' },
+  ai:             {set: 'aiEnabled', col: 'ai_enabled',       type: 'bool',   label: 'ARCHON AI' },
   maxWarnings:    {set: 'maxWarnings', col: 'max_warnings',     type: 'int',    label: 'Max warnings',     min: 1,  max: 10 },
   mentionLimit:   {set: 'mentionLimit', col: 'mention_limit',    type: 'int',    label: 'Mention limit',    min: 3,  max: 20 },
   xpMultiplier:   {set: 'xpMultiplier', col: 'xp_multiplier',    type: 'num',    label: 'XP multiplier',    min: 0.5, max: 5 },
@@ -155,7 +155,7 @@ async function askConfirm({ message, client, db, gid, spec, lab, current, value,
   // Audit: who changed what (the member, not the bot), in seconds like every other moderation log
   try {
     db.prepare('INSERT INTO moderation_logs (guild_id, user_id, moderator_id, action, reason, timestamp) VALUES (?,?,?,?,?,?)')
-      .run(gid, message.author.id, message.author.id, 'config', `Lydia: ${spec.label} ${current} → ${value}`, Math.floor(Date.now() / 1000));
+      .run(gid, message.author.id, message.author.id, 'config', `ARCHON AI: ${spec.label} ${current} → ${value}`, Math.floor(Date.now() / 1000));
   } catch {}
   try {
     const logId = db.prepare('SELECT mod_log_channel AS c FROM server_settings WHERE guild_id = ?').get(gid)?.c;

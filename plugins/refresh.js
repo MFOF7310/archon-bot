@@ -105,7 +105,7 @@ module.exports = {
                 { label: 'Wipe Credits', value: 'credits', description: `Reset ${creditUsers} users`, emoji: iconObj('ic_credit', null, '💰') },
                 { label: 'Light Log Purge', value: 'light', description: 'Clean old logs + VACUUM (safe)', emoji: iconObj('ic_sync', null, '🫧') },
                 { label: 'FULL PURGE', value: 'full', description: `Reset all ${totalUsers} users`, emoji: iconObj('ic_warn', null, '☢️') },
-                { label: 'Wipe Lydia Memory', value: 'lydia', description: 'Clear AI conversations & memories', emoji: iconObj('ai_assistant', null, '🧹') },
+                { label: 'Wipe ARCHON AI Memory', value: 'lydia', description: 'Clear AI conversations & memories', emoji: iconObj('ai_assistant', null, '🧹') },
                 { label: 'Delete User Data (GDPR)', value: 'gdpr', description: 'Erase all data for a specific user', emoji: iconObj('ic_trash', null, '🗑️') },
             ]);
 

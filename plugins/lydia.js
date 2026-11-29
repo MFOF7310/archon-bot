@@ -464,7 +464,7 @@ function statusCard(client, guild, channelId, userId, member, lang, notice) {
   const head = [
     notice ? `-# ${notice}` : null,
     `-# ${guild.name}${chName ? ` · #${chName}` : ''}`,
-    `## ${I('sparkle')} Lydia`,
+    `## ${I('sparkle')} ARCHON AI`,
     state,
   ].filter(Boolean).join('\n');
 
@@ -711,7 +711,7 @@ async function runLydiaCommand(client, message, args, database, serverSettings, 
 }
 
 const slashCommand = new SlashCommandBuilder()
-  .setName('lydia')
+  .setName('archon')
   .setDescription('\u{2728} Archon AI in this channel: state, limits, your memory')
   .setDescriptionLocalizations({ fr: '\u{2728} L\u2019IA Archon dans ce salon : \u00e9tat, limites, ta m\u00e9moire' });
 
@@ -728,7 +728,7 @@ async function executeSlashCommand(interaction, client) {
 
 module.exports = {
   name: 'lydia',
-  aliases: ['ai', 'neural'],
+  aliases: ['archon', 'ai', 'neural'],
   description: '\u{1F9E0} Friendly AI assistant \u2014 multilingual, remembers facts, web-enabled',
   category: 'SYSTEM',
   cooldown: 5000,
