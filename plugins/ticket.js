@@ -147,6 +147,7 @@ function resetACTimer(cid, client, s, remainingMs) {
             if (ch) await ch.send(toV2({ embeds: [new EmbedBuilder().setColor('#e74c3c').setDescription(t('ticket.acDone', lang) || '🔒 Ticket auto-closed.')] })).catch(() => {});
             active.delete(cid);
             if (client.db) delTicket(client.db, cid, null);
+            schedulePanelRefresh(client, tk.guildId);
             timers.delete(cid);
             logEvent(client, s, tk.guildId, 'evAuto', { number: tk.number || '?' });
             setTimeout(() => ch?.delete('Auto-closed').catch(() => {}), 5000);
@@ -269,8 +270,29 @@ async function createCh(g, uid, uname, cat, s, client) {
     return g.channels.create(opts);
 }
 
-function panelCard(s, gn, lang='en', actionRow = null, client = null) {
+function panelCard(s, gn, lang='en', actionRow = null, client = null, gid = null) {
     const cats = getCats(s) || [];
+    // Up to 8 categories: one row each, its description beside it and its own Open button (one tap, no menu),
+    // with a live line (tickets in progress, ARCHON AI answering first). More than 8: the classic menu below.
+    if (cats.length && cats.length <= 8) {
+        const _plain = (x, fb) => String(x || '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim() || fb;
+        const _icons = require('../lib/ui/icons');
+        const _status = String(t('ticket.panel_status', lang)).replace(/^🟢\s*/, '');
+        let open = 0; if (gid) for (const [, tk] of active) if (tk.guildId === gid) open++;
+        let ai = false; try { ai = !!gid && require('../lib/ticket-ai').isOn(client, gid); } catch { ai = false; }
+        const live = [open ? t('ticket.panel_in_progress', lang, { n: open }) : null, t('ticket.panel_response_short', lang)].filter(Boolean).join(' · ');
+        const items = [
+            { text: `## ${resolveEmoji('ticket', client) || '🎫'} ${gn}\n${_icons.icon('online')} **${_status}** · ${live}` },
+            { text: `-# ${t('ticket.panel_pick', lang)}` },
+            { rule: true },
+        ];
+        cats.forEach((c, i) => {
+            const btn = new ButtonBuilder().setCustomId(`ticket_catbtn_${i}`).setLabel(String(t('ticket.panel_open', lang)).slice(0, 80)).setStyle(ButtonStyle.Secondary);
+            items.push({ section: [`${String(c.emoji || '').trim() || '🎫'} **${_plain(c.label, 'Support')}**\n-# ${_plain(c.desc, t('ticket.panel_pick', lang))}`, btn] });
+        });
+        if (ai) items.push({ rule: true }, { text: `-# ${_icons.icon('bot')} ${t('ticket.panel_ai', lang)}` });
+        return require('../lib/games/v2').card(0xE6A817, items);
+    }
     // Italics break when the text starts or ends with a space ("*Open for partnership *" showed its stars): trim,
     // and drop stars typed in the label or description themselves
     const plain = (x, fb) => String(x || '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim() || fb;
@@ -307,30 +329,38 @@ function panelMenu(s, lang = 'en') {
 
 // Panels already posted get the current layout and texts once at start-up (they used to keep the old ones until
 // someone posted a new panel), and the bot remembers which message is the panel.
-async function refreshPostedPanels(client) {
+async function refreshPostedPanels(client, onlyGid = null) {
     const db = client?.db; if (!db) return;
     let rows = [];
     try { rows = db.prepare("SELECT guild_id, ticket_panel_channel AS ch, ticket_panel_message_id AS mid FROM server_settings WHERE ticket_panel_channel IS NOT NULL AND ticket_panel_channel != ''").all(); } catch (e) { return; }
     let done = 0;
     for (const r of rows) {
         const g = client.guilds.cache.get(r.guild_id); if (!g) continue;
+        if (onlyGid && g.id !== onlyGid) continue;
         const ch = g.channels.cache.get(r.ch); if (!ch?.messages) continue;
         try {
             let m = r.mid ? await ch.messages.fetch(r.mid).catch(() => null) : null;
             if (!m) {
                 const recent = await ch.messages.fetch({ limit: 50 }).catch(() => null);
-                m = recent ? [...recent.values()].find((x) => x.author?.id === client.user.id && JSON.stringify(x.components || []).includes('ticket_category_select')) : null;
+                m = recent ? [...recent.values()].find((x) => x.author?.id === client.user.id && /ticket_category_select|ticket_catbtn_/.test(JSON.stringify(x.components || []))) : null;
             }
             if (!m || !m.flags?.has?.(MessageFlags.IsComponentsV2)) continue; // an older embed panel: post a new one with /ticket panel
             const ss = client.getServerSettings?.(g.id) || {};
             const lang = pickLang(client, g.id, null);
-            const e = panelCard(ss, g.name, lang, new ActionRowBuilder().addComponents(panelMenu(ss, lang)), client);
+            const e = panelCard(ss, g.name, lang, new ActionRowBuilder().addComponents(panelMenu(ss, lang)), client, g.id);
             await m.edit({ components: e.components, flags: e.flags, allowedMentions: { parse: [] } });
             if (m.id !== r.mid) db.prepare('UPDATE server_settings SET ticket_panel_message_id=? WHERE guild_id=?').run(m.id, g.id);
             done++;
         } catch (e) { console.error('[TICKET] panel refresh', r.guild_id, e.message); }
     }
     if (done) console.log(`[TICKET] Refreshed ${done} posted panel(s)`);
+}
+
+// The live count on a posted panel: refreshed a few seconds after a ticket opens or closes (once per burst)
+const panelRefresh = new Map();
+function schedulePanelRefresh(client, gid) {
+    if (!client || !gid || panelRefresh.has(gid)) return;
+    panelRefresh.set(gid, setTimeout(() => { panelRefresh.delete(gid); refreshPostedPanels(client, gid).catch(() => {}); }, 8000));
 }
 
 async function welcomeMsg(ch, u, cat, n, lang='en', isPremium=false, s=null, issueDesc=null) {
@@ -425,7 +455,7 @@ async function postPanel(client, g, ch, lang) {
     const _cp = require('../lib/canPost'), me = g.members.me, d = _cp.diagnose(g, ch, me);
     if (!d.ok) return t('ticket.' + d.key, lang, { ch: String(ch), role: d.role || '', perms: _cp.localize(d.missing || [], lang).join(', '), bot: me?.roles?.botRole?.name || me?.displayName || 'ARCHON', cmd: '/ticket panel' });
     const ss = effectiveSettings(client.getServerSettings?.(g.id) || {}, g.id);
-    const card = panelCard(ss, g.name, lang, new ActionRowBuilder().addComponents(panelMenu(ss, lang)), client);
+    const card = panelCard(ss, g.name, lang, new ActionRowBuilder().addComponents(panelMenu(ss, lang)), client, g.id);
     const sent = await ch.send(card).catch((e) => { console.error('[TICKET] panel send failed:', e.message); return null; });
     if (!sent) return t('ticket.failed_generic', lang);
     try {
@@ -558,7 +588,7 @@ module.exports = {
             ]);
             return msg.reply(setupCard).catch(()=>{});
         }
-        if(sub==='panel'){const e=panelCard(es,g.name,lang,null,client),m=panelMenu(es,lang),r=new ActionRowBuilder().addComponents(m);e.components[0].addActionRowComponents(r);const s=await msg.channel.send(e).catch(()=>null);if(s){await msg.react(`${EMOJIS.check}`).catch(()=>{});try{db.prepare(`INSERT OR IGNORE INTO server_settings (guild_id) VALUES (?)`).run(g.id);db.prepare(`UPDATE server_settings SET ticket_panel_channel=?,ticket_panel_channel_name=?,ticket_panel_message_id=? WHERE guild_id=?`).run(msg.channel.id,msg.channel.name||String(msg.channel.id),s.id,g.id);}catch(e){}}return;}
+        if(sub==='panel'){const e=panelCard(es,g.name,lang,new ActionRowBuilder().addComponents(panelMenu(es,lang)),client,g.id);const s=await msg.channel.send(e).catch(()=>null);if(s){await msg.react(`${EMOJIS.check}`).catch(()=>{});try{db.prepare(`INSERT OR IGNORE INTO server_settings (guild_id) VALUES (?)`).run(g.id);db.prepare(`UPDATE server_settings SET ticket_panel_channel=?,ticket_panel_channel_name=?,ticket_panel_message_id=? WHERE guild_id=?`).run(msg.channel.id,msg.channel.name||String(msg.channel.id),s.id,g.id);}catch(e){}}return;}
         if(sub==='close'){const ch=msg.channel,tk=active.get(ch.id);if(!tk)return msg.reply(t('ticket.not_a_ticket', lang)).catch(()=>{});if(msg.author.id!==tk.creatorId&&!isStaff(msg.member,es))return msg.reply(t('ticket.noPerm', lang)).catch(()=>{});await saveTx(ch,tk,msg.author.id,client,es);await msg.reply(t('ticket.closing', lang)).catch(()=>{});active.delete(ch.id);if(db)delTicket(db,ch.id,msg.author.id);logEvent(client,es,g.id,'evClosed',{number:tk.number||'?',user:`<@${msg.author.id}>`});const ex=timers.get(ch.id);if(ex){if(ex.warn)clearTimeout(ex.warn);if(ex.close)clearTimeout(ex.close);timers.delete(ch.id);}setTimeout(()=>ch.delete(`By ${msg.author.tag}`).catch(()=>{}),5000);return;}
 
         const _v2 = require('../lib/games/v2');
@@ -680,8 +710,8 @@ module.exports = {
 
         if(ix.customId?.startsWith('ticket_cfg_')) { await handleLiveConfig(ix, client, lang); return true; }
 
-        if(ix.isStringSelectMenu()&&ix.customId==='ticket_category_select'){
-            const g=ix.guild,u=ix.user,cv=ix.values[0],cats=getCats(ss),cat=cats.find(c=>c.value===cv)||cats[0];
+        if((ix.isStringSelectMenu()&&ix.customId==='ticket_category_select')||(ix.isButton()&&ix.customId.startsWith('ticket_catbtn_'))){
+            const g=ix.guild,u=ix.user,cats=getCats(ss),btnIdx=ix.isButton()?parseInt(ix.customId.slice(14),10):-1,cv=btnIdx>=0?cats[btnIdx]?.value:ix.values[0],cat=cats.find(c=>c.value===cv)||cats[0];
             const lim=ss?.ticketLimitPerUser||1;
             if(countUserTix(g.id,u.id)>=lim)return ix.reply({content:t('ticket.maxT', lang, {limit: lim}), flags: 64}).catch(()=>{});
             if(!ss?.ticketCategory)return ix.reply({content:t('ticket.notSet', lang), flags: 64}).catch(()=>{});
@@ -716,7 +746,7 @@ module.exports = {
                 const tc = await createCh(g, u.id, u.username, cat, ss, client);
                 const n = counters.get(g.id) || 1;
                 const td = { creatorId: u.id, creatorTag: u.tag, createdAt: Date.now(), claimedBy: null, category: `${cat.emoji} ${cat.label}`, categoryValue: cat.value, guildId: g.id, number: n, participants: [u.id], issueDesc };
-                active.set(tc.id, td); saveTicket(db, tc.id, td);
+                active.set(tc.id, td); saveTicket(db, tc.id, td); schedulePanelRefresh(client, g.id);
                 await welcomeMsg(tc, u, cat, n, lang, false, ss, issueDesc);
                 require('../lib/ticket-ai').firstReply(client, tc, td, lang).catch(() => {});
                 logEvent(client, ss, g.id, 'evOpened', { number: n, user: `<@${u.id}>`, cat: `${cat.emoji} ${cat.label}` });
@@ -783,6 +813,7 @@ module.exports = {
             await ch.send(t('ticket.closedBy', lang, {user: cl})).catch(()=>{});
             active.delete(cid);
             if(db) delTicket(db,cid,cl);
+            schedulePanelRefresh(client, ix.guildId);
             if(tk) logEvent(client,ss,ix.guildId,'evClosed',{number:tk.number||'?',user:`<@${cl}>`});
             const ex=timers.get(cid);
             if(ex){if(ex.warn)clearTimeout(ex.warn);if(ex.close)clearTimeout(ex.close);timers.delete(cid);}

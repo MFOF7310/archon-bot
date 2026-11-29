@@ -190,5 +190,10 @@
   "stats_total": "Total tickets",
   "stats_open": "Open now",
   "stats_avg": "Average rating",
-  "myrating_title": "Your ratings"
+  "myrating_title": "Your ratings",
+  "panel_in_progress": "{n} in progress",
+  "panel_response_short": "usually replies within 2 h",
+  "panel_pick": "Pick a category: a private channel opens right away.",
+  "panel_open": "Open",
+  "panel_ai": "ARCHON AI answers first while the staff is on its way"
 }
