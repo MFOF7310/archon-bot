@@ -550,7 +550,7 @@ function claimedCard(msg, uid, lang) {
 
 module.exports = {
     refreshPostedPanels,
-    name:'ticket', aliases:['tickets','support'], category:'UTILITY', cooldown:5000,
+    name:'ticket', aliases:['tickets','support'], category:'TICKETS', cooldown:5000,
     description:'🎫 Professional ticket system — panel, categories, auto-close, logs.',
     usage:'.ticket [panel|close|setup|config|setcategory|setstaffrole|settranscript|setautoclose|setlimit]',
 

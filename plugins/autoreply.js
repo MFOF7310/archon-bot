@@ -94,7 +94,7 @@ module.exports = {
     name: 'autoreply',
     aliases: ['ar', 'autoresponse'],
     description: 'Automatic replies to keywords',
-    category: 'UTILITY',
+    category: 'CONFIG',
     cooldown: 1000,
     replyCard, matches, handleComponent,
 

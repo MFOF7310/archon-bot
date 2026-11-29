@@ -571,7 +571,7 @@ async function handleComponent(ix, client) {
 module.exports = {
     afterVerify,
     name: 'welcome',
-    category: 'SYSTEM',
+    category: 'CONFIG',
     aliases: ['goodbye', 'leave', 'join', 'welcomecard'],
     description: 'Welcome and goodbye cards with warm greetings, character art and real account age.',
     usage: '.welcome config | .welcome test | .welcome message <text> | .welcome goodbyemsg <text>',

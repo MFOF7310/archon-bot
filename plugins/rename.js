@@ -15,7 +15,7 @@ module.exports = {
     name: 'rename',
     aliases: ['setname', 'nick', 'changer', 'renommer', 'pseudo'],
     description: '📝 Change your displayed name in the system (max 20 characters).',
-    category: 'UTILITY',
+    category: 'PROFILE',
     cooldown: 5000,
     usage: '.rename [New Name]',
     examples: ['.rename ShadowHunter', '.rename Ghost', '.changer Fantôme'],

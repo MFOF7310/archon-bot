@@ -143,7 +143,7 @@ const { cardText } = require('../lib/message-text');
 module.exports = {
     name: 'ask',
     userApp: true,   // DMs, group DMs, servers without ARCHON (lib/slash-payload.js)
-    category: 'UTILITY',
+    category: 'AI',
     description: 'Ask Archon AI anything, anywhere',
     cooldown: 3000,
 

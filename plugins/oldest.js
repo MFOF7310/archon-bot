@@ -13,7 +13,7 @@ module.exports = {
     name: 'oldest',
     aliases: ['anciens', 'seniors', 'veterans'],
     description: '👴 Display the oldest members in the server.',
-    category: 'UTILITY',
+    category: 'SOCIAL',
     cooldown: 3000,
     usage: '.oldest [count]',
     examples: ['.oldest', '.oldest 10', '.anciens'],

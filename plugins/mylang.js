@@ -91,7 +91,7 @@ module.exports = {
     name: 'mylang',
     aliases: ['mylanguage', 'malangue', 'monlangue'],
     description: 'Choose the language ARCHON answers you in (servers with their own /setlang keep theirs).',
-    category: 'CONFIG',
+    category: 'SYSTEM',
     cooldown: 3000,
     usage: '.mylang <en|fr|ar|bm|zh|auto>',
 

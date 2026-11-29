@@ -180,7 +180,7 @@ function checkCard(t, { remap, add, missing }, total, appTotal, client) {
 // ── Module ──
 module.exports = {
     name: 'emojis',
-    category: 'SYSTEM',
+    category: 'CONFIG',
     cooldown: 3000,
     data: new SlashCommandBuilder()
         .setName('emojis')

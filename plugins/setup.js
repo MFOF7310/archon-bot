@@ -290,7 +290,7 @@ function channelWarning(lang, guild, step, id) {
 
 module.exports = {
     name: 'setup',
-    category: 'ADMIN',
+    category: 'CONFIG',
     aliases: ['wizard', 'config', 'configure', 'serversettings', 'ss', 'serverconfig', 'guildsettings', 'gs', 'settings'],   // the old /serversettings names open this checklist
     description: '🧙‍♂️ Interactive setup wizard for new servers',
     usage: '.setup',

@@ -200,7 +200,7 @@ module.exports = {
     name: 'channels',
     aliases: ['channel', 'setchannel', 'salons'],
     description: 'View and change the channels ARCHON uses',
-    category: 'ADMIN',
+    category: 'CONFIG',
     cooldown: 3000,
 
     data: new SlashCommandBuilder()

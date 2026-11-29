@@ -2,7 +2,7 @@
 const info = require('../lib/info-cards');
 module.exports = {
     name: 'roleinfo', aliases: ['ri', 'infosrole', 'role-info'],
-    description: 'Details of a role', category: 'UTILITY', cooldown: 3000,
+    description: 'Details of a role', category: 'SOCIAL', cooldown: 3000,
     usage: '.roleinfo <@role | ID | name>', examples: ['.roleinfo @Moderator', '.roleinfo Verified'],
     run: async (client, message, args) => {
         if (!message.guild) return;

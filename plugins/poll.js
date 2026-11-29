@@ -37,7 +37,7 @@ module.exports = {
     name: 'poll',
     aliases: ['survey', 'sondage'],
     description: '📊 Create a poll: one vote per member, live results, a set end time.',
-    category: 'UTILITY',
+    category: 'SOCIAL',
     cooldown: 5000,
     usage: '.poll "Question" "Option 1" "Option 2" ...',
     examples: ['.poll "Quel jeu ce soir ?" "CODM" "Valorant" "Fortnite"'],

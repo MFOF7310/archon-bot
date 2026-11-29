@@ -234,7 +234,7 @@ module.exports = {
     name: 'afk',
     aliases: ['away', 'absent', 'brb'],
     description: 'Say you are away: mentions are noted and you get them all when you come back',
-    category: 'UTILITY',
+    category: 'SOCIAL',
     cooldown: 3000,
     usage: '.afk [reason] [time: 30m, 2h, 1h30]',
     handleComponent,

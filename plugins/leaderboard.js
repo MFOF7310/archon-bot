@@ -122,7 +122,7 @@ module.exports = {
     name: 'leaderboard',
     aliases: ['lb', 'top', 'classement', 'rich', 'richest', 'winners', 'gainers'],
     description: '🏆 See who is dominating the server.',
-    category: 'ECONOMY',
+    category: 'LEVELING',
     usage: '.leaderboard [xp|credits|messages|streak|wins|voice]',
     cooldown: 8000,
 

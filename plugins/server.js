@@ -113,7 +113,7 @@ module.exports = {
     name: 'server',
     aliases: Object.values(SUB_ALIASES).flat().filter(a => a !== 'server'),
     description: 'Info about this server, its icon and its banner',
-    category: 'UTILITY',
+    category: 'SOCIAL',
     cooldown: 3000,
     usage: '.server [info|icon|banner]',
     examples: ['.server', '.icon', '.sbanner'],

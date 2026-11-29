@@ -208,7 +208,7 @@ module.exports = {
     name: 'roles',
     aliases: ['role', 'setrole', 'roleconfig'],
     description: 'View and change the roles ARCHON uses',
-    category: 'ADMIN',
+    category: 'CONFIG',
     cooldown: 3000,
 
     data: new SlashCommandBuilder()

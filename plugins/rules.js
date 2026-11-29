@@ -497,7 +497,7 @@ module.exports = {
     name: 'rules',
     aliases: ['regles', 'règles', 'qawanin'],
     description: '📜 The server rules: show, post, edit',
-    category: 'SYSTEM',
+    category: 'CONFIG',
     usage: '/rules show | panel | edit | settings',
     data: new SlashCommandBuilder().setName('rules').setDescription('📜 The server rules')
         .addSubcommand((s) => s.setName('show').setDescription('Show the rules (only you see them)'))

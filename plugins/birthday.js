@@ -507,7 +507,7 @@ module.exports = {
     name: 'birthday',
     aliases: ['bday', 'anniversaire', 'anniv'],
     description: '🎂 Save your birthday and celebrate members on theirs',
-    category: 'UTILITY',
+    category: 'SOCIAL',
     cooldown: 3000,
     handleComponent,
     _announce: (client) => checkAndAnnounceBirthdays(client),   // tests

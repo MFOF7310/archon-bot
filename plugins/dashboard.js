@@ -49,7 +49,7 @@ module.exports = {
     name: 'dashboard',
     aliases: ['db', 'dash'],
     description: '🌐 Open this server\'s dashboard on the website, with a quick look at your server\'s numbers.',
-    category: 'SYSTEM',
+    category: 'CONFIG',
     cooldown: 5000,
     usage: '.dashboard',
     examples: ['.dashboard', '.dash'],

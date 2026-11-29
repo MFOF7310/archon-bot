@@ -145,7 +145,7 @@ module.exports = {
     name: 'postcheck',
     aliases: ['checkperms', 'canipost', 'accesscheck'],
     description: '🔍 Check whether I can post in a channel, or in every channel I use here',
-    category: 'UTILITY',
+    category: 'CONFIG',
     cooldown: 3000,
     usage: '.postcheck [#channel] | .postcheck all',
     examples: ['.postcheck', '.postcheck #welcome', '.postcheck all'],

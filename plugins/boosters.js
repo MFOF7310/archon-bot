@@ -2,7 +2,7 @@
 const info = require('../lib/info-cards');
 module.exports = {
     name: 'boosters', aliases: ['boosts', 'boost'],
-    description: 'Who boosts the server and since when', category: 'UTILITY', cooldown: 3000,
+    description: 'Who boosts the server and since when', category: 'SOCIAL', cooldown: 3000,
     usage: '.boosters', examples: ['.boosters', '.boosts'],
     run: async (client, message) => {
         if (!message.guild) return;

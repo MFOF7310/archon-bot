@@ -9,6 +9,9 @@ const { t, slashLang, LANGS } = require('../lib/i18n');
 const v2 = require('../lib/games/v2');
 const E = require('../config/emojis');
 const mention = require('../lib/mentions');
+const { icon } = require('../lib/ui/icons');
+const fs = require('fs');
+const path = require('path');
 
 const PER_PAGE = 10;
 const CAT_EMOJI = {
@@ -54,6 +57,45 @@ function moduleOff(client, guildId, key) {
     return flag ? (s[flag] === false || s[flag] === 0 || s[flag] === '0') : false;
 }
 
+// ─── What's new: the slash commands named in the latest release notes (config/changelog.json) ───
+// Read again only when the file changes, so a new release shows up with nothing to edit here.
+let _news = { mtime: 0, version: null, names: [] };
+function news(client) {
+    try {
+        const file = path.join(__dirname, '..', 'config', 'changelog.json');
+        const mtime = fs.statSync(file).mtimeMs;
+        if (mtime !== _news.mtime) {
+            const rel = (JSON.parse(fs.readFileSync(file, 'utf8')).releases || [])[0] || {};
+            const found = [...JSON.stringify({ n: rel.new, i: rel.improved }).matchAll(/(?:^|[^\w/<])\/([a-z][a-z0-9_-]{1,31})/g)].map((m) => m[1]);
+            _news = { mtime, version: rel.version || null, names: [...new Set(found)] };
+        }
+    } catch { /* no notes: no section */ }
+    // only commands that still exist (a removed one, like /anime, is named in the notes too)
+    return { version: _news.version, names: _news.names.filter((n) => client.commands.get(n)?.data) };
+}
+const isNew = (client, c) => news(client).names.includes(c.name);
+
+// ─── Popular here: the 3 slash commands most used on this server over 30 days (lib/insights' command_events) ───
+const _popular = new Map();   // guildId -> { at, names }
+function popular(client, guildId, userId) {
+    if (!guildId || !client.db) return [];
+    const hit = _popular.get(guildId);
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.names;
+    let names = [];
+    try {
+        const rows = client.db.prepare('SELECT command, COUNT(*) AS n FROM command_events WHERE guild_id = ? AND ts > ? GROUP BY command ORDER BY n DESC LIMIT 20')
+            .all(String(guildId), Date.now() - 30 * 86400000);
+        const vis = new Set(visible(client, userId).map((c) => c.name));
+        for (const r of rows) {
+            const c = client.commands.get(r.command) || client.commands.get(client.aliases?.get?.(r.command));
+            if (c?.data && vis.has(c.name) && c.name !== 'help' && !names.includes(c.name)) names.push(c.name);
+            if (names.length === 3) break;
+        }
+    } catch { names = []; }
+    _popular.set(guildId, { at: Date.now(), names });
+    return names;
+}
+
 // ─── How one command is shown ───
 function slashJSON(c) {
     try { return c.data?.toJSON ? c.data.toJSON() : null; } catch (e) { return null; }
@@ -62,6 +104,19 @@ function describe(c, lang) {
     const j = slashJSON(c);
     const loc = SLASH_LOCALE[lang];
     return clean((loc && j?.description_localizations?.[loc]) || j?.description || c.description) || '';
+}
+// "/ban user:<member> [reason]" from the command's own definition: <…> required, […] optional
+const OPT_TYPE = { 3: 'text', 4: 'number', 5: 'yes/no', 6: 'member', 7: 'channel', 8: 'role', 9: 'member or role', 10: 'number', 11: 'file' };
+function slashUsage(j) {
+    if (!j) return [];
+    const opts = (list) => (list || []).map((o) => o.required ? `${o.name}:<${OPT_TYPE[o.type] || 'value'}>` : `[${o.name}]`).join(' ');
+    const subs = (j.options || []).filter((o) => o.type === 1);
+    const groups = (j.options || []).filter((o) => o.type === 2);
+    const out = [];
+    for (const g of groups) for (const s of (g.options || [])) out.push(`/${j.name} ${g.name} ${s.name} ${opts(s.options)}`.trim());
+    for (const s of subs) out.push(`/${j.name} ${s.name} ${opts(s.options)}`.trim());
+    if (!subs.length && !groups.length) out.push(`/${j.name} ${opts(j.options)}`.trim());
+    return out.slice(0, 8);
 }
 function subcommands(c) {
     const j = slashJSON(c);
@@ -75,7 +130,7 @@ function line(client, c, lang, prefix) {
     else if (j) head = mention(client, j.name);
     else head = `\`${prefix}${c.name}\``;
     const desc = describe(c, lang);
-    return `${head}${desc ? `\n-# ${desc.length > 90 ? desc.slice(0, 87) + '…' : desc}` : ''}`;
+    return `${isNew(client, c) ? icon('sparkle') + ' ' : ''}${head}${desc ? `\n-# ${desc.length > 90 ? desc.slice(0, 87) + '…' : desc}` : ''}`;
 }
 
 // ─── Controls ───
@@ -104,11 +159,16 @@ function homeCard(client, lang, userId, guildId) {
     const start = START_HERE
         .filter(([name]) => client.commands.get(name)?.data)
         .map(([name, sub]) => mention(client, name, sub || null)).join('  ');
+    const nw = news(client);
+    const fresh = nw.names.slice(0, 6).map((n) => mention(client, n)).join('  ');
+    const pop = popular(client, guildId, userId).map((n) => mention(client, n)).join('  ');
     return v2.card(0x5865f2, [
         { text: `## ${E.eagle || '🦅'} ${_('home_title')}\n${_('home_intro', { help: mention(client, 'help') })}` },
         { rule: true },
         { text: pairs.join('\n') },
-        ...(start ? [{ rule: true }, { text: `**${_('start_here')}** · ${start}` }] : []),
+        ...(fresh ? [{ rule: true }, { text: `${icon('sparkle')} **${_('new_in', { v: nw.version || '' })}**\n${fresh}` }] : []),
+        ...(pop ? [{ rule: true }, { text: `${icon('flame')} **${_('popular')}**\n${pop}` }]
+            : start ? [{ rule: true }, { text: `**${_('start_here')}** · ${start}` }] : []),
         { text: `-# ${_('home_foot', { count: total, prefix: prefixOf(client, guildId) })}` },
         { row: menuRow(client, _, userId, null) },
     ]);
@@ -152,7 +212,11 @@ function commandCard(client, lang, userId, guildId, c) {
         items.push({ text: mention(client, j.name) });
     }
     const facts = [];
-    if (c.usage) facts.push(`**${_('prefix_use')}** · \`${String(c.usage).replace(/(^|· )[.!?$](?=\w)/g, `$1${prefix}`)}\``);
+    const use = slashUsage(j);
+    if (use.length) facts.push(`**${_('usage')}**\n${use.map((u) => `\`${u}\``).join('\n')}\n-# ${_('usage_key')}`);
+    else if (c.usage) facts.push(`**${_('prefix_use')}** · \`${String(c.usage).replace(/(^|· )[.!?$](?=\w)/g, `$1${prefix}`)}\``);   // prefix-only command
+    const ex = (c.examples || []).slice(0, 3).map((e) => `\`${String(e).replace(/^[.!?$](?=\w)/, prefix)}\``);
+    if (ex.length) facts.push(`**${_('examples')}** · ${ex.join('  ')}`);
     const aliases = (c.aliases || []).filter(a => a !== c.name).slice(0, 8);
     if (aliases.length) facts.push(`**${_('also')}** · ${aliases.map(a => '`' + prefix + a + '`').join(' ')}`);
     facts.push(`-# ${catName(_, cat(c))}${c.cooldown ? ' · ' + _('cooldown', { s: Math.round(c.cooldown / 1000) }) : ''}`);

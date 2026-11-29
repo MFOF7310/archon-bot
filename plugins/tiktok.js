@@ -750,7 +750,7 @@ module.exports = {
     name: 'tiktok',
     aliases: ['tt', 'tiktoknotif'],
     description: '📱 TikTok Live & Video notification system',
-    category: 'UTILITY',
+    category: 'CONFIG',
     usage: '.tiktok [set|remove|list|check|test] <username> <#channel> [--force]',
     cooldown: 3000,
     examples: ['.tiktok set charlidamelio #social-media', '.tiktok set charlidamelio #social-media --force', '.tiktok remove charlidamelio', '.tiktok list', '.tiktok check cloudgaming223', '.tiktok test cloudgaming223'],

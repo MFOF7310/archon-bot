@@ -730,7 +730,7 @@ module.exports = {
   name: 'lydia',
   aliases: ['archon', 'ai', 'neural'],
   description: '\u{1F9E0} Friendly AI assistant \u2014 multilingual, remembers facts, web-enabled',
-  category: 'SYSTEM',
+  category: 'AI',
   cooldown: 5000,
   run: runLydiaCommand,
   MODEL_POOL,

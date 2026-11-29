@@ -644,7 +644,7 @@ module.exports = {
     name: 'livestream',
     aliases: ['livestream', 'ls', 'lsn'],
     description: '📺 YouTube Live & upload notification system',
-    category: 'UTILITY',
+    category: 'CONFIG',
     usage: '.livestream [set|remove|list|check|test]',
     cooldown: 3000,
     examples: ['.livestream set @MrBeast #social', '.livestream set @MrBeast #social --priority', '.livestream remove @MrBeast', '.livestream list'],

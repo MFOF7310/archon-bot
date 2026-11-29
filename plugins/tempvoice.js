@@ -377,7 +377,7 @@ module.exports = {
     name: 'tempvoice',
     aliases: ['tv', 'voicerooms', 'jtc'],
     description: '🎮 Join-to-create voice rooms: each member gets their own room.',
-    category: 'UTILITY',
+    category: 'CONFIG',
     cooldown: 3000,
     usage: '.tempvoice setup | .tempvoice off',
     handleComponent,

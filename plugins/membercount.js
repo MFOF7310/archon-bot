@@ -2,7 +2,7 @@
 const info = require('../lib/info-cards');
 module.exports = {
     name: 'membercount', aliases: ['mc', 'members', 'membres', 'statsmembres'],
-    description: 'The server’s members: total, humans, bots, online', category: 'UTILITY', cooldown: 3000,
+    description: 'The server’s members: total, humans, bots, online', category: 'SOCIAL', cooldown: 3000,
     usage: '.membercount', examples: ['.membercount', '.mc'],
     run: async (client, message) => {
         if (!message.guild) return;
