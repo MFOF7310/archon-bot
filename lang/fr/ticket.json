@@ -118,6 +118,7 @@
   "rating_closed": "Ton ticket a été fermé.",
   "rating_how": "Comment évaluerais-tu ton expérience de support ?",
   "rating_server": "Serveur :",
+  "rating_tx": "Ta copie de la conversation est jointe.",
   "lb_title": "Classement du Staff",
   "lb_top": "Meilleurs Staffs par Note",
   "intake_title": "Nouveau Ticket : {cat}",

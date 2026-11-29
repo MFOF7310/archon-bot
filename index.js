@@ -5764,6 +5764,15 @@ function validateCategory(c) {
     return null;
 }
 
+// How ticket channels are named, and the names ARCHON suggests for the channels it creates (server's language)
+const TICKET_NAME_FORMATS = ['cat-num', 'ticket-num', 'cat-user'];
+function ticketChannelDefaults(gid) {
+    let lang = 'en'; try { lang = require('./lib/pick-lang').pickLang(client, gid, null) || 'en'; } catch { lang = 'en'; }
+    return String(lang).startsWith('fr')
+        ? { category: 'Support', panel: 'ouvrir-un-ticket', transcripts: 'transcripts' }
+        : { category: 'Support', panel: 'open-a-ticket', transcripts: 'transcripts' };
+}
+
 apiApp.get('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
     try {
         const a = await verifyActor(req.params.guildId, req.query.userId);
@@ -5790,6 +5799,7 @@ apiApp.get('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
                 ticketPanelChannel: row.ticket_panel_channel || null,
                 ticketPanelChannelName: row.ticket_panel_channel_name || row.ticket_panel_channel || null,
                 ticketCategoriesConfig: cats,
+                ticketNameFormat: TICKET_NAME_FORMATS.includes(row.ticket_name_format) ? row.ticket_name_format : 'cat-num',
             },
             channels, categories, roles,
             fallbacks: (() => {
@@ -5808,6 +5818,7 @@ apiApp.get('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
             })(),
             catLimits: { free: TICKET_CAT_LIMIT_FREE, premium: TICKET_CAT_LIMIT_PREMIUM },
             icons: require('./lib/ticket-icons').list(),   // the dashboard's icon picker
+            channelDefaults: ticketChannelDefaults(gid),
             ai: (() => { try { const A = require('./lib/ticket-ai'); return { on: A.isOn(client, gid), delay: A.getDelay(client, gid), ...A.quota(client, gid) }; } catch { return null; } })(),
         });
     } catch (e) { console.error(`[TICKET-API] get guild=${req.params.guildId}:`, e.message); res.status(500).json({ error: 'internal' }); }
@@ -5822,7 +5833,7 @@ apiApp.post('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
         const g = a.guild, db = client.db, gid = g.id;
         const { isPremium } = require('./plugins/premium.js');
         const premium = !!isPremium(db, gid);
-        const allowed = ['ticketCategory','ticketStaffRole','ticketTranscriptChannel','ticketLogChannel','ticketAutoCloseHours','ticketLimitPerUser','ticketCategoriesConfig','ticketAiEnabled','ticketAiDelay'];
+        const allowed = ['ticketCategory','ticketStaffRole','ticketTranscriptChannel','ticketLogChannel','ticketAutoCloseHours','ticketLimitPerUser','ticketCategoriesConfig','ticketAiEnabled','ticketAiDelay','ticketNameFormat'];
         const unknown = Object.keys(settings).filter(k => !allowed.includes(k));
         if (unknown.length) return res.status(400).json({ error: 'unknown_fields', fields: unknown });
         const isTextChan = c => c && (c.type === 0 || c.type === 5);
@@ -5845,6 +5856,9 @@ apiApp.post('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
             } else if (k === 'ticketAiEnabled') {
                 if (typeof v !== 'boolean') return res.status(400).json({ error: 'ai_must_be_boolean' });
                 aiWant = v;
+            } else if (k === 'ticketNameFormat') {
+                if (!TICKET_NAME_FORMATS.includes(v)) return res.status(400).json({ error: 'name_format_invalid' });
+                updates['ticket_name_format'] = v;
             } else if (k === 'ticketAiDelay') {
                 if (![0, 2, 5, 10].includes(v)) return res.status(400).json({ error: 'ai_delay_0_2_5_10' });
                 aiDelay = v;
@@ -5981,41 +5995,63 @@ apiApp.post('/api/channels/:guildId/create', requireAdmin, async (req, res) => {
 
 apiApp.post('/api/ticket-config/:guildId/create-channels', requireAdmin, async (req, res) => {
     try {
-        const { userId } = req.body || {};
+        const { userId, names = {} } = req.body || {};
         const a = await verifyActor(req.params.guildId, userId);
         if (a.error) return res.status(a.code).json({ error: a.error });
         const g = a.guild, db = client.db, gid = g.id;
         const { PermissionsBitField: P, ChannelType } = require('discord.js');
-        const me = g.members.me;
-        if (!me?.permissions.has(P.Flags.ManageChannels)) return res.status(403).json({ error: 'bot_missing_manage_channels' });
+        const F = P.Flags, me = g.members.me;
+        if (!me?.permissions.has(F.ManageChannels)) return res.status(403).json({ error: 'bot_missing_manage_channels' });
+        const row = db.prepare('SELECT ticket_category, ticket_staff_role FROM server_settings WHERE guild_id = ?').get(gid) || {};
+        if (row.ticket_category && g.channels.cache.has(String(row.ticket_category))) return res.status(409).json({ error: 'already_set_up' });
 
-        const category = await g.channels.create({
-            name: '🛠️ STAFF & SUPPORT', type: ChannelType.GuildCategory,
-        });
-        const supportCh = await g.channels.create({
-            name: '🎫-・support-tickets', type: ChannelType.GuildText, parent: category.id,
-        });
-        const transcriptCh = await g.channels.create({
-            name: '📝-・transcript-logs', type: ChannelType.GuildText, parent: category.id,
+        // the names the owner typed, or ARCHON's suggestions in the server's language
+        const def = ticketChannelDefaults(gid);
+        const clean = (v, d) => { const x = typeof v === 'string' ? v.replace(/[@#<>`]/g, '').trim().slice(0, 90) : ''; return x || d; };
+        const nm = { category: clean(names?.category, def.category), panel: clean(names?.panel, def.panel), transcripts: clean(names?.transcripts, def.transcripts) };
+        const staff = row.ticket_staff_role && g.roles.cache.has(String(row.ticket_staff_role)) ? String(row.ticket_staff_role) : null;
+        // Discord only lets ARCHON set a permission it has itself
+        const own = (list) => list.filter((f) => me.permissions.has(f));
+        const botCan = own([F.ViewChannel, F.SendMessages, F.EmbedLinks, F.AttachFiles, F.ReadMessageHistory]);
+        const why = `Ticket setup from the dashboard by ${a.member.user?.tag || a.member.id}`;
+
+        const category = await g.channels.create({ name: nm.category, type: ChannelType.GuildCategory, reason: why });
+        // the panel: everyone reads it, only ARCHON posts in it
+        const panelCh = await g.channels.create({
+            name: nm.panel, type: ChannelType.GuildText, parent: category.id, reason: why,
             permissionOverwrites: [
-                { id: g.roles.everyone.id, deny: [P.Flags.ViewChannel] },
-                { id: me.id, allow: [P.Flags.ViewChannel, P.Flags.SendMessages] },
+                { id: g.roles.everyone.id, deny: own([F.SendMessages, F.AddReactions, F.CreatePublicThreads, F.CreatePrivateThreads, F.SendMessagesInThreads]) },
+                { id: me.id, allow: botCan },
             ],
         });
-        const row = db.prepare('SELECT ticket_staff_role FROM server_settings WHERE guild_id = ?').get(gid);
-        if (row?.ticket_staff_role) {
-            await transcriptCh.permissionOverwrites.edit(row.ticket_staff_role, { ViewChannel: true }).catch(() => {});
-        }
+        // transcripts: hidden from members, the staff reads them, only ARCHON writes
+        const transcriptCh = await g.channels.create({
+            name: nm.transcripts, type: ChannelType.GuildText, parent: category.id, reason: why,
+            permissionOverwrites: [
+                { id: g.roles.everyone.id, deny: own([F.ViewChannel]) },
+                { id: me.id, allow: botCan },
+                ...(staff ? [{ id: staff, allow: own([F.ViewChannel, F.ReadMessageHistory]), deny: own([F.SendMessages]) }] : []),
+            ],
+        });
 
         db.prepare('INSERT OR IGNORE INTO server_settings (guild_id) VALUES (?)').run(gid);
-        db.prepare('UPDATE server_settings SET ticket_category = ?, ticket_transcript_channel = ? WHERE guild_id = ?')
-            .run(category.id, transcriptCh.id, gid);
+        db.prepare('UPDATE server_settings SET ticket_category = ?, ticket_transcript_channel = ? WHERE guild_id = ?').run(category.id, transcriptCh.id, gid);
         client.settings?.delete?.(gid); client.invalidateGuildCache?.(gid);
+
+        // the panel goes up right away
+        let panelPosted = false;
+        try {
+            const lang = require('./lib/pick-lang').pickLang(client, gid, null) || 'en';
+            const fail = await require('./plugins/ticket.js').postPanel(client, g, panelCh, lang);
+            panelPosted = !fail;
+            if (fail) console.log(`[TICKET-API] panel not posted guild=${gid}: ${fail}`);
+        } catch (e) { console.error('[TICKET-API] panel post:', e.message); }
+
         console.log(`[TICKET-API] channels created guild=${gid} by=${a.member.id}`);
         res.json({
-            success: true,
+            success: true, panelPosted,
             category: { id: category.id, name: category.name },
-            supportChannel: { id: supportCh.id, name: supportCh.name },
+            supportChannel: { id: panelCh.id, name: panelCh.name },
             transcriptChannel: { id: transcriptCh.id, name: transcriptCh.name },
         });
     } catch (e) {

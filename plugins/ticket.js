@@ -41,6 +41,7 @@ function setupTicketDB(db) {
         ['status','priority','closed_at','closed_by','transcript','issue_desc'].forEach(col => { try { db.prepare(`ALTER TABLE tickets ADD COLUMN ${col} TEXT`).run(); } catch(e) {} });
         db.prepare(`CREATE INDEX IF NOT EXISTS idx_tg ON tickets(guild_id)`).run();
         db.prepare(`CREATE INDEX IF NOT EXISTS idx_tc ON tickets(creator_id)`).run();
+        try { db.prepare('ALTER TABLE server_settings ADD COLUMN ticket_name_format TEXT').run(); } catch { /* already there */ }
         db.prepare(`CREATE TABLE IF NOT EXISTS ticket_ratings (id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL, ticket_id TEXT, staff_id TEXT, rater_id TEXT NOT NULL, stars INTEGER NOT NULL, comment TEXT, created_at INTEGER DEFAULT (strftime('%s', 'now')))`).run();
         db.prepare(`CREATE INDEX IF NOT EXISTS idx_tr_guild ON ticket_ratings(guild_id)`).run();
         db.prepare(`CREATE INDEX IF NOT EXISTS idx_tr_staff ON ticket_ratings(staff_id)`).run();
@@ -256,16 +257,20 @@ async function saveTx(ch, tk, closer, client, s, kind = 'closed', by = null) {
             payload.files=[{attachment:Buffer.from(tx),name:file}];
             if(html)payload.files.push({attachment:html,name:htmlName});
             const sentTx=await safeSend('ticket-log',tc,payload,{guild:tc.guild});
-            if(sentTx)return true;
+            if(sentTx)return {sent:true,buffer:Buffer.from(tx),filename:file,html,htmlName};
         }}catch(e){}}
-        return {buffer:Buffer.from(tx),filename:file,html,htmlName};
+        return {sent:false,buffer:Buffer.from(tx),filename:file,html,htmlName};
     }catch(e){return false;}
 }
 
 async function createCh(g, uid, uname, cat, s, client) {
     const gid=g.id, n=nextNumber(client.db,gid);
     const cd=typeof cat==='object'?cat:{emoji:'🎫',label:'Support',value:'support'};
-    const name=`ticket-${n}-${uname}`.toLowerCase().replace(/[^a-z0-9-]/g,'').substring(0,100);
+    // the name the server chose (dashboard): partenariat-0003 (default), ticket-0003 or partenariat-pseudo
+    const fmt=(()=>{try{return client.db.prepare('SELECT ticket_name_format AS f FROM server_settings WHERE guild_id = ?').get(gid)?.f;}catch{return null;}})()||'cat-num';
+    const slug=(x)=>String(x||'').replace(/<a?:\w+:\d+>/g,'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+    const num=String(n).padStart(4,'0'), catS=slug(cd.label)||'ticket', userS=slug(uname);
+    const name=(fmt==='ticket-num'?`ticket-${num}`:fmt==='cat-user'?`${catS}-${userS||num}`:`${catS}-${num}`).slice(0,100);
     const tcid=s?.ticketCategory;
     const ow=[{id:g.id,deny:[PermissionFlagsBits.ViewChannel]},{id:client.user.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ManageChannels,PermissionFlagsBits.EmbedLinks,PermissionFlagsBits.AttachFiles,PermissionFlagsBits.ManageMessages,PermissionFlagsBits.ReadMessageHistory]},{id:uid,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.EmbedLinks,PermissionFlagsBits.AttachFiles,PermissionFlagsBits.ReadMessageHistory]}];
     if(s?.ticketStaffRole){const r=g.roles.cache.get(s.ticketStaffRole);if(r)ow.push({id:r.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ManageMessages,PermissionFlagsBits.EmbedLinks,PermissionFlagsBits.AttachFiles,PermissionFlagsBits.ReadMessageHistory]});}
@@ -819,7 +824,7 @@ module.exports = {
             const cl=p[4]||uid;
             await ix.update(fit(ix.message, {content:t('ticket.closing', lang),embeds:[],components:[]})).catch(()=>{});
             const ch=ix.channel;
-            if(tk) await saveTx(ch,tk,cl,client,ss);
+            const txr = tk ? await saveTx(ch,tk,cl,client,ss) : null;
             await ch.send(t('ticket.closedBy', lang, {user: cl})).catch(()=>{});
             active.delete(cid);
             if(db) delTicket(db,cid,cl);
@@ -848,13 +853,16 @@ module.exports = {
                         new ButtonBuilder().setCustomId(rid(4)).setLabel('4').setEmoji(icon('star')).setStyle(ButtonStyle.Secondary),
                         new ButtonBuilder().setCustomId(rid(5)).setLabel('5').setEmoji(icon('star')).setStyle(ButtonStyle.Success),
                     );
+                    // their copy of the conversation (.txt, and the .html on Premium servers)
+                    const txFiles = txr && txr.buffer ? [{ attachment: txr.buffer, name: txr.filename }, ...(txr.html ? [{ attachment: txr.html, name: txr.htmlName }] : [])] : [];
                     const ratingCard = _v2.card(0x00f0ff, [
                         { text: `## ⭐ ${t('ticket.rating_closed', lang)}` },
                         { text: `${t('ticket.rating_how', lang)}\n*${t('ticket.rating_server', lang)} ${ix.guild?.name}*` },
+                        ...(txFiles.length ? [{ rule: true }, { text: `-# ${t('ticket.rating_tx', lang)}` }, ...txFiles.map((f) => ({ file: `attachment://${f.name}` }))] : []),
                         { rule: true },
                         { row: ratingRow }
                     ]);
-                    await creator.send(ratingCard).catch(()=>{});
+                    await creator.send(txFiles.length ? { ...ratingCard, files: txFiles } : ratingCard).catch(()=>{});
                     }
                 }
             } catch(e) {}
@@ -865,7 +873,7 @@ module.exports = {
 
         if(act==='cancelclose'){await ix.deleteReply().catch(()=>{});return true;}
 
-        if(act==='transcript'){if(!isC&&!isS)return ix.reply({content:t('ticket.noPerm', lang),flags:1<<6}).catch(()=>{});await ix.deferReply({flags:1<<6});const ch=ix.channel;if(!tk)return ix.editReply({content:t('ticket.data_not_found', lang)}).catch(()=>{});const r=await saveTx(ch,tk,null,client,ss,'saved',uid);if(r===true)await ix.editReply({content:t('ticket.txSaved', lang)}).catch(()=>{});else if(r&&r.buffer)await ix.editReply({content:t('ticket.txSaved', lang),files:[{attachment:r.buffer,name:r.filename},...(r.html?[{attachment:r.html,name:r.htmlName}]:[])]}).catch(()=>{});else await ix.editReply({content:t('ticket.failed_generic', lang)}).catch(()=>{});return true;}
+        if(act==='transcript'){if(!isC&&!isS)return ix.reply({content:t('ticket.noPerm', lang),flags:1<<6}).catch(()=>{});await ix.deferReply({flags:1<<6});const ch=ix.channel;if(!tk)return ix.editReply({content:t('ticket.data_not_found', lang)}).catch(()=>{});const r=await saveTx(ch,tk,null,client,ss,'saved',uid);if(r&&r.buffer)await ix.editReply({content:t('ticket.txSaved', lang),files:[{attachment:r.buffer,name:r.filename},...(r.html?[{attachment:r.html,name:r.htmlName}]:[])]}).catch(()=>{});else await ix.editReply({content:t('ticket.failed_generic', lang)}).catch(()=>{});return true;}
 
         if(act==='rate'){
             const stars = Math.min(5, Math.max(1, parseInt(p[2]) || 1));
@@ -902,6 +910,6 @@ module.exports = {
         return false;
     },
 
-    setupTicketDB, loadAllTicketsFromDB, onMessageActivity,
+    setupTicketDB, loadAllTicketsFromDB, onMessageActivity, postPanel,
     _cards: { ticketLogCard, ratingLogCard, openFor, liveConfig, statsCard }
 };
