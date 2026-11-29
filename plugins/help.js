@@ -70,10 +70,18 @@ function news(client) {
             _news = { mtime, version: rel.version || null, names: [...new Set(found)] };
         }
     } catch { /* no notes: no section */ }
-    // only commands that still exist (a removed one, like /anime, is named in the notes too)
-    return { version: _news.version, names: _news.names.filter((n) => client.commands.get(n)?.data) };
+    // only slash commands that exist today, by their slash name (a removed one, like /anime, is in the notes too;
+    // and a plugin can be filed under another name: lydia.js answers /archon)
+    const live = slashNames(client);
+    return { version: _news.version, names: _news.names.filter((n) => live.has(n)) };
 }
-const isNew = (client, c) => news(client).names.includes(c.name);
+// slash name -> plugin, for every plugin that has a slash command
+function slashNames(client) {
+    const m = new Map();
+    for (const c of client.commands.values()) { const n = slashJSON(c)?.name; if (n && !m.has(n)) m.set(n, c); }
+    return m;
+}
+const isNew = (client, c) => news(client).names.includes(slashJSON(c)?.name);
 
 // ─── Popular here: the 3 slash commands most used on this server over 30 days (lib/insights' command_events) ───
 const _popular = new Map();   // guildId -> { at, names }
@@ -88,7 +96,8 @@ function popular(client, guildId, userId) {
         const vis = new Set(visible(client, userId).map((c) => c.name));
         for (const r of rows) {
             const c = client.commands.get(r.command) || client.commands.get(client.aliases?.get?.(r.command));
-            if (c?.data && vis.has(c.name) && c.name !== 'help' && !names.includes(c.name)) names.push(c.name);
+            const n = slashJSON(c)?.name;   // the slash name: lydia.js answers /archon
+            if (n && vis.has(c.name) && n !== 'help' && !names.includes(n)) names.push(n);
             if (names.length === 3) break;
         }
     } catch { names = []; }
