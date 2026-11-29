@@ -31,6 +31,8 @@ const MAX_TRIES = 3;
 const KICK_CHOICES = [0, 5, 10, 15, 30, 60];
 
 const T = (lang, k, v) => i18n.t('verify.' + k, lang || 'en', v || {});
+// Codes are 5 characters: easy to keep in mind while the form is open, still 33 million possibilities
+const CODE_LEN = 5;
 const langOf = (client, gid, ix, uid) => pickLang(client, gid, ix || null, uid) || 'en';
 const isPremium = (db, gid) => { try { return require('./premium.js').isPremium(db, gid); } catch { return false; } };
 
@@ -238,14 +240,15 @@ const blockedCard = (guild, lang) => card(COLOR.warn, [{ text: `-# ${guild.name}
 // ─── the panel posted in the server ──────────────────────────────────────
 // Shared by /verify and the dashboard. Posts the panel, then (only if the post worked) remembers the channel and
 // hides the other channels from the waiting role. Throws if Discord refuses the message.
-async function postVerifyPanel(client, db, guild, ch, lang) {
-    await ch.send(card(COLOR.on, [
+const panelCard = (ch, lang) => card(COLOR.on, [
         { text: `## ${icon('shield_check', ch)} ${T(lang, 'panelTitle')}\n${T(lang, 'panelIntro')}` },
         { rule: true },
         { text: `**${T(lang, 'panelHow')}**\n1. ${T(lang, 'panelStep1')}\n2. ${T(lang, 'panelStep2')}\n3. ${T(lang, 'panelStep3')}\n-# ${T(lang, 'panelNote', { n: MAX_TRIES })}` },
         { row: new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('vpanel:start').setLabel(T(lang, 'btnStart'))
             .setStyle(ButtonStyle.Success).setEmoji(icon('shield', ch))) },
-    ]));
+]);
+async function postVerifyPanel(client, db, guild, ch, lang) {
+    await ch.send(panelCard(ch, lang));
     save(client, guild.id, 'verify_panel_channel_id', ch.id);
     const { uRole } = rolesOf(guild, settingsOf(db, guild.id));
     if (uRole) applyUnverifiedLock(guild, uRole, db).catch(() => {});
@@ -451,6 +454,24 @@ module.exports = {
         console.log(`[VERIFY] resumed ${rows.length} kick deadline(s): ${rearmed} re-armed, ${graced} overdue, ${dropped} dropped`);
     },
 
+    // At startup, the panel ARCHON posted in each server is rewritten with the current text, so a wording change
+    // (like codes going from 6 to 5 characters) reaches the panels already posted. Only ARCHON's own panel message.
+    refreshPanels: async (client, db) => {
+        let done = 0;
+        for (const guild of client.guilds.cache.values()) {
+            const chId = settingsOf(db, guild.id)?.verify_panel_channel_id;
+            const ch = chId && guild.channels.cache.get(String(chId));
+            if (!ch?.messages) continue;
+            const msgs = await ch.messages.fetch({ limit: 30 }).catch(() => null);
+            const mine = msgs && [...msgs.values()].find((m) => m.author.id === client.user.id
+                && JSON.stringify(m.components?.map((c) => c.toJSON?.() || c) || []).includes('vpanel:start'));
+            if (!mine) continue;
+            await mine.edit(panelCard(ch, langOf(client, guild.id))).then(() => done++).catch(() => {});
+            await new Promise((r) => setTimeout(r, 1000));
+        }
+        console.log(`[VERIFY] ${done} verification panel(s) refreshed`);
+    },
+
     // ARCHON notes every minute that it is online. At startup, members who joined during the gap never got the
     // join event: those with no verified role, no waiting role and no code on file get the normal captcha now.
     // At most CATCHUP_MAX per server (never a wave of DMs), one every 1.5 s; skipped on the first start (no gap known).
@@ -513,7 +534,7 @@ module.exports = {
         }
 
         const lang = langOf(client, gid, null, member.id);
-        const code = randomCode(6);
+        const code = randomCode(CODE_LEN);
         const kickMins = s.verify_kick_days || 0;
         const kickAt = kickMins > 0 ? now + kickMins * 60000 : 0;
         const pl = await panelLink(member.guild, db, lang);
@@ -558,7 +579,7 @@ module.exports = {
         if (vRole ? member.roles.cache.has(vRole.id) : !member.roles.cache.has(uRole.id)) return say('ok', 'alreadyIn');
 
         const challenge = (attempts, wrong) => {
-            const code = randomCode(6);
+            const code = randomCode(CODE_LEN);
             const n = crypto.randomBytes(4).toString('hex');
             panelSessions.set(key, { code, attempts, expires: now + PANEL_TTL, nonce: n });
             if (panelSessions.size + panelCooldown.size > 1000) {
@@ -568,7 +589,7 @@ module.exports = {
             const payload = card(COLOR.info, [
                 { text: `${wrong ? `-# ${icon('no', interaction)} ${T(lang, 'wrongNew')}\n` : ''}## ${icon('keyboard', interaction)} ${T(lang, 'chTitle')}` },
                 { media: ['attachment://verify.png', T(lang, 'altCaptcha')] },
-                { text: `-# ${T(lang, 'chHint', { n: attempts + 1, max: MAX_TRIES, when: `<t:${Math.floor((now + PANEL_TTL) / 1000)}:R>` })}` },
+                { text: `${T(lang, 'chRemember', { n: CODE_LEN })}\n-# ${T(lang, 'chHint', { n: attempts + 1, max: MAX_TRIES, when: `<t:${Math.floor((now + PANEL_TTL) / 1000)}:R>` })}` },
                 { row: new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`vpanel:enter:${n}`)
                     .setLabel(T(lang, 'btnEnter')).setStyle(ButtonStyle.Primary).setEmoji(icon('keyboard', interaction))) },
             ]);
@@ -590,7 +611,7 @@ module.exports = {
         if (action === 'enter') {
             return interaction.showModal(new ModalBuilder().setCustomId(`vpanel:modal:${nonce}`).setTitle(T(lang, 'modalTitle').slice(0, 45))
                 .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('code').setLabel(T(lang, 'modalLabel').slice(0, 45))
-                    .setStyle(TextInputStyle.Short).setMinLength(6).setMaxLength(6).setRequired(true))));
+                    .setStyle(TextInputStyle.Short).setMinLength(CODE_LEN).setMaxLength(CODE_LEN).setPlaceholder(T(lang, 'modalPlaceholder').slice(0, 100)).setRequired(true))));
         }
 
         if (action === 'modal') {
@@ -633,7 +654,7 @@ module.exports = {
         if (!guild) return false;
         const lang = langOf(client, guild.id, null, message.author.id);
 
-        if (!/^[A-Z0-9]{6}$/.test(guess)) {
+        if (!/^[A-Z0-9]{5,6}$/.test(guess)) {   // 6 = a code sent before codes became 5 characters
             await message.channel.send(`${icon('info')} ${T(lang, 'dmHint')}`).catch(() => {});
             return true;
         }

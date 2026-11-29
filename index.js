@@ -1947,6 +1947,7 @@ client.once(Events.ClientReady, async () => {
     try { require('./lib/setup-reminder').start(client); } catch (e) { console.error('[SETUP-REMINDER] start:', e.message); }
     // Members who joined while ARCHON was offline get their captcha (after the deadlines above are back)
     setTimeout(() => { Promise.resolve(require('./plugins/verify.js').catchUpMissedJoins?.(client, db)).catch((e) => console.error('[VERIFY] catch-up failed:', e.message)); }, 30000);
+    setTimeout(() => { Promise.resolve(require('./plugins/verify.js').refreshPanels?.(client, db)).catch((e) => console.error('[VERIFY] panel refresh failed:', e.message)); }, 45000);
     // Raid mode: pick up a raid that was active when the bot stopped
     Promise.resolve(require('./plugins/automod.js').resumeRaids?.(client, db)).catch((e) => console.error('[RAID] resume failed:', e.message));
     // AutoMod: one summary a day for each server owner (21:00 Bamako time)
