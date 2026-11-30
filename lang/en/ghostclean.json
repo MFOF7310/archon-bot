@@ -8,7 +8,7 @@
   "pick": "Pick one or several servers",
   "leaveAll": "Leave all {n}",
   "refresh": "Refresh",
-  "note": "Quiet means no command, button or member join in that time. Your home server is never listed.",
+  "note": "Quiet means nobody wrote, used a command or a button, or joined in that time. Your home server is never listed.",
   "members": "{n} members",
   "quietFor": "Quiet for {n} days",
   "serverOwner": "Owner:",
@@ -35,5 +35,8 @@
   "pickActive": "Leave an active server…",
   "askActive": "This server still uses ARCHON. Leave it anyway?",
   "surePicked": "Leave these {n} servers?",
-  "surePickedBody": "{members} members in total. ARCHON can only come back if someone invites it again."
+  "surePickedBody": "{members} members in total. ARCHON can only come back if someone invites it again.",
+  "watching": "too early to leave",
+  "leaveRule": "A server can only be left after {days} quiet days: newer ones are listed to keep an eye on them.",
+  "tooEarly": "Too early: ARCHON can only leave a server after {days} quiet days ({left} more to go)."
 }

@@ -19,6 +19,7 @@ const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } cat
 const T = (lang, key, vars) => i18n.t('ghostclean.' + key, lang, vars);
 
 const DEFAULT_DAYS = 50;
+const LEAVE_DAYS = 90;        // ARCHON can only be taken out of a server quiet this long: shorter ones are listed, never left
 const SHOWN = 15;            // servers listed on the card
 const PICK = 25;             // servers in the menu (Discord limit)
 const ORANGE = 0xE67E22, GREEN = 0x2ECC71, RED = 0xE74C3C, GREY = 0x95A5A6;
@@ -78,16 +79,17 @@ function listCard(client, lang, days) {
                 btn(`ghost:list:${days}`, T(lang, 'refresh'), ButtonStyle.Secondary, emojiOf('ic_refresh', '🔄'))) },
         ]);
     }
+    const leavable = ghosts.filter(s => s.quiet >= LEAVE_DAYS);
     const lines = ghosts.slice(0, SHOWN).map((s, i) =>
-        `\`${String(i + 1).padStart(2, ' ')}\` **${s.name.slice(0, 40)}** · ${T(lang, 'line', { members: fmt(s.members, lang), quiet: s.quiet })}`);
+        `\`${String(i + 1).padStart(2, ' ')}\` **${s.name.slice(0, 40)}** · ${T(lang, 'line', { members: fmt(s.members, lang), quiet: s.quiet })}${s.quiet < LEAVE_DAYS ? ` · ${T(lang, 'watching')}` : ''}`);
     if (ghosts.length > SHOWN) lines.push(`-# ${T(lang, 'more', { n: ghosts.length - SHOWN })}`);
     const members = ghosts.reduce((a, s) => a + s.members, 0);
 
     const menu = new StringSelectMenuBuilder()
         .setCustomId(`ghost:pick:${days}`)
         .setPlaceholder(T(lang, 'pick'))
-        .setMinValues(1).setMaxValues(Math.min(PICK, ghosts.length))   // one → its card; several → one confirm
-        .addOptions(ghosts.slice(0, PICK).map(s => ({
+        .setMinValues(1).setMaxValues(Math.min(PICK, Math.max(1, leavable.length)))   // one → its card; several → one confirm
+        .addOptions(leavable.slice(0, PICK).map(s => ({
             label: s.name.slice(0, 100),
             description: T(lang, 'line', { members: fmt(s.members, lang), quiet: s.quiet }).slice(0, 100),
             value: s.id,
@@ -99,13 +101,13 @@ function listCard(client, lang, days) {
         { rule: true },
         { text: lines.join('\n') },
         { rule: true },
-        { row: new ActionRowBuilder().addComponents(menu) },
+        ...(leavable.length ? [{ row: new ActionRowBuilder().addComponents(menu) }] : []),
         { row: new ActionRowBuilder().addComponents(
-            btn(`ghost:all:${days}`, T(lang, 'leaveAll', { n: ghosts.length }), ButtonStyle.Danger),
+            ...(leavable.length ? [btn(`ghost:all:${days}`, T(lang, 'leaveAll', { n: leavable.length }), ButtonStyle.Danger)] : []),
             btn(`ghost:active:${days}`, T(lang, 'showActive'), ButtonStyle.Secondary, emojiOf('online', '🟢')),
             btn(`ghost:list:${days}`, T(lang, 'refresh'), ButtonStyle.Secondary, emojiOf('ic_refresh', '🔄')),
         ) },
-        { text: `-# ${T(lang, 'note')}` },
+        { text: `-# ${T(lang, 'note')}\n-# ${T(lang, 'leaveRule', { days: LEAVE_DAYS })}` },
     ]);
 }
 
@@ -147,10 +149,10 @@ function oneCard(client, lang, days, id, active = false) {
             `-# ID \`${s.id}\``,
         ].join('\n') },
         { rule: true },
-        { text: active ? `${em('ic_warn', '⚠️')} ${T(lang, 'askActive')}` : T(lang, 'askOne') },
+        { text: s.quiet < LEAVE_DAYS ? `${em('ic_clock', '🕒')} ${T(lang, 'tooEarly', { days: LEAVE_DAYS, left: LEAVE_DAYS - s.quiet })}`
+            : active ? `${em('ic_warn', '⚠️')} ${T(lang, 'askActive')}` : T(lang, 'askOne') },
         { row: new ActionRowBuilder().addComponents(
-            // an active server is only left from its own list, on purpose: "goa" skips the quiet check
-            btn(`ghost:${active ? 'goa' : 'go'}:${days}:${id}`, T(lang, 'yesLeave'), ButtonStyle.Danger),
+            ...(s.quiet >= LEAVE_DAYS ? [btn(`ghost:${active ? 'goa' : 'go'}:${days}:${id}`, T(lang, 'yesLeave'), ButtonStyle.Danger)] : []),
             btn(`ghost:${active ? 'active' : 'list'}:${days}`, T(lang, 'back'), ButtonStyle.Secondary),
         ) },
     ]);
@@ -176,7 +178,7 @@ function askPickedCard(client, lang, days, ids) {
 
 // ── Leave everything quiet, after a confirm ──
 function askAllCard(client, lang, days) {
-    const { ghosts } = scan(client, days);
+    const ghosts = scan(client, Math.max(days, LEAVE_DAYS)).ghosts;
     if (!ghosts.length) return listCard(client, lang, days);
     const members = ghosts.reduce((a, s) => a + s.members, 0);
     return v2.card(RED, [
@@ -240,8 +242,9 @@ async function handleComponent(interaction, client) {
         try {
             await interaction.deferUpdate().catch(() => {});
             // check again now: the server may have become active since the card was shown
-            const quiet = new Set(scan(client, days).ghosts.map(s => s.id));
-            const ids = action === 'goa' ? [id].filter(x => client.guilds.cache.has(x))          // active, chosen on purpose
+            // and never a server quiet for less than LEAVE_DAYS, whatever the card said
+            const quiet = new Set(scan(client, Math.max(days, LEAVE_DAYS)).ghosts.map(s => s.id));
+            const ids = action === 'goa' ? [id].filter(x => quiet.has(x) || scan(client, LEAVE_DAYS).ghosts.some(s => s.id === x))
                 : action === 'go' ? [id].filter(x => quiet.has(x))
                 : action === 'gosel' ? (picked.get(interaction.user.id) || []).filter(x => quiet.has(x))
                 : [...quiet];

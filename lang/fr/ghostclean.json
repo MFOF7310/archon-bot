@@ -8,7 +8,7 @@
   "pick": "Choisis un ou plusieurs serveurs",
   "leaveAll": "Quitter les {n}",
   "refresh": "Actualiser",
-  "note": "Inactif veut dire aucune commande, aucun bouton ni aucune arrivée de membre pendant cette période. Ton serveur principal n'est jamais listé.",
+  "note": "Calme veut dire que personne n'a écrit, utilisé une commande ou un bouton, ni rejoint pendant ce temps. Ton serveur principal n'est jamais listé.",
   "members": "{n} membres",
   "quietFor": "Inactif depuis {n} jours",
   "serverOwner": "Propriétaire :",
@@ -35,5 +35,8 @@
   "pickActive": "Quitter un serveur actif…",
   "askActive": "Ce serveur utilise encore ARCHON. Le quitter quand même ?",
   "surePicked": "Quitter ces {n} serveurs ?",
-  "surePickedBody": "{members} membres au total. ARCHON ne pourra revenir que si quelqu'un l'invite à nouveau."
+  "surePickedBody": "{members} membres au total. ARCHON ne pourra revenir que si quelqu'un l'invite à nouveau.",
+  "watching": "trop tôt pour partir",
+  "leaveRule": "Un serveur ne peut être quitté qu'après {days} jours de calme : les plus récents sont listés pour garder un œil dessus.",
+  "tooEarly": "Trop tôt : ARCHON ne peut quitter un serveur qu'après {days} jours de calme (encore {left})."
 }

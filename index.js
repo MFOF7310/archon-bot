@@ -654,6 +654,19 @@ client.prependListener('messageCreate', (message) => {
     if (message?.guild && !message.author?.bot) require('./lib/replyGuard').guard(message);
 });
 
+// ================= SERVER ACTIVITY FROM CHAT =================
+// A member writing in a server means it's alive, even with no command typed (chat, XP, ARCHON AI, AutoMod).
+// Saved at most once an hour per server, for /ghostclean's "quiet" (global_server_stats.last_active).
+const chatSeen = new Map();
+client.on('messageCreate', (message) => {
+    const gid = message?.guild?.id;
+    if (!gid || message.author?.bot || message.webhookId) return;
+    const now = Date.now();
+    if (now - (chatSeen.get(gid) || 0) < 3600_000) return;
+    chatSeen.set(gid, now);
+    try { db.prepare("UPDATE global_server_stats SET last_active = strftime('%s','now') WHERE guild_id = ?").run(gid); } catch (_) { /* the row is made when ARCHON joins */ }
+});
+
 // ================= AUTO-REPLY MESSAGE LISTENER =================
 // ================= MESSAGE CREATE HANDLER =================
 require('./lib/handlers/message')(client, db);
