@@ -534,20 +534,15 @@ function roleProblem(guild, role) {
 
 const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? v : d);
 async function bannerPreview(theme, lang) {
-    const W = 640, H = 200, cv = createCanvas(W, H), c = cv.getContext('2d');
-    const strip = (y, a, b, label) => {
-        const g = c.createLinearGradient(0, 0, W, 0);
-        g.addColorStop(0, a); g.addColorStop(1, b);
-        c.fillStyle = g;
-        c.beginPath(); if (c.roundRect) c.roundRect(0, y, W, 88, 16); else c.rect(0, y, W, 88); c.fill();
-        c.fillStyle = 'rgba(255,255,255,0.95)'; c.font = '600 26px sans-serif'; c.fillText(label, 24, y + 54);
-    };
-    // the colours members really see: the level banner's background, and the welcome card's dark background with its accent
+    // the level-up banner's background, as members see it (the welcome message's colour lives in /welcome now)
+    const W = 640, H = 88, cv = createCanvas(W, H), c = cv.getContext('2d');
     const lv = shownLevel(theme || {});
-    strip(0, lv.bg1, lv.bg2, L('cardLevel', lang));
-    const wa = hex(theme?.welcome_accent, '#2ecc71');
-    strip(108, WELCOME_BG, WELCOME_BG, L('cardWelcome', lang));
-    c.fillStyle = wa; c.fillRect(0, 108, 10, 88); c.fillRect(W - 120, 108 + 40, 96, 8);
+    const g = c.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, lv.bg1); g.addColorStop(1, lv.bg2);
+    c.fillStyle = g;
+    c.beginPath(); if (c.roundRect) c.roundRect(0, 0, W, H, 16); else c.rect(0, 0, W, H); c.fill();
+    c.fillStyle = lv.accent; c.fillRect(W - 120, 40, 96, 8);
+    c.fillStyle = 'rgba(255,255,255,0.95)'; c.font = '600 26px sans-serif'; c.fillText(L('cardLevel', lang), 24, 54);
     return cv.encode('png');
 }
 
