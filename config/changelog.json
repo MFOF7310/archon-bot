@@ -118,10 +118,10 @@
           "ar": "‎/global: رصيدك عبر الخوادم وإرسال الرصيد من خادم إلى آخر (رسوم 5%)."
         },
         {
-          "en": "The raid shield can act on its own: time out, kick or ban new arrivals during a raid (dashboard, Premium).",
-          "fr": "Le bouclier anti-raid peut agir seul : exclure temporairement, expulser ou bannir les arrivants pendant un raid (dashboard, Premium).",
-          "zh": "防突袭盾牌可以自动处理：突袭期间对新成员禁言、踢出或封禁（控制面板，Premium）。",
-          "ar": "درع الغارات يتصرف وحده: كتم أو طرد أو حظر القادمين الجدد أثناء الغارة (لوحة التحكم، Premium)."
+          "en": "The raid shield can act on its own: time out, kick or ban new arrivals during a raid (dashboard; free for every server since 3.5.0).",
+          "fr": "Le bouclier anti-raid peut agir seul : exclure temporairement, expulser ou bannir les arrivants pendant un raid (dashboard ; gratuit pour tous depuis la 3.5.0).",
+          "zh": "防突袭盾牌可以自动处理：突袭期间对新成员禁言、踢出或封禁（控制面板；自 3.5.0 起对所有服务器免费）。",
+          "ar": "درع الغارات يتصرف وحده: كتم أو طرد أو حظر القادمين الجدد أثناء الغارة (لوحة التحكم؛ مجاني لكل الخوادم منذ 3.5.0)."
         }
       ],
       "improved": [
