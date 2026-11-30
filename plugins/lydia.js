@@ -13,6 +13,9 @@ catch (e) { console.warn('[LYDIA] axios not installed — AI/web features degrad
 const { isPremium, getGuildModel, CFG, C, detectTheme } = require('../lib/lydia/config');
 const { detectUserLanguage, LANG_NAMES } = require('../lib/lydia/language');
 const { SETUP_QUESTION, RULES_QUESTION, buildSystemPrompt } = require('../lib/lydia/prompt');
+// The checklist as this admin last saw it in a setup answer (guild:user → { state: { item: done }, at }), so a follow-up
+// knows what changed in between: "the updates channel is set now", not "I was wrong, it was already set".
+const setupSeen = new Map();
 const { scrubSecrets, validateResponse } = require('../lib/lydia/safety');
 const { webSearch } = require('../lib/lydia/search');
 const { MODEL_POOL, PREMIUM_MODEL, generateAIResponse } = require('../lib/lydia/models');
@@ -325,7 +328,24 @@ async function handleLydiaMessage(message, client, database) {
       if (isManager) {
         try {
           const list = require('../lib/setup-checklist');
-          fullSystem += `\n\n[SERVER SETUP — live data, checked by ARCHON for this very message. It is real and current: rely on it, and never say you can't see the server's setup. Read only: you cannot change any setting and must never say you did. The person asking manages this server. Tell them what is done and what is left, most important first, and for each missing item name the place after the arrow where they fix it. /setup shows the same list with buttons.]\n${list.summaryText(list.compute(client, message.guild), lang)}`;
+          const result = list.compute(client, message.guild);
+          fullSystem += `\n\n[SERVER SETUP — live data, checked by ARCHON for this very message. It is real and current: rely on it, and never say you can't see the server's setup. Read only: you cannot change any setting and must never say you did. The person asking manages this server. Tell them what is done and what is left, most important first, and for each missing item name the place after the arrow where they fix it. /setup shows the same list with buttons. If it differs from what you said earlier in this conversation, the server changed since: give the current state plainly ("the updates channel is set now"), without apologising or saying you were wrong.]\n${list.summaryText(result, lang)}`;
+          // what changed since this admin's previous setup answer (last hour): said first, as progress
+          const seenKey = `${message.guild.id}:${message.author.id}`;
+          const now = Object.fromEntries(result.items.map((i) => [i.key, i.done]));
+          const before = setupSeen.get(seenKey);
+          if (before && Date.now() - before.at < 3600_000) {
+            const { t } = require('../lib/i18n');
+            const name = (k) => t(`setup.check.item_${k}`, lang);
+            const fixed = Object.keys(now).filter((k) => now[k] && before.state[k] === false).map(name);
+            const broke = Object.keys(now).filter((k) => !now[k] && before.state[k] === true).map(name);
+            if (fixed.length || broke.length) {
+              const mins = Math.max(1, Math.round((Date.now() - before.at) / 60000));
+              fullSystem += `\n[CHANGES since your previous setup answer ${mins} min ago, made by the server's staff in the meantime. Your earlier answer was right at that time.${fixed.length ? ` Now done: ${fixed.join(', ')}.` : ''}${broke.length ? ` No longer done: ${broke.join(', ')}.` : ''} Start by acknowledging these changes briefly (e.g. "Nice, the updates channel is set"), then say what is left.]`;
+            }
+          }
+          setupSeen.set(seenKey, { state: now, at: Date.now() });
+          if (setupSeen.size > 500) setupSeen.delete(setupSeen.keys().next().value);
         } catch (e) { console.error('[LYDIA] setup checklist:', e.message); }
       } else {
         fullSystem += `\n\n[The person asking does not manage this server. Do not describe how the server is configured (channels, roles, verification, logs); suggest they ask a server admin, who can see everything with /setup.]`;
