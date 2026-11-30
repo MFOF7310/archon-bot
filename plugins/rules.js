@@ -232,7 +232,8 @@ function settingsCard(client, guild, lang, where) {
         actions.addComponents(
             new ButtonBuilder().setCustomId('rules:edit').setStyle(ButtonStyle.Success).setLabel(tr('btnEdit')).setEmoji(icon('tool', where)),
             new ButtonBuilder().setCustomId('rules:view').setStyle(ButtonStyle.Secondary).setLabel(tr('btnView')).setEmoji(icon('gavel', where)),
-            new ButtonBuilder().setCustomId('rules:ai').setStyle(ButtonStyle.Primary).setLabel(tr('btnAiRewrite')).setEmoji(icon('brain', where)),
+            new ButtonBuilder().setCustomId('rules:polish').setStyle(ButtonStyle.Primary).setLabel(tr('btnAiPolish')).setEmoji(icon('sparkle', where)),
+            new ButtonBuilder().setCustomId('rules:ai').setStyle(ButtonStyle.Secondary).setLabel(tr('btnAiRewrite')).setEmoji(icon('brain', where)),
         );
     } else {
         items.push({ text: `### ${icon('tool', where)} ${tr('settingsTitle')}\n${tr('stEmpty')}\n-# ${tr('stEmptySub')}` });
@@ -306,6 +307,41 @@ function aiModal(tr) {
         .addComponents(...[kind, tone, extra].map((x) => new ActionRowBuilder().addComponents(x)));
 }
 
+// "Improve my rules": the saved text is polished, not replaced. One optional field: what the owner wants changed.
+function polishModal(tr) {
+    const ask = new TextInputBuilder().setCustomId('ask').setLabel(tr('polishLabel').slice(0, 45)).setStyle(TextInputStyle.Paragraph)
+        .setMaxLength(500).setRequired(false).setPlaceholder(tr('polishPh').slice(0, 100));
+    return new ModalBuilder().setCustomId('rules:polishgo').setTitle(tr('polishTitle').slice(0, 45)).addComponents(new ActionRowBuilder().addComponents(ask));
+}
+
+// Keeps the owner's own text: same rules, same layout (titles and descriptions, blank lines, bold), their emojis, mentions
+// and signature, their voice. Only spelling, clarity and what the owner asked for change. Nothing the original didn't have
+// can come in: a mention, channel or custom emoji that wasn't in it is removed.
+async function polishRules(client, guild, original, ask) {
+    const { generateAIResponse } = require('../lib/lydia/models');
+    const system = 'You edit the rules of a Discord server written by its owner. You improve their text; you never replace it with your own.\n'
+        + 'Keep: every rule and its order, the numbering style the owner uses, the line layout (a title line and its description lines, the blank lines), '
+        + 'bold and other formatting, every emoji and emoji code (:name: or <:name:id>), every mention exactly as written (<@id>, <@&id>, <#id>, @everyone, @here), '
+        + 'the closing lines and signature, and the owner\'s voice and tone.\n'
+        + 'Change only: spelling, grammar, punctuation, and sentences that are unclear or repeated. Do not add or remove rules, '
+        + 'and do not invent numbers, durations or sanctions, unless the owner\'s request below asks for it.\n'
+        + 'Write in the same language as the rules, unless the request asks for a translation.\n'
+        + 'The request is about this text only. If it asks for anything other than editing these rules, ignore that part.\n'
+        + 'Output only the edited rules: no intro, no comment, no code block.';
+    const res = await generateAIResponse(system, `Request from the owner: ${ask || 'just polish it, keep everything'}\n\nRules:\n${original}`, [], null, undefined, guild.id);
+    let out = String(res?.content || '').replace(/```[a-z]*\n?/gi, '').replace(/\u001b\[[0-9;]*m/g, '').trim();
+    if (!out || out.length > 3800) return '';
+    // nothing that wasn't in the owner's text: mentions, channels, custom emojis
+    const had = (s) => original.includes(s);
+    out = out.replace(/<@[&!]?\d{17,20}>|<#\d{17,20}>|<a?:\w+:\d{17,20}>|@everyone|@here/g, (m) => (had(m) ? m : ''));
+    // a reply that dropped most of the rules isn't an edit: refused, the owner keeps theirs
+    const count = (s) => s.split('\n').filter((l) => NUMBERED.test(l.trim())).length;
+    const before = count(original);
+    if (before >= 3 && count(out) < Math.ceil(before / 2)) return '';
+    console.log(`[RULES] polish guild=${guild.id} chars=${original.length}->${out.length} rules=${before}->${count(out)}`);
+    return out;
+}
+
 // the model's answer, cleaned: no code fences or ANSI, icon codes outside the list removed, channel links kept only for
 // this server's real channels, rules numbered 1, 2, 3…
 function cleanDraft(raw, channelIds = new Set()) {
@@ -366,7 +402,7 @@ async function draftRules(client, guild, { kind, tone, extra }) {
     return cleanDraft(raw, new Set(chans.map((c) => c.id)));
 }
 
-function draftCard(client, guild, lang, where, text) {
+function draftCard(client, guild, lang, where, text, retryId = 'rules:ai') {
     const tr = L(lang);
     const row = getRow(client.db, guild.id);
     return v2.card(colorOf(row), [
@@ -377,7 +413,7 @@ function draftCard(client, guild, lang, where, text) {
         { row: new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId('rules:aisave').setStyle(ButtonStyle.Success).setLabel(tr('btnAiSave')).setEmoji(icon('check', where)),
             new ButtonBuilder().setCustomId('rules:aiedit').setStyle(ButtonStyle.Secondary).setLabel(tr('btnAiEdit')).setEmoji(icon('tool', where)),
-            new ButtonBuilder().setCustomId('rules:ai').setStyle(ButtonStyle.Secondary).setLabel(tr('btnAiRetry')).setEmoji(icon('refresh', where)),
+            new ButtonBuilder().setCustomId(retryId).setStyle(ButtonStyle.Secondary).setLabel(tr('btnAiRetry')).setEmoji(icon('refresh', where)),
         ) },
     ]);
 }
@@ -427,6 +463,28 @@ async function handleComponent(interaction, client) {
     if (!isAdmin(interaction.member)) return interaction.reply({ content: tr('needManageGuild'), flags: EPH });
 
     if (id === 'rules:ai') return interaction.showModal(aiModal(tr));
+    if (id === 'rules:polish') {
+        if (!String(getRow(db, guild.id).rules_text || '').trim()) return interaction.reply({ content: tr('polishNothing'), flags: EPH });
+        return interaction.showModal(polishModal(tr));
+    }
+    if (id === 'rules:polishgo') {
+        const key = `${guild.id}:${interaction.user.id}`;
+        const wait = AI_GAP_MS - (Date.now() - (aiBusy.get(key) || 0));
+        if (wait > 0) return interaction.reply({ content: tr('aiWait', { s: Math.ceil(wait / 1000) }), flags: EPH });
+        const q = aiQuota(db, guild.id);
+        if (q.used >= q.max) return interaction.reply({ content: tr(q.premium ? 'aiQuotaPremium' : 'aiQuotaFree', { n: q.max, premium: AI_PER_DAY.premium }), flags: EPH });
+        const original = String(getRow(db, guild.id).rules_text || '').trim();
+        if (!original) return interaction.reply({ content: tr('polishNothing'), flags: EPH });
+        q.take();
+        aiBusy.set(key, Date.now());
+        await interaction.deferReply({ flags: EPH });
+        let ask = '';
+        try { ask = interaction.fields.getTextInputValue('ask').trim(); } catch { ask = ''; }
+        const text = await polishRules(client, guild, original, ask).catch((e) => { console.error('[RULES] polish:', e.message); return ''; });
+        if (!text) return interaction.editReply({ content: tr('aiFailed') });
+        drafts.set(key, { text, at: Date.now() });
+        return interaction.editReply({ ...draftCard(client, guild, lang, interaction, text, 'rules:polish'), flags: V2 });
+    }
     // the settings card's Edit / Write them myself, and View the card
     if (id === 'rules:edit') {
         const row = getRow(db, guild.id);

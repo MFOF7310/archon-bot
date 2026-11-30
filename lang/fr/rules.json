@@ -79,5 +79,10 @@
   "btnEdit": "Modifier",
   "btnView": "Voir la carte",
   "btnAiRewrite": "Réécrire avec l'IA",
-  "btnWriteSelf": "Écrire moi-même"
+  "btnWriteSelf": "Écrire moi-même",
+  "btnAiPolish": "Améliorer mes règles",
+  "polishTitle": "Améliorer mes règles",
+  "polishLabel": "Que faut-il changer ? (facultatif)",
+  "polishPh": "ex. plus professionnel, corriger l'orthographe, traduire en anglais",
+  "polishNothing": "Il n'y a pas encore de règles enregistrées à améliorer. Colle d'abord les tiennes avec Modifier, puis reviens sur Améliorer mes règles."
 }

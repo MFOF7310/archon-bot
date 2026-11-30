@@ -79,5 +79,10 @@
   "btnEdit": "Edit",
   "btnView": "View the card",
   "btnAiRewrite": "Rewrite with AI",
-  "btnWriteSelf": "Write them myself"
+  "btnWriteSelf": "Write them myself",
+  "btnAiPolish": "Improve my rules",
+  "polishTitle": "Improve my rules",
+  "polishLabel": "What should change? (optional)",
+  "polishPh": "e.g. more professional, fix the spelling, translate to French",
+  "polishNothing": "There are no saved rules to improve yet. Paste yours with Edit first, then come back to Improve my rules."
 }

@@ -50,5 +50,10 @@
   "lang_ar": "阿拉伯语",
   "lang_bm": "班巴拉语",
   "iconsHint": "图标：在 /rules edit 中写入代码，例如 `尊重：:ic_shield: 禁止仇恨`。以下图标很适合规则：",
-  "iconsTip": "提示：写入图标代码即可添加图标，例如 :ic_shield:。/rules settings 列出了适合规则的图标。"
+  "iconsTip": "提示：写入图标代码即可添加图标，例如 :ic_shield:。/rules settings 列出了适合规则的图标。",
+  "btnAiPolish": "优化我的规则",
+  "polishTitle": "优化我的规则",
+  "polishLabel": "需要改什么？（可选）",
+  "polishPh": "例如：更正式、修正拼写、翻译成英文",
+  "polishNothing": "还没有已保存的规则可以优化。请先用“编辑”粘贴你的规则，再回来点“优化我的规则”。"
 }
