@@ -269,6 +269,7 @@ module.exports = {
     aliases: ['ghostservers', 'cleanghosts'],
     description: '👻 Find quiet servers and leave them (owner only).',
     category: 'OWNER',
+    homeOnly: true,   // slash command on the home server only (lib/slash-payload.js)
     usage: '.ghostclean [days]',
     cooldown: 3000,
     handleComponent,

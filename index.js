@@ -2254,6 +2254,12 @@ const cleanCommands = commands;   // already checked by lib/slash-payload
                 
                 console.log = originalLog;
                 console.log(`${green}[SLASH]${reset} Successfully registered ${cleanCommands.length} global slash commands.`);
+                // owner tools (homeOnly) live on the home server only: absent from other servers' menus and from the global list
+                if (slashList.home.length && process.env.GUILD_ID) {
+                    await rest.put(Routes.applicationGuildCommands(clientId, process.env.GUILD_ID), { body: slashList.home })
+                        .then(() => console.log(`${green}[SLASH]${reset} ${slashList.home.length} owner command(s) registered on the home server only`))
+                        .catch((e) => console.error(`${red}[SLASH ERROR]${reset} home server commands: ${e.message}`));
+                }
                 // the same list on ARCHON's Top.gg page (only when it changed): lib/topgg-commands.js
                 require('./lib/topgg-commands').sync(cleanCommands, client).catch(() => {});
 // Populate the slash-command cache so </name:id> mentions render as clickable pills
