@@ -2255,7 +2255,7 @@ const cleanCommands = commands;   // already checked by lib/slash-payload
                 console.log = originalLog;
                 console.log(`${green}[SLASH]${reset} Successfully registered ${cleanCommands.length} global slash commands.`);
                 // the same list on ARCHON's Top.gg page (only when it changed): lib/topgg-commands.js
-                require('./lib/topgg-commands').sync(cleanCommands).catch(() => {});
+                require('./lib/topgg-commands').sync(cleanCommands, client).catch(() => {});
 // Populate the slash-command cache so </name:id> mentions render as clickable pills
 try {
     await client.application.commands.fetch();

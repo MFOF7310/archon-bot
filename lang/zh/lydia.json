@@ -1,7 +1,7 @@
 {
   "desc": "🧠 友好的 AI 助手 — 多语言、记得事实、支持联网",
-  "sub_on": "🟢 激活 Archon AI",
-  "sub_off": "🔴 关闭 Archon AI",
+  "sub_on": "🟢 激活 ARCHON AI",
+  "sub_off": "🔴 关闭 ARCHON AI",
   "sub_status": "📊 查看 Archon 状态",
   "sub_memory": "🧠 查看你存储的记忆",
   "opt_service": "这个 key 属于哪个服务",

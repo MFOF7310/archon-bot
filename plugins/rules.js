@@ -6,7 +6,7 @@
 //   settings  a private card: role given on accept, card colour, who accepted
 // One rule per line; "Name: details" puts the name in bold; a line starting with # is a section heading.
 // Rules are numbered with ARCHON's number icons (ic_num_1…9), then plain numbers.
-// Saving updates the posted panel in place. "Read in my language" has Archon AI translate the rules privately;
+// Saving updates the posted panel in place. "Read in my language" has ARCHON AI translate the rules privately;
 // each language is translated once per version of the rules and kept.
 // Buttons, menus and the box use rules:… ids routed from index.js; old panels (rules_accept_<id>) still work.
 // Words: lang/<locale>/rules.json.
@@ -57,7 +57,7 @@ function save(db, gid, patch) {
     db.prepare(`INSERT INTO server_rules (guild_id, ${keys.join(', ')}, updated_at) VALUES (?, ${keys.map(() => '?').join(', ')}, ?)
         ON CONFLICT(guild_id) DO UPDATE SET ${keys.map((k) => `${k} = excluded.${k}`).join(', ')}, updated_at = excluded.updated_at`)
         .run(gid, ...keys.map((k) => patch[k]), Math.floor(Date.now() / 1000));
-    if ('rules_text' in patch) { try { require('../lib/rules-text').forget(gid); } catch { /* Archon AI reads it later */ } }
+    if ('rules_text' in patch) { try { require('../lib/rules-text').forget(gid); } catch { /* ARCHON AI reads it later */ } }
 }
 const acceptedCount = (db, gid) => { try { return db.prepare('SELECT COUNT(*) AS n FROM rules_acceptance WHERE guild_id = ?').get(gid).n; } catch { return 0; } };
 const hasAccepted = (db, gid, uid) => { try { return !!db.prepare('SELECT 1 FROM rules_acceptance WHERE guild_id = ? AND user_id = ?').get(gid, uid); } catch { return false; } };
@@ -207,7 +207,7 @@ function rulesStats(text) {
 }
 
 // /rules settings. Rules already written: their state first (how many, where the panel is, when it changed) and the
-// buttons to change them. No rules yet: how to start, Archon AI first, and the icons that fit rules.
+// buttons to change them. No rules yet: how to start, ARCHON AI first, and the icons that fit rules.
 function settingsCard(client, guild, lang, where) {
     const tr = L(lang, where);
     const row = getRow(client.db, guild.id);
@@ -259,7 +259,7 @@ function settingsCard(client, guild, lang, where) {
     return v2.card(colorOf(row), items);
 }
 
-// ─── translation (Archon AI), kept per language and version ───
+// ─── translation (ARCHON AI), kept per language and version ───
 const trBusy = new Map();
 async function translated(client, gid, text, lang) {
     const db = client.db;
@@ -277,7 +277,7 @@ async function translated(client, gid, text, lang) {
     return out;
 }
 
-// ─── rules drafted by Archon AI (/rules settings → Write with AI) ───
+// ─── rules drafted by ARCHON AI (/rules settings → Write with AI) ───
 // The owner says what kind of server it is, how strict, and what to include. The draft is shown privately with the real
 // card layout; nothing is saved until they press Save (or change it in the edit box first). Plain text only: no code
 // blocks, no ANSI or diff (most members read Discord on a phone), and only icon codes from SUGGESTED.

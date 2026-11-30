@@ -712,7 +712,7 @@ async function runLydiaCommand(client, message, args, database, serverSettings, 
 
 const slashCommand = new SlashCommandBuilder()
   .setName('archon')
-  .setDescription('\u{2728} Archon AI in this channel: state, limits, your memory')
+  .setDescription('\u{2728} ARCHON AI in this channel: state, limits, your memory')
   .setDescriptionLocalizations({ fr: '\u{2728} L\u2019IA Archon dans ce salon : \u00e9tat, limites, ta m\u00e9moire' });
 
 // /lydia: the card, privately. Admins get the switch for this channel; everyone gets their memory buttons.

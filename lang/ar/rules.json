@@ -1,7 +1,7 @@
 {
   "title": "قواعد الخادم",
   "sub": "اقرأها مرة واحدة، فهي تجعل الخادم أفضل للجميع.",
-  "translatedNote": "ترجمها Archon AI إلى {language}. النص الأصلي هو المعتمد.",
+  "translatedNote": "ترجمها ARCHON AI إلى {language}. النص الأصلي هو المعتمد.",
   "notConfigured": "لم يكتب هذا الخادم قواعده هنا بعد.",
   "editHint": "يمكن للمشرف كتابتها عبر /rules edit.",
   "acceptedCount": "{n} عضو وافقوا",

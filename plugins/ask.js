@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// /ask and "Ask Archon" — Archon AI anywhere, through the user app
+// /ask and "Ask Archon" — ARCHON AI anywhere, through the user app
 //   /ask <question> [private]          in DMs, group DMs, servers with or without ARCHON
 //   Apps → Ask Archon (on a message)   Archon answers about that one message (and its picture, if any)
 // Archon only sees what the person sends it: the question, or the one message they picked. Never the chat.
@@ -66,7 +66,7 @@ function facts(client) {
     return [
         'FACTS ABOUT YOU (use them when asked; never invent others):',
         '- ARCHON CG-223 is a Discord bot made by Moussa Fofana, a solo developer in Bamako, Mali.',
-        '- Features: Archon AI, levels and economy, moderation (AutoMod, captcha verification, raid shield), tickets, welcome cards, games, music, YouTube and TikTok alerts. Free, with an optional Premium.',
+        '- Features: ARCHON AI, levels and economy, moderation (AutoMod, captcha verification, raid shield), tickets, welcome cards, games, music, YouTube and TikTok alerts. Free, with an optional Premium.',
         '- Support server (help, bug reports, suggestions): https://discord.gg/NFSMFJajp9',
         '- Website and dashboard: https://archon223.com · quick start: https://archon223.com/docs · all commands: https://archon223.com/commands · Premium: https://archon223.com/premium',
         invite ? `- Add ARCHON to a server: ${invite}` : null,
@@ -144,10 +144,10 @@ module.exports = {
     name: 'ask',
     userApp: true,   // DMs, group DMs, servers without ARCHON (lib/slash-payload.js)
     category: 'AI',
-    description: 'Ask Archon AI anything, anywhere',
+    description: 'Ask ARCHON AI anything, anywhere',
     cooldown: 3000,
 
-    data: new SlashCommandBuilder().setName('ask').setDescription('Ask Archon AI anything, anywhere')
+    data: new SlashCommandBuilder().setName('ask').setDescription('Ask ARCHON AI anything, anywhere')
         .setDescriptionLocalizations({ fr: 'Pose une question à l’IA Archon, où que tu sois' })
         .addStringOption((o) => o.setName('question').setDescription('Your question').setRequired(true).setMaxLength(1000))
         .addBooleanOption((o) => o.setName('private').setDescription('Only you see the answer').setRequired(false))

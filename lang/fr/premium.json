@@ -2,7 +2,7 @@
   "statusActive": "Statut: Actif",
   "statusInactive": "Statut: Inactif",
   "descActive": "```ansi\n\u001b[1;32m[ MONITEUR D'ABONNEMENT ]\u001b[0m\n\u001b[32mStatut : actif — tous les systèmes débloqués\u001b[0m\n```",
-  "descInactive": "```ansi\n\u001b[1;33m[ MONITEUR D'ABONNEMENT ]\u001b[0m\n\u001b[33mStatut : inactif — passe Premium pour tout débloquer\u001b[0m\n```\nDébloque Archon AI, la détection de raid, le captcha et l'AutoMod avancé !",
+  "descInactive": "```ansi\n\u001b[1;33m[ MONITEUR D'ABONNEMENT ]\u001b[0m\n\u001b[33mStatut : inactif — passe Premium pour tout débloquer\u001b[0m\n```\nDébloque ARCHON AI, la détection de raid, le captcha et l'AutoMod avancé !",
   "fStatus": "📊 Statut",
   "fExpires": "⏰ Expire",
   "fPrice": "💰 Prix",

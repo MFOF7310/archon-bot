@@ -1,7 +1,7 @@
 {
   "title": "服务器规则",
   "sub": "读一遍就好，规则让服务器对每个人都更好。",
-  "translatedNote": "由 Archon AI 翻译成{language}。以原文为准。",
+  "translatedNote": "由 ARCHON AI 翻译成{language}。以原文为准。",
   "notConfigured": "这个服务器还没有在这里写规则。",
   "editHint": "管理员可以用 /rules edit 编写规则。",
   "acceptedCount": "{n} 名成员已接受",

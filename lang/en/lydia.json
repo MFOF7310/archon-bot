@@ -1,7 +1,7 @@
 {
   "desc": "🧠 Friendly AI assistant — multilingual, remembers facts, web-enabled",
-  "sub_on": "🟢 Wake up Archon AI",
-  "sub_off": "🔴 Put Archon AI to sleep",
+  "sub_on": "🟢 Wake up ARCHON AI",
+  "sub_off": "🔴 Put ARCHON AI to sleep",
   "sub_status": "📊 Show Archon status",
   "sub_memory": "🧠 View your stored memories",
   "opt_service": "Which service the key is for",

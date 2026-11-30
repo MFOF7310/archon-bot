@@ -1,6 +1,6 @@
 {
-  "sub_on": "🟢 Activate Archon AI",
-  "sub_off": "🔴 Deactivate Archon AI",
+  "sub_on": "🟢 Activate ARCHON AI",
+  "sub_off": "🔴 Deactivate ARCHON AI",
   "lydia_activated": "🟢 NEURAL LINK ESTABLISHED — {botName} is now active in #{channel}",
   "lydia_deactivated": "🔴 NEURAL LINK TERMINATED — {botName} has been deactivated in #{channel}",
   "memory_empty": "No stored memories found.",
