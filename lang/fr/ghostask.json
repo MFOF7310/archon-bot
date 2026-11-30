@@ -1,0 +1,11 @@
+{
+  "title": "Tu utilises toujours ARCHON ?",
+  "body": "Salut ! Personne n'a utilisé ARCHON sur **{server}** depuis {days} jours.\n\nSi tu veux le garder, appuie sur **Garder ARCHON** : rien ne change. Si tu n'en as plus besoin, appuie sur **Tu peux partir**. Sans réponse sous {wait} jours, ARCHON pourra quitter le serveur.",
+  "keep": "Garder ARCHON",
+  "leave": "Tu peux partir",
+  "foot": "Seul le propriétaire du serveur ou quelqu'un qui peut le gérer peut répondre.",
+  "gone": "ARCHON n'est plus sur ce serveur.",
+  "notYours": "Seul le propriétaire de {server}, ou quelqu'un qui peut le gérer, peut répondre.",
+  "kept": "Merci ! ARCHON reste sur **{server}**.",
+  "bye": "C'est noté, ARCHON quitte **{server}**. Merci de l'avoir accueilli, tu peux le rajouter quand tu veux depuis archon223.com."
+}

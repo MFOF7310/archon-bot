@@ -37,6 +37,17 @@
   "surePicked": "Leave these {n} servers?",
   "surePickedBody": "{members} members in total. ARCHON can only come back if someone invites it again.",
   "watching": "too early to leave",
-  "leaveRule": "A server can only be left after {days} quiet days: newer ones are listed to keep an eye on them.",
-  "tooEarly": "Too early: ARCHON can only leave a server after {days} quiet days ({left} more to go)."
+  "leaveRule": "A server can only be left after {days} quiet days, once its owner was asked and didn't answer within {wait} days (or said yes).",
+  "tooEarly": "Too early: ARCHON can only leave a server after {days} quiet days ({left} more to go).",
+  "notAsked": "owner not asked yet",
+  "waitingTag": "owner asked, {n} days left",
+  "ownerSaid": "owner said you can leave",
+  "noAnswer": "owner didn't answer",
+  "askAll": "Ask {n} owners",
+  "askOwner": "Ask the owner",
+  "askFirst": "Before leaving, ARCHON asks the server owner whether to stay (by DM, or in the server's updates or log channel). Without an answer in {wait} days, you can leave.",
+  "waiting": "Owner asked {asked} days ago, no answer yet. You can leave in {left} days if they stay silent.",
+  "ownerSaidLong": "The owner said ARCHON can leave.",
+  "noAnswerLong": "The owner was asked and didn't answer within {wait} days.",
+  "askFailed": "{n} owner(s) couldn't be reached: DMs closed and no channel ARCHON can write in."
 }

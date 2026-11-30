@@ -1,0 +1,11 @@
+{
+  "title": "还在使用 ARCHON 吗？",
+  "body": "你好！**{server}** 已经 {days} 天没有人使用 ARCHON 了。\n\n如果想保留它，请点 **保留 ARCHON**：一切照旧。如果不再需要，请点 **可以离开**。如果 {wait} 天内没有回复，ARCHON 可能会离开这个服务器。",
+  "keep": "保留 ARCHON",
+  "leave": "可以离开",
+  "foot": "只有服务器所有者或拥有“管理服务器”权限的人可以回答。",
+  "gone": "ARCHON 已不在那个服务器中。",
+  "notYours": "只有 {server} 的所有者或能管理它的人可以回答。",
+  "kept": "谢谢！ARCHON 会留在 **{server}**。",
+  "bye": "好的，ARCHON 正在离开 **{server}**。感谢你的使用，随时可以在 archon223.com 重新添加。"
+}

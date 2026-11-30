@@ -3479,6 +3479,10 @@ safeOn(Events.InteractionCreate, async (interaction) => {
     if (interaction.isButton() && interaction.customId.startsWith('joined:')) {
         return require('./lib/guild-welcome').handleComponent(interaction, client).catch(e => console.error('[WELCOME] component:', e.message));
     }
+    // the owner of a quiet server answers "Keep ARCHON" / "You can leave" (lib/ghost-ask.js), in a DM or a channel
+    if (interaction.isButton() && interaction.customId.startsWith('ghostask:')) {
+        return require('./lib/ghost-ask').handleComponent(interaction, client).catch(e => console.error('[GHOSTASK] component:', e.message));
+    }
     if ((interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('ghost:')) {
         return require('./plugins/ghostclean.js').handleComponent(interaction, client).catch(e => console.error('[GHOSTCLEAN] component:', e.message));
     }

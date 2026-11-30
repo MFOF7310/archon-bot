@@ -20,6 +20,7 @@ const T = (lang, key, vars) => i18n.t('ghostclean.' + key, lang, vars);
 
 const DEFAULT_DAYS = 50;
 const LEAVE_DAYS = 90;        // ARCHON can only be taken out of a server quiet this long: shorter ones are listed, never left
+const Ask = require('../lib/ghost-ask');   // and only after asking its owner (lib/ghost-ask.js)
 const SHOWN = 15;            // servers listed on the card
 const PICK = 25;             // servers in the menu (Discord limit)
 const ORANGE = 0xE67E22, GREEN = 0x2ECC71, RED = 0xE74C3C, GREY = 0x95A5A6;
@@ -48,11 +49,25 @@ function scan(client, days) {
         if (keep.has(g.id)) continue;
         const joined = Math.floor((g.joinedTimestamp || 0) / 1000);
         const last = Math.max(seen.get(g.id) || 0, joined);
-        all.push({ id: g.id, name: g.name, members: g.memberCount || 0, quiet: Math.floor((now - last) / 86400) });
+        all.push({ id: g.id, name: g.name, members: g.memberCount || 0, quiet: Math.floor((now - last) / 86400), last });
     }
     const ghosts = all.filter(s => s.quiet >= days).sort((a, b) => b.quiet - a.quiet || a.members - b.members);
     const active = all.filter(s => s.quiet < days).sort((a, b) => b.members - a.members);
     return { ghosts, active, total: client.guilds.cache.size };
+}
+
+// Where a quiet server stands before leaving: 'young' (under LEAVE_DAYS), then lib/ghost-ask's 'ask', 'waiting' or 'leave'
+function stageOf(client, s) {
+    if (s.quiet < LEAVE_DAYS) return { stage: 'young' };
+    return Ask.stage(client.db, s.id, s.last);
+}
+const canLeave = (client, s) => stageOf(client, s).stage === 'leave';
+function tag(client, lang, s) {
+    const st = stageOf(client, s);
+    if (st.stage === 'young') return T(lang, 'watching');
+    if (st.stage === 'ask') return T(lang, 'notAsked');
+    if (st.stage === 'waiting') return T(lang, 'waitingTag', { n: st.left });
+    return T(lang, st.why === 'said' ? 'ownerSaid' : 'noAnswer');
 }
 
 const btn = (id, label, style, emoji) => {
@@ -79,17 +94,20 @@ function listCard(client, lang, days) {
                 btn(`ghost:list:${days}`, T(lang, 'refresh'), ButtonStyle.Secondary, emojiOf('ic_refresh', '🔄'))) },
         ]);
     }
-    const leavable = ghosts.filter(s => s.quiet >= LEAVE_DAYS);
+    const leavable = ghosts.filter(s => canLeave(client, s));
+    const askable = ghosts.filter(s => stageOf(client, s).stage === 'ask');
     const lines = ghosts.slice(0, SHOWN).map((s, i) =>
-        `\`${String(i + 1).padStart(2, ' ')}\` **${s.name.slice(0, 40)}** · ${T(lang, 'line', { members: fmt(s.members, lang), quiet: s.quiet })}${s.quiet < LEAVE_DAYS ? ` · ${T(lang, 'watching')}` : ''}`);
+        `\`${String(i + 1).padStart(2, ' ')}\` **${s.name.slice(0, 40)}** · ${T(lang, 'line', { members: fmt(s.members, lang), quiet: s.quiet })} · ${tag(client, lang, s)}`);
+    // the menu opens any server of 90+ days: its card asks the owner, waits, or leaves
+    const openable = ghosts.filter(s => s.quiet >= LEAVE_DAYS);
     if (ghosts.length > SHOWN) lines.push(`-# ${T(lang, 'more', { n: ghosts.length - SHOWN })}`);
     const members = ghosts.reduce((a, s) => a + s.members, 0);
 
     const menu = new StringSelectMenuBuilder()
         .setCustomId(`ghost:pick:${days}`)
         .setPlaceholder(T(lang, 'pick'))
-        .setMinValues(1).setMaxValues(Math.min(PICK, Math.max(1, leavable.length)))   // one → its card; several → one confirm
-        .addOptions(leavable.slice(0, PICK).map(s => ({
+        .setMinValues(1).setMaxValues(Math.min(PICK, Math.max(1, openable.length)))   // one → its card; several → one confirm (ready ones only)
+        .addOptions(openable.slice(0, PICK).map(s => ({
             label: s.name.slice(0, 100),
             description: T(lang, 'line', { members: fmt(s.members, lang), quiet: s.quiet }).slice(0, 100),
             value: s.id,
@@ -101,13 +119,14 @@ function listCard(client, lang, days) {
         { rule: true },
         { text: lines.join('\n') },
         { rule: true },
-        ...(leavable.length ? [{ row: new ActionRowBuilder().addComponents(menu) }] : []),
+        ...(openable.length ? [{ row: new ActionRowBuilder().addComponents(menu) }] : []),
         { row: new ActionRowBuilder().addComponents(
+            ...(askable.length ? [btn(`ghost:askall:${days}`, T(lang, 'askAll', { n: askable.length }), ButtonStyle.Primary)] : []),
             ...(leavable.length ? [btn(`ghost:all:${days}`, T(lang, 'leaveAll', { n: leavable.length }), ButtonStyle.Danger)] : []),
             btn(`ghost:active:${days}`, T(lang, 'showActive'), ButtonStyle.Secondary, emojiOf('online', '🟢')),
             btn(`ghost:list:${days}`, T(lang, 'refresh'), ButtonStyle.Secondary, emojiOf('ic_refresh', '🔄')),
         ) },
-        { text: `-# ${T(lang, 'note')}\n-# ${T(lang, 'leaveRule', { days: LEAVE_DAYS })}` },
+        { text: `-# ${T(lang, 'note')}\n-# ${T(lang, 'leaveRule', { days: LEAVE_DAYS, wait: Ask.WAIT_DAYS })}` },
     ]);
 }
 
@@ -138,6 +157,7 @@ function activeCard(client, lang, days) {
 function oneCard(client, lang, days, id, active = false) {
     const s = scan(client, 0).ghosts.find(x => x.id === id);
     if (!s) return listCard(client, lang, days);
+    const st = stageOf(client, s);
     const g = client.guilds.cache.get(id);
     const owner = g?.ownerId ? `<@${g.ownerId}>` : '—';
     return v2.card(RED, [
@@ -149,10 +169,14 @@ function oneCard(client, lang, days, id, active = false) {
             `-# ID \`${s.id}\``,
         ].join('\n') },
         { rule: true },
-        { text: s.quiet < LEAVE_DAYS ? `${em('ic_clock', '🕒')} ${T(lang, 'tooEarly', { days: LEAVE_DAYS, left: LEAVE_DAYS - s.quiet })}`
-            : active ? `${em('ic_warn', '⚠️')} ${T(lang, 'askActive')}` : T(lang, 'askOne') },
+        { text: st.stage === 'young' ? `${em('ic_clock', '🕒')} ${T(lang, 'tooEarly', { days: LEAVE_DAYS, left: LEAVE_DAYS - s.quiet })}`
+            : st.stage === 'ask' ? `${em('ic_mail', '✉️')} ${T(lang, 'askFirst', { wait: Ask.WAIT_DAYS })}`
+            : st.stage === 'waiting' ? `${em('ic_clock', '🕒')} ${T(lang, 'waiting', { asked: st.asked, left: st.left })}`
+            : st.why === 'said' ? T(lang, 'ownerSaidLong')
+            : active ? `${em('ic_warn', '⚠️')} ${T(lang, 'askActive')}` : T(lang, 'noAnswerLong', { wait: Ask.WAIT_DAYS }) },
         { row: new ActionRowBuilder().addComponents(
-            ...(s.quiet >= LEAVE_DAYS ? [btn(`ghost:${active ? 'goa' : 'go'}:${days}:${id}`, T(lang, 'yesLeave'), ButtonStyle.Danger)] : []),
+            ...(st.stage === 'ask' ? [btn(`ghost:ask:${days}:${id}`, T(lang, 'askOwner'), ButtonStyle.Primary)] : []),
+            ...(st.stage === 'leave' ? [btn(`ghost:${active ? 'goa' : 'go'}:${days}:${id}`, T(lang, 'yesLeave'), ButtonStyle.Danger)] : []),
             btn(`ghost:${active ? 'active' : 'list'}:${days}`, T(lang, 'back'), ButtonStyle.Secondary),
         ) },
     ]);
@@ -162,7 +186,7 @@ function oneCard(client, lang, days, id, active = false) {
 const picked = new Map();   // owner id → the servers picked (button ids can't hold 25 server ids)
 function askPickedCard(client, lang, days, ids) {
     const all = new Map(scan(client, 0).ghosts.map(s => [s.id, s]));
-    const list = ids.map(id => all.get(id)).filter(Boolean);
+    const list = ids.map(id => all.get(id)).filter((s) => s && canLeave(client, s));
     if (!list.length) return listCard(client, lang, days);
     const members = list.reduce((a, s) => a + s.members, 0);
     return v2.card(RED, [
@@ -178,7 +202,7 @@ function askPickedCard(client, lang, days, ids) {
 
 // ── Leave everything quiet, after a confirm ──
 function askAllCard(client, lang, days) {
-    const ghosts = scan(client, Math.max(days, LEAVE_DAYS)).ghosts;
+    const ghosts = scan(client, Math.max(days, LEAVE_DAYS)).ghosts.filter((s) => canLeave(client, s));
     if (!ghosts.length) return listCard(client, lang, days);
     const members = ghosts.reduce((a, s) => a + s.members, 0);
     return v2.card(RED, [
@@ -235,6 +259,22 @@ async function handleComponent(interaction, client) {
     if (action === 'pickactive') return interaction.update(oneCard(client, lang, days, interaction.values?.[0], true)).catch(() => {});
     if (action === 'active') return interaction.update(activeCard(client, lang, days)).catch(() => {});
     if (action === 'all') return interaction.update(askAllCard(client, lang, days)).catch(() => {});
+    if (action === 'ask' || action === 'askall') {
+        if (busy.has('run')) return interaction.reply({ content: T(lang, 'busy'), flags: MessageFlags.Ephemeral }).catch(() => {});
+        busy.add('run');
+        try {
+            await interaction.deferUpdate().catch(() => {});
+            const targets = scan(client, LEAVE_DAYS).ghosts.filter((s) => stageOf(client, s).stage === 'ask' && (action === 'askall' || s.id === id));
+            let sent = 0;
+            for (const s of targets) if (await Ask.ask(client, s.id, s.quiet)) sent++;
+            const back = action === 'ask' ? oneCard(client, lang, days, id) : listCard(client, lang, days);
+            await interaction.editReply(back).catch(() => {});
+            if (sent < targets.length) await interaction.followUp({ content: T(lang, 'askFailed', { n: targets.length - sent }), flags: MessageFlags.Ephemeral }).catch(() => {});
+            return;
+        } finally {
+            busy.delete('run');
+        }
+    }
 
     if (action === 'go' || action === 'goall' || action === 'gosel' || action === 'goa') {
         if (busy.has('run')) return interaction.reply({ content: T(lang, 'busy'), flags: MessageFlags.Ephemeral }).catch(() => {});
@@ -243,8 +283,9 @@ async function handleComponent(interaction, client) {
             await interaction.deferUpdate().catch(() => {});
             // check again now: the server may have become active since the card was shown
             // and never a server quiet for less than LEAVE_DAYS, whatever the card said
-            const quiet = new Set(scan(client, Math.max(days, LEAVE_DAYS)).ghosts.map(s => s.id));
-            const ids = action === 'goa' ? [id].filter(x => quiet.has(x) || scan(client, LEAVE_DAYS).ghosts.some(s => s.id === x))
+            const ready = scan(client, LEAVE_DAYS).ghosts.filter((s) => canLeave(client, s));
+            const quiet = new Set(ready.filter((s) => s.quiet >= days).map(s => s.id));
+            const ids = action === 'goa' ? [id].filter(x => ready.some(s => s.id === x))
                 : action === 'go' ? [id].filter(x => quiet.has(x))
                 : action === 'gosel' ? (picked.get(interaction.user.id) || []).filter(x => quiet.has(x))
                 : [...quiet];

@@ -37,6 +37,17 @@
   "surePicked": "Quitter ces {n} serveurs ?",
   "surePickedBody": "{members} membres au total. ARCHON ne pourra revenir que si quelqu'un l'invite à nouveau.",
   "watching": "trop tôt pour partir",
-  "leaveRule": "Un serveur ne peut être quitté qu'après {days} jours de calme : les plus récents sont listés pour garder un œil dessus.",
-  "tooEarly": "Trop tôt : ARCHON ne peut quitter un serveur qu'après {days} jours de calme (encore {left})."
+  "leaveRule": "Un serveur ne peut être quitté qu'après {days} jours de calme, une fois son propriétaire prévenu et sans réponse sous {wait} jours (ou s'il a dit oui).",
+  "tooEarly": "Trop tôt : ARCHON ne peut quitter un serveur qu'après {days} jours de calme (encore {left}).",
+  "notAsked": "propriétaire pas encore prévenu",
+  "waitingTag": "propriétaire prévenu, encore {n} jours",
+  "ownerSaid": "le propriétaire a dit oui",
+  "noAnswer": "le propriétaire n'a pas répondu",
+  "askAll": "Prévenir {n} propriétaires",
+  "askOwner": "Prévenir le propriétaire",
+  "askFirst": "Avant de partir, ARCHON demande au propriétaire du serveur s'il doit rester (en MP, ou dans le salon des nouveautés ou des logs du serveur). Sans réponse sous {wait} jours, tu pourras partir.",
+  "waiting": "Propriétaire prévenu il y a {asked} jours, pas encore de réponse. Tu pourras partir dans {left} jours s'il ne répond pas.",
+  "ownerSaidLong": "Le propriétaire a dit qu'ARCHON peut partir.",
+  "noAnswerLong": "Le propriétaire a été prévenu et n'a pas répondu sous {wait} jours.",
+  "askFailed": "{n} propriétaire(s) injoignable(s) : MP fermés et aucun salon où ARCHON peut écrire."
 }

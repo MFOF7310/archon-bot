@@ -1,0 +1,11 @@
+{
+  "title": "Still using ARCHON?",
+  "body": "Hi! Nobody has used ARCHON in **{server}** for {days} days.\n\nIf you'd like to keep it, tap **Keep ARCHON**: nothing changes. If you don't need it any more, tap **You can leave**. Without an answer within {wait} days, ARCHON may leave the server.",
+  "keep": "Keep ARCHON",
+  "leave": "You can leave",
+  "foot": "Only the server owner or someone with Manage Server can answer.",
+  "gone": "ARCHON is no longer in that server.",
+  "notYours": "Only the owner of {server}, or someone who can manage it, can answer this.",
+  "kept": "Thanks! ARCHON stays in **{server}**.",
+  "bye": "Got it, ARCHON is leaving **{server}**. Thanks for having it, and you can add it back anytime from archon223.com."
+}
