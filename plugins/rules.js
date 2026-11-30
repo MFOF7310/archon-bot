@@ -93,12 +93,14 @@ function withIcons(text, where) {
 // "5. …", "5) …", "5 • …", "5 - …", "5: …", also inside bold ("**5 • Title**"): the bold stays, the number goes to the icon
 const NUMBERED = /^(\*\*|__)?\s*(\d{1,3})\s*[.)•·:–-]\s*(?=\S)/;
 const BULLET = /^[-*•]\s+/;
+// a line that only holds a link (raw, <hidden preview> or [masked](…)), or a "> quote": it belongs to the rule above, never a rule of its own
+const ATTACHED = /^(>\s|<?https?:\/\/\S+>?$|\[[^\]]+\]\(<?https?:\/\/[^)\s]+>?\)$)/;
 function format(text, where) {
     // blank lines are kept (one at most in a row): the owner's spacing between rules stays as written
     const lines = String(text || '').split('\n').map((raw) => raw.trim())
         .filter((l, i, a) => l || (i > 0 && a[i - 1] && a.slice(i + 1).some(Boolean)));
     const filled = lines.filter(Boolean);
-    const isRule = (l) => !/^#{1,3}\s/.test(l) && !/^-#\s/.test(l);
+    const isRule = (l) => !/^#{1,3}\s/.test(l) && !/^-#\s/.test(l) && !ATTACHED.test(l);
     const ownNumbers = filled.some((l) => NUMBERED.test(l));
     const allBullets = !ownNumbers && filled.filter(isRule).every((l) => BULLET.test(l));
     const nameIt = (body) => { const m = /^([^:*_`<>]{2,40}):\s+(.+)$/.exec(body); return m ? `**${m[1].trim()}** · ${m[2]}` : body; };
@@ -110,7 +112,7 @@ function format(text, where) {
     return lines.map((line) => {
         if (!line) return '';
         if (/^#{1,3}\s/.test(line)) return `\n### ${line.replace(/^#{1,3}\s+/, '')}`;
-        if (/^-#\s/.test(line)) return line;
+        if (/^-#\s/.test(line) || ATTACHED.test(line)) return line;
         if (ownNumbers) {
             const m = NUMBERED.exec(line);
             if (!m) return BULLET.test(line) ? `• ${line.replace(BULLET, '')}` : line;   // intro, second line, note: no number
@@ -195,7 +197,7 @@ function editModal(tr, title, text) {
 // What the saved rules hold, for the settings card: rules, sections, icons (counted like the card numbers them)
 function rulesStats(text) {
     const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
-    const isRule = (l) => !/^#{1,3}\s/.test(l) && !/^-#\s/.test(l);
+    const isRule = (l) => !/^#{1,3}\s/.test(l) && !/^-#\s/.test(l) && !ATTACHED.test(l);
     const own = lines.some((l) => NUMBERED.test(l));
     const allBullets = !own && lines.filter(isRule).every((l) => BULLET.test(l));
     const rules = lines.filter((l) => (own ? NUMBERED.test(l) : isRule(l) && (allBullets || !BULLET.test(l)))).length;
