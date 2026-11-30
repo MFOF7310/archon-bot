@@ -121,6 +121,7 @@ make ic_handshake heart-handshake
 make ic_circle_dashed circle-dashed "#949BA4"
 
 # /rules: gold numbered circles for the rules
+make ic_num_0 circle-number-0 "$AMBER"
 make ic_num_1 circle-number-1 "$AMBER"
 make ic_num_2 circle-number-2 "$AMBER"
 make ic_num_3 circle-number-3 "$AMBER"

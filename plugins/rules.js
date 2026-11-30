@@ -90,7 +90,8 @@ function withIcons(text, where) {
 // line, so the owner's rule 5 came out as 6 or 7.
 // Text with no numbers at all: each line is a rule, numbered in order; "- …" lines are sub-points under the rule above
 // (unless every line is a "- …" line: then those are the rules).
-const NUMBERED = /^(\d{1,3})[.)]\s+/;
+// "5. …", "5) …", "5 • …", "5 - …", "5: …", also inside bold ("**5 • Title**"): the bold stays, the number goes to the icon
+const NUMBERED = /^(\*\*|__)?\s*(\d{1,3})\s*[.)•·:–-]\s*(?=\S)/;
 const BULLET = /^[-*•]\s+/;
 function format(text, where) {
     const lines = String(text || '').split('\n').map((raw) => raw.trim()).filter(Boolean);
@@ -98,7 +99,10 @@ function format(text, where) {
     const ownNumbers = lines.some((l) => NUMBERED.test(l));
     const allBullets = !ownNumbers && lines.filter(isRule).every((l) => BULLET.test(l));
     const nameIt = (body) => { const m = /^([^:*_`<>]{2,40}):\s+(.+)$/.exec(body); return m ? `**${m[1].trim()}** · ${m[2]}` : body; };
-    const numIcon = (k) => (k >= 1 && k <= 9 ? icon(`num_${k}`, where) : `**${k}.**`);
+    // 1–9: one number icon; 10 and up: one icon per digit (needs ic_num_0), else the plain number
+    const digitsOk = icon('num_0', where) !== '0\uFE0F\u20E3';
+    const numIcon = (k) => (k >= 1 && k <= 9 ? icon(`num_${k}`, where)
+        : digitsOk && k >= 10 ? String(k).split('').map((d) => icon(`num_${d}`, where)).join('') : `**${k}.**`);
     let n = 0;
     return lines.map((line) => {
         if (/^#{1,3}\s/.test(line)) return `\n### ${line.replace(/^#{1,3}\s+/, '')}`;
@@ -106,7 +110,7 @@ function format(text, where) {
         if (ownNumbers) {
             const m = NUMBERED.exec(line);
             if (!m) return BULLET.test(line) ? `• ${line.replace(BULLET, '')}` : line;   // intro, second line, note: no number
-            return `${numIcon(Number(m[1]))} ${nameIt(line.replace(NUMBERED, ''))}`;
+            return `${numIcon(Number(m[2]))} ${nameIt((m[1] || '') + line.replace(NUMBERED, ''))}`;
         }
         if (BULLET.test(line) && !allBullets) return `• ${line.replace(BULLET, '')}`;   // a sub-point of the rule above
         n += 1;
