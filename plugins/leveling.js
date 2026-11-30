@@ -546,7 +546,7 @@ async function bannerPreview(theme, lang) {
     const lv = shownLevel(theme || {});
     strip(0, lv.bg1, lv.bg2, L('cardLevel', lang));
     const wa = hex(theme?.welcome_accent, '#2ecc71');
-    strip(108, '#0a1f0a', '#0a1f0a', L('cardWelcome', lang));
+    strip(108, WELCOME_BG, WELCOME_BG, L('cardWelcome', lang));
     c.fillStyle = wa; c.fillRect(0, 108, 10, 88); c.fillRect(W - 120, 108 + 40, 96, 8);
     return cv.encode('png');
 }
@@ -688,7 +688,13 @@ const THEME_PRESETS = [   // [key, background start, background end, accent]
 ];
 const BG_KEYS = ['black', 'charcoal', 'graphite', 'slate', 'midnight', 'navy', 'royal', 'blurple', 'blue', 'petrol', 'teal', 'forest', 'mali_green', 'olive', 'maroon', 'wine', 'crimson', 'mali_red', 'chocolate', 'coffee', 'plum', 'indigo', 'purple', 'magenta'];
 const ACCENT_KEYS = ['white', 'cream', 'silver', 'gold', 'amber', 'yellow', 'mali_yellow', 'lemon', 'orange', 'coral', 'salmon', 'red', 'pink', 'rose', 'neon_pink', 'lavender', 'violet', 'sky', 'cyan', 'turquoise', 'mint', 'green', 'neon_green', 'lime'];
-const WELCOME_BG = '#0A1F0A';   // the welcome card's own dark background (plugins/welcome-style.js)
+// The welcome message is a V2 card: a fixed banner image, and this accent as the card's side bar, drawn on Discord's own
+// dark card background. (The old canvas card with its green background, welcome-style.js renderWelcomeCard, isn't sent any more.)
+const WELCOME_BG = '#2B2D31';
+// the banner members really get (welcome.js picks it, the classic one first), shown as the preview of the welcome page
+function welcomeBannerFile() {
+    try { const f = require('path').join(__dirname, '..', 'assets', 'welcome', 'welcome.png'); return require('fs').existsSync(f) ? require('fs').readFileSync(f) : null; } catch { return null; }
+}
 const hexOf = (key) => Colors.PALETTE.find((p) => p[0] === key)?.[1];
 const SLOT_COL = { bg1: 'level_bg1', bg2: 'level_bg2', accent: 'level_accent', waccent: 'welcome_accent' };
 const SLOT_KEY = { bg1: 'levelBg1', bg2: 'levelBg2', accent: 'levelAccent', waccent: 'welcomeAccent' };
@@ -746,10 +752,11 @@ async function themeCard(ix, mode, lang) {
     const row = (db && getThemeDB(db, ix.guildId)) || {};
     const hasIcon = !!ix.guild.iconURL?.();
     const line = (slot, hex, fallback) => `${Colors.dot(hex || fallback)} ${L(`themeSlot_${slot}`, lang)} · ${hex ? `**${Colors.nameOf(hex, lang)}** \`${hex}\`` : L(slot === 'waccent' ? 'themeDefaultWelcome' : 'themeDefault', lang)}`;
+    const png = mode === 'welcome' ? welcomeBannerFile() : await themePreview(ix, mode, row);
     const items = [
         { text: `-# ARCHON · ${L('title', lang)}\n## ${icon('palette', ix.guild)} ${L(mode === 'welcome' ? 'themeTitleWelcome' : 'themeTitleLevel', lang)}\n${L('themeIntro', lang)}` },
-        { media: ['attachment://theme-preview.png', L(mode === 'welcome' ? 'cardWelcome' : 'cardLevel', lang)] },
     ];
+    if (png) items.push({ media: ['attachment://theme-preview.png', L(mode === 'welcome' ? 'cardWelcome' : 'cardLevel', lang)] });
     const rows = [];
     const server = hasIcon ? [{ label: L('themeServer', lang), value: 'server', emoji: '🖼️', description: L('themeServerHint', lang) }] : [];
     if (mode === 'welcome') {
@@ -770,15 +777,15 @@ async function themeCard(ix, mode, lang) {
     if (low) items.push({ text: `${icon('warn', ix.guild)} ${L('themeLowContrast', lang)}` });
     items.push({ rule: true });
     for (const r of rows) items.push({ row: r });
-    const btns = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(`lvl:tm:${mode === 'welcome' ? 'level' : 'welcome'}`).setStyle(ButtonStyle.Secondary).setLabel(L(mode === 'welcome' ? 'themeToLevel' : 'themeToWelcome', lang)).setEmoji(icon('palette', ix.guild)));
+    const btns = new ActionRowBuilder();
     if (low) btns.addComponents(new ButtonBuilder().setCustomId(`lvl:tfix:${mode}`).setStyle(ButtonStyle.Success).setLabel(L('themeFix', lang)).setEmoji(icon('ok', ix.guild)));
     btns.addComponents(
         new ButtonBuilder().setCustomId(`lvl:treset:${mode}`).setStyle(ButtonStyle.Secondary).setLabel(L('btnReset', lang)).setEmoji(icon('refresh', ix.guild)),
-        new ButtonBuilder().setCustomId('lvl:tback').setStyle(ButtonStyle.Secondary).setLabel(L('themeBack', lang)).setEmoji(icon('back', ix.guild)));
+        new ButtonBuilder().setCustomId(mode === 'welcome' ? `wel:open:welcome:${ix.user.id}` : 'lvl:tback').setStyle(ButtonStyle.Secondary).setLabel(L('themeBack', lang)).setEmoji(icon('back', ix.guild)));
     items.push({ row: btns });
-    const png = await themePreview(ix, mode, row);
-    return { ...card(0x9B59B6, items), files: [new AttachmentBuilder(png, { name: 'theme-preview.png' })], attachments: [] };
+    // the welcome page's own side bar is the preview of the colour
+    const colour = mode === 'welcome' ? parseInt((Colors.normHex(row.welcome_accent) || '#7FFF00').slice(1), 16) : 0x9B59B6;
+    return { ...card(colour, items), files: png ? [new AttachmentBuilder(png, { name: 'theme-preview.png' })] : [], attachments: [] };
 }
 
 function saveColours(db, gid, data) {

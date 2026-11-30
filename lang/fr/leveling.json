@@ -82,7 +82,7 @@
   "themeOtherTitle": "Autre couleur",
   "themeOtherPlaceholder": "bleu royal, or, #FF5733…",
   "themeLevelNote": "Utilisé sur les bannières de passage de niveau et les cartes /leveling rank.",
-  "themeWelcomeNote": "La carte de bienvenue garde son fond sombre pour que les noms restent lisibles ; cette couleur colore son cadre, ses barres et ses reflets.",
+  "themeWelcomeNote": "Cette couleur est la barre sur le côté du message de bienvenue, à côté de la bannière. L'image de la bannière reste la même.",
   "themeLowContrast": "L'accent se lit mal sur ce fond. Appuie sur **Corriger l'accent** et ARCHON choisit une couleur proche qui ressort.",
   "themeFix": "Corriger l'accent",
   "themeToWelcome": "Carte de bienvenue",

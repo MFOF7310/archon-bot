@@ -82,7 +82,7 @@
   "themeOtherTitle": "Another colour",
   "themeOtherPlaceholder": "royal blue, gold, #FF5733…",
   "themeLevelNote": "Used on level-up banners and /leveling rank cards.",
-  "themeWelcomeNote": "The welcome card keeps its dark background so names stay readable; this colour is its frame, bars and highlights.",
+  "themeWelcomeNote": "This colour is the side bar of the welcome message, next to the banner. The banner image stays the same.",
   "themeLowContrast": "The accent is hard to read on this background. Tap **Fix the accent** and ARCHON picks a close colour that stands out.",
   "themeFix": "Fix the accent",
   "themeToWelcome": "Welcome card",

@@ -82,7 +82,7 @@
   "themeOtherTitle": "其他颜色",
   "themeOtherPlaceholder": "宝蓝色、金色、#FF5733…",
   "themeLevelNote": "用于升级横幅和 /leveling rank 卡片。",
-  "themeWelcomeNote": "欢迎卡片保持深色背景，让名字清晰可读；这个颜色用于卡片的边框、条纹和高光。",
+  "themeWelcomeNote": "这个颜色是欢迎消息侧边的色条，位于横幅旁边。横幅图片本身不变。",
   "themeLowContrast": "强调色在这个背景上不够清楚。点击 **修正强调色**，ARCHON 会选一个相近又醒目的颜色。",
   "themeFix": "修正强调色",
   "themeToWelcome": "欢迎卡片",
