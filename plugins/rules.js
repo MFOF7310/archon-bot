@@ -94,10 +94,13 @@ function withIcons(text, where) {
 const NUMBERED = /^(\*\*|__)?\s*(\d{1,3})\s*[.)•·:–-]\s*(?=\S)/;
 const BULLET = /^[-*•]\s+/;
 function format(text, where) {
-    const lines = String(text || '').split('\n').map((raw) => raw.trim()).filter(Boolean);
+    // blank lines are kept (one at most in a row): the owner's spacing between rules stays as written
+    const lines = String(text || '').split('\n').map((raw) => raw.trim())
+        .filter((l, i, a) => l || (i > 0 && a[i - 1] && a.slice(i + 1).some(Boolean)));
+    const filled = lines.filter(Boolean);
     const isRule = (l) => !/^#{1,3}\s/.test(l) && !/^-#\s/.test(l);
-    const ownNumbers = lines.some((l) => NUMBERED.test(l));
-    const allBullets = !ownNumbers && lines.filter(isRule).every((l) => BULLET.test(l));
+    const ownNumbers = filled.some((l) => NUMBERED.test(l));
+    const allBullets = !ownNumbers && filled.filter(isRule).every((l) => BULLET.test(l));
     const nameIt = (body) => { const m = /^([^:*_`<>]{2,40}):\s+(.+)$/.exec(body); return m ? `**${m[1].trim()}** · ${m[2]}` : body; };
     // 1–9: one number icon; 10 and up: one icon per digit (needs ic_num_0), else the plain number
     const digitsOk = icon('num_0', where) !== '0\uFE0F\u20E3';
@@ -105,6 +108,7 @@ function format(text, where) {
         : digitsOk && k >= 10 ? String(k).split('').map((d) => icon(`num_${d}`, where)).join('') : `**${k}.**`);
     let n = 0;
     return lines.map((line) => {
+        if (!line) return '';
         if (/^#{1,3}\s/.test(line)) return `\n### ${line.replace(/^#{1,3}\s+/, '')}`;
         if (/^-#\s/.test(line)) return line;
         if (ownNumbers) {
