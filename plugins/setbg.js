@@ -4,13 +4,8 @@ const { SlashCommandBuilder } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 
 const BG_DIR = path.join(__dirname, '../assets/backgrounds');
-const BG_PRESETS = [
-    { file: path.join(BG_DIR, 'bg1.jpg'), name: 'Manga Eye' },
-    { file: path.join(BG_DIR, 'bg2.jpg'), name: 'Ninja' },
-    { file: path.join(BG_DIR, 'bg3.jpg'), name: 'Dark Warrior' },
-    { file: path.join(BG_DIR, 'bg4.jpg'), name: 'Shadow' },
-    { file: path.join(BG_DIR, 'bg5.jpg'), name: 'Phantom' },
-];
+// The 5 ready-made anime backgrounds were removed (art ARCHON doesn't own). Without an image of their own, members get
+// ARCHON's background (plugins/profile.js, drawArchonBackground). Anyone who had picked a preset falls back to it.
 
 const RESPONSES = {
     saved: [
@@ -19,10 +14,8 @@ const RESPONSES = {
         '💾 Saved. Run `.profile` and see the magic.',
         em('ic_ok', '✅') + ' Background locked in. `.profile` to preview.',
     ],
-    preset: (name) => [
-        `${em('ic_ok', '✅')} Preset **${name}** set as your background!`,
-        `🖼️ **${name}** looks clean — check it with \`.profile\`.`,
-        `💠 Background switched to **${name}**. Run \`.profile\` to see it.`,
+    presetGone: [
+        'The ready-made backgrounds are gone: your card now uses the ARCHON background by default. Attach your own image to change it, or `.setbg reset`.',
     ],
     reset: [
         '🔄 Background cleared — back to your default.',
@@ -30,11 +23,11 @@ const RESPONSES = {
     ],
     noInput: [
         '📎 Send an image with this command to set it as your background.',
-        '🖼️ Attach an image, or pick a preset: `.setbg 1` through `.setbg 5`.\nReset anytime with `.setbg reset`.',
+        '🖼️ Attach an image to use it as your background. Back to the ARCHON background anytime with `.setbg reset`.',
     ],
     failed: [
         em('ic_off', em('ic_off', '❌')) + ' Could not save that image — make sure it\'s a valid jpg, png, or webp.',
-        em('ic_warn', em('ic_warn', '⚠️')) + ' Something went wrong grabbing that image. Try again or use a preset.',
+        em('ic_warn', em('ic_warn', '⚠️')) + ' Something went wrong grabbing that image. Try again with another image.',
     ],
     badUrl: [
         em('ic_off', em('ic_off', '❌')) + ' That doesn\'t look like a valid image URL.',
@@ -105,13 +98,8 @@ async function handleSetBg(client, message, args, db) {
             return message.reply(pick(RESPONSES.reset)).catch(() => {});
         }
 
-        // Preset number 1-5
-        if (urlArg && /^[1-5]$/.test(urlArg)) {
-            const preset = BG_PRESETS[parseInt(urlArg) - 1];
-            clearOldBg(userId, guildId);
-            saveBgToDB(db, userId, guildId, preset.file);
-            return message.reply(pick(RESPONSES.preset(preset.name))).catch(() => {});
-        }
+        // The old preset numbers (1-5): those backgrounds are gone
+        if (urlArg && /^[1-5]$/.test(urlArg)) return message.reply(pick(RESPONSES.presetGone)).catch(() => {});
 
         // Custom image — attachment takes priority over URL arg
         let srcUrl = null;
@@ -150,25 +138,14 @@ module.exports = {
     aliases: ['profilebg', 'setbackground', 'bg'],
     description: '🖼️ Set your profile card background image.',
     category: 'PROFILE',
-    usage: '.setbg [1-5 | reset] OR .setbg + attach image',
+    usage: '.setbg + attach an image, or .setbg reset',
     cooldown: 10000,
     data: new SlashCommandBuilder()
         .setName('setbg')
         .setDescription('Set your profile card background image')
-        .addIntegerOption(opt =>
-            opt.setName('preset')
-                .setDescription('Pick a preset background (1-5)')
-                .setRequired(false)
-                .addChoices(
-                    { name: 'Manga Eye', value: 1 },
-                    { name: 'Ninja', value: 2 },
-                    { name: 'Dark Warrior', value: 3 },
-                    { name: 'Shadow', value: 4 },
-                    { name: 'Phantom', value: 5 }
-                ))
         .addStringOption(opt =>
             opt.setName('reset')
-                .setDescription('Type reset to remove your background')
+                .setDescription('Type reset to go back to the ARCHON background')
                 .setRequired(false))
         .addAttachmentOption(opt =>
             opt.setName('image')
@@ -185,8 +162,8 @@ module.exports = {
             const guildId = interaction.guild?.id || 'DM';
             const userId = interaction.user.id;
             const db = client.db;
-            const preset = interaction.options.getInteger('preset');
-            const action = interaction.options.getString('action');
+            // the option is named "reset" (it used to be read as "action", so /setbg reset never worked)
+            const action = String(interaction.options.getString('reset') || '').trim().toLowerCase();
             const attachment = interaction.options.getAttachment('image');
 
             await interaction.deferReply({ flags: 64 });
@@ -196,14 +173,6 @@ module.exports = {
                 clearOldBg(userId, guildId);
                 saveBgToDB(db, userId, guildId, null);
                 return interaction.editReply(pick(RESPONSES.reset));
-            }
-
-            // Preset
-            if (preset) {
-                const bg = BG_PRESETS[preset - 1];
-                clearOldBg(userId, guildId);
-                saveBgToDB(db, userId, guildId, bg.file);
-                return interaction.editReply(pick(RESPONSES.preset(bg.name)));
             }
 
             // Custom attachment

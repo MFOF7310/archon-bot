@@ -26,13 +26,45 @@ async function emblemIcon(id) {
 
 // ── Background paths ──
 const BG_DIR = path.join(__dirname, '../assets/backgrounds');
-const BG_PRESETS = [
-    path.join(BG_DIR, 'bg1.jpg'),
-    path.join(BG_DIR, 'bg2.jpg'),
-    path.join(BG_DIR, 'bg3.jpg'),
-    path.join(BG_DIR, 'bg4.jpg'),
-    path.join(BG_DIR, 'bg5.jpg'),
-];
+// The default background when the member set none with /setbg: ARCHON's own look (obsidian and gold, the eagle,
+// a bogolan pattern and a gold network seeded by the member's id). The eagle is ARCHON's own art, as on archon223.com.
+const ARCHON_EAGLE = path.join(BG_DIR, 'archon-eagle.jpg');
+let eagleImg = null;
+async function drawArchonBackground(ctx, seedId) {
+    ctx.fillStyle = '#0b0906';
+    ctx.fillRect(0, 0, W, H);
+    try {
+        eagleImg ||= await loadImage(ARCHON_EAGLE);
+        const s = Math.max(W / eagleImg.width, H / eagleImg.height);
+        ctx.globalAlpha = 0.38;
+        ctx.drawImage(eagleImg, (W - eagleImg.width * s) / 2, (H - eagleImg.height * s) / 2, eagleImg.width * s, eagleImg.height * s);
+        ctx.globalAlpha = 1;
+    } catch { ctx.globalAlpha = 1; }
+    // gold glow behind the main panel
+    const glow = ctx.createRadialGradient(700, 180, 0, 700, 180, 430);
+    glow.addColorStop(0, 'rgba(107,74,16,0.35)');
+    glow.addColorStop(1, 'rgba(11,9,6,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    // bogolan diamonds
+    ctx.strokeStyle = 'rgba(230,168,23,0.05)';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < H + 56; y += 56) for (let x = 0; x < W + 56; x += 56) {
+        ctx.beginPath(); ctx.moveTo(x, y - 22); ctx.lineTo(x + 22, y); ctx.lineTo(x, y + 22); ctx.lineTo(x - 22, y); ctx.closePath(); ctx.stroke();
+    }
+    // the gold network: the same for one member every time, different from one member to another
+    let seed = 0;
+    for (const ch of String(seedId || '0')) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const rand = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const nodes = Array.from({ length: 11 }, () => [20 + rand() * (W - 40), 20 + rand() * (H - 40)]);
+    ctx.strokeStyle = 'rgba(230,168,23,0.16)';
+    for (const [x, y] of nodes) {
+        const near = nodes.filter((n) => n[0] !== x || n[1] !== y).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y)).slice(0, 2);
+        for (const [nx, ny] of near) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke(); }
+    }
+    ctx.fillStyle = 'rgba(230,168,23,0.55)';
+    for (const [x, y] of nodes) { ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill(); }
+}
 
 // ── Download helper ──
 function downloadFile(url, dest) {
@@ -115,7 +147,8 @@ function drawBar(ctx, x, y, w, h, pct, colorFill, colorBg = '#1a1a2e') {
 }
 
 // ── Draw circuit background ──
-function drawBackground(ctx, rankColor) {
+function drawBackground(ctx, rankColor, grid = true) {
+  if (grid) {   // the old circuit grid: only over a member's own image (the ARCHON background has its network)
     // Circuit lines
     ctx.strokeStyle = 'rgba(0,240,255,0.04)';
     ctx.lineWidth = 1;
@@ -134,6 +167,7 @@ function drawBackground(ctx, rankColor) {
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI*2); ctx.stroke();
     });
+  }
 
     // Rank color accent top bar
     const accent = ctx.createLinearGradient(0, 0, W, 0);
@@ -303,28 +337,22 @@ async function buildProfileCard(target, client, db, guildId, guild, lang) {
         bgPath = customBg;
     } else if (fs.existsSync(userBgPath)) {
         bgPath = userBgPath;
-    } else {
-        // Seeded preset — same user always gets same bg, different per user
-        const seed = parseInt(target.id.slice(-4), 16) % BG_PRESETS.length;
-        bgPath = BG_PRESETS[seed];
     }
-    try {
-        const bgImg = await loadImage(bgPath);
-        // Draw bg image scaled to fill
-        const scale = Math.max(W / bgImg.width, H / bgImg.height);
-        const bw = bgImg.width * scale, bh = bgImg.height * scale;
-        const bx = (W - bw) / 2, by = (H - bh) / 2;
-        ctx.drawImage(bgImg, bx, by, bw, bh);
-    } catch(e) {
-        // Fallback solid bg
-        ctx.fillStyle = '#0a0a1a';
+    // a background that was a removed preset (bg1-5) no longer exists: the ARCHON background takes over
+    let ownImg = null;
+    if (bgPath) { try { ownImg = await loadImage(bgPath); } catch(e) { ownImg = null; } }
+    if (ownImg) {
+        // the member's own image, scaled to fill, darkened for reading, with the circuit grid on top
+        const scale = Math.max(W / ownImg.width, H / ownImg.height);
+        const bw = ownImg.width * scale, bh = ownImg.height * scale;
+        ctx.drawImage(ownImg, (W - bw) / 2, (H - bh) / 2, bw, bh);
+        ctx.fillStyle = 'rgba(0,0,0,0.62)';
         ctx.fillRect(0, 0, W, H);
+        drawBackground(ctx, rankColor);
+    } else {
+        await drawArchonBackground(ctx, target.id);
+        drawBackground(ctx, rankColor, false);
     }
-    // Dark overlay for text readability
-    ctx.fillStyle = 'rgba(0,0,0,0.62)';
-    ctx.fillRect(0, 0, W, H);
-    // Draw circuit pattern on top of overlay
-    drawBackground(ctx, rankColor);
 
     // ── Avatar ──
     try {
