@@ -40,5 +40,9 @@
   "noData": "**{user}** 在这个服务器还没有资料。",
   "failed": "资料加载失败，请稍后再试。",
   "noBoard": "这个服务器还没有人上榜。",
-  "btnRewards": "奖励"
+  "btnRewards": "奖励",
+  "creditsRank": "积分 {credits}  ·  本服务器财富第 {rank} 名",
+  "badgesLabel": "徽章",
+  "badgesNone": "暂无 · /shop",
+  "votesLine": "投票 {n}  ·  近 7 天"
 }

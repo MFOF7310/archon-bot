@@ -40,5 +40,9 @@
   "noData": "Pas encore de profil pour **{user}** sur ce serveur.",
   "failed": "Le profil n'a pas pu être chargé. Réessaie dans un instant.",
   "noBoard": "Personne n'est encore classé sur ce serveur.",
-  "btnRewards": "Récompenses"
+  "btnRewards": "Récompenses",
+  "creditsRank": "CRÉDITS {credits}  ·  n°{rank} des plus riches du serveur",
+  "badgesLabel": "BADGES",
+  "badgesNone": "aucun · /shop",
+  "votesLine": "VOTES {n}  ·  7 JOURS"
 }

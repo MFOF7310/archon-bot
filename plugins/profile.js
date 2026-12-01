@@ -225,6 +225,22 @@ async function buildProfileCard(target, client, db, guildId, guild, lang) {
         }
     } catch(e) {}
 
+    // ── Wealth rank on this server (shown once the top tier is reached, instead of a full bar) ──
+    let wealthRank = 1;
+    try { if (db) wealthRank = ((db.prepare('SELECT COUNT(*) AS r FROM users WHERE credits > ? AND guild_id = ?').get(credits, guildId)?.r) || 0) + 1; } catch(e) {}
+
+    // ── Votes: total on this server and the last 7 days (today last) ──
+    let votesTotal = 0;
+    const voteDays = [];
+    try {
+        if (db) {
+            votesTotal = db.prepare('SELECT total_votes FROM user_votes WHERE user_id = ? AND guild_id = ?').get(target.id, guildId)?.total_votes || 0;
+            const today = Math.floor(Date.now() / 86400000);
+            const days = new Set(db.prepare('SELECT DISTINCT claim_date / 86400 AS d FROM vote_claims WHERE user_id = ? AND claim_date >= ?').all(target.id, (today - 6) * 86400).map((r) => Math.floor(r.d)));
+            for (let d = today - 6; d <= today; d++) voteDays.push(days.has(d) ? 'on' : d === today ? 'today' : 'off');
+        }
+    } catch(e) {}
+
     // ── XP progress ──
     const curLvlXP = Math.pow((level-1)/0.1, 2);
     const nxtLvlXP = Math.pow(level/0.1, 2);
@@ -431,8 +447,9 @@ async function buildProfileCard(target, client, db, guildId, guild, lang) {
     const cBarY = barY + 36;
     ctx.font = FONT('', 11, 'DejaVuMono');
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.fillText(nextWealth ? P('creditsLine', lang, { credits: nf(credits), tier: P(`wealth_${nextWealth.key}`, lang) }) : P('creditsMax', lang, { credits: nf(credits) }), barX, cBarY - 2);
-    drawBar(ctx, barX, cBarY + 4, barW, barH, creditsPct, '#f1c40f');
+    // past the top tier a full bar says nothing: the member's place among the richest of the server instead
+    ctx.fillText(nextWealth ? P('creditsLine', lang, { credits: nf(credits), tier: P(`wealth_${nextWealth.key}`, lang) }) : P('creditsRank', lang, { credits: nf(credits), rank: wealthRank }), barX, cBarY - 2);
+    if (nextWealth) drawBar(ctx, barX, cBarY + 4, barW, barH, creditsPct, '#f1c40f');
 
     // ── Divider ──
     ctx.strokeStyle = 'rgba(255,255,255,0.06)';
@@ -521,6 +538,53 @@ async function buildProfileCard(target, client, db, guildId, guild, lang) {
         ctx.fillText(P('architect', lang), nameX + aw / 2, statsY + boxH + 32);
         ctx.textAlign = 'left';
     }
+
+    // ── Bottom row of the main panel: the badges owned (the worn one framed in gold), votes and the last 7 days ──
+    const rowY = 300;
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(240, rowY - 10); ctx.lineTo(W - 30, rowY - 10); ctx.stroke();
+    ctx.font = FONT('', 11, 'DejaVuMono');
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    const bLabel = P('badgesLabel', lang);
+    ctx.fillText(bLabel, nameX, rowY + 22);
+    let bx = nameX + ctx.measureText(bLabel).width + 12;
+    let owned = [];
+    try {
+        const ids = new Set(db.prepare('SELECT item_id FROM user_inventory WHERE user_id = ? AND guild_id = ? AND quantity > 0 AND active = 1').all(target.id, guildId).map((r) => r.item_id));
+        owned = (shopItems || []).filter((i) => i.type === 'badge' && ids.has(i.id)).slice(0, 6);
+    } catch(e) {}
+    if (!owned.length) {
+        ctx.fillStyle = 'rgba(255,255,255,0.3)';
+        ctx.fillText(P('badgesNone', lang), bx, rowY + 22);
+    }
+    for (const item of owned) {
+        const worn = item.id === activeBadge;
+        roundRect(ctx, bx, rowY + 2, 30, 30, 7);
+        ctx.fillStyle = worn ? 'rgba(241,196,15,0.15)' : 'rgba(255,255,255,0.06)';
+        ctx.fill();
+        if (worn) { roundRect(ctx, bx, rowY + 2, 30, 30, 7); ctx.strokeStyle = 'rgba(241,196,15,0.8)'; ctx.lineWidth = 1.5; ctx.stroke(); }
+        const m = /^<a?:\w+:(\d+)>$/.exec(String(item.emoji || ''));
+        const img = m ? await emblemIcon(m[1]) : null;
+        if (img) ctx.drawImage(img, bx + 5, rowY + 7, 20, 20);
+        else { ctx.font = FONT('bold', 13, 'DejaVuBold'); ctx.fillStyle = '#f1c40f'; ctx.textAlign = 'center'; ctx.fillText(String((item.en?.name || item.id || '?')).replace(/^badge_/, '').charAt(0).toUpperCase(), bx + 15, rowY + 22); ctx.textAlign = 'left'; }
+        bx += 36;
+    }
+    // votes, right-aligned: "VOTES 49 · 7 DAYS" then 7 squares, today last
+    const sq = 12, gap = 3, sqW = 7 * sq + 6 * gap;
+    const sqX = W - 40 - sqW;
+    ctx.font = FONT('', 11, 'DejaVuMono');
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.textAlign = 'right';
+    ctx.fillText(P('votesLine', lang, { n: nf(votesTotal) }), sqX - 10, rowY + 22);
+    ctx.textAlign = 'left';
+    voteDays.forEach((d, i) => {
+        const x = sqX + i * (sq + gap), y = rowY + 11;
+        roundRect(ctx, x, y, sq, sq, 3);
+        if (d === 'on') { ctx.fillStyle = '#4cc38a'; ctx.fill(); }
+        else if (d === 'today') { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.stroke(); }
+        else { ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill(); }
+    });
 
     // ── Footer ──
     ctx.font = FONT('', 10, 'DejaVuMono');

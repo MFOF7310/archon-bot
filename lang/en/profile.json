@@ -40,5 +40,9 @@
   "noData": "No profile yet for **{user}** on this server.",
   "failed": "Couldn't load the profile. Try again in a moment.",
   "noBoard": "Nobody is ranked on this server yet.",
-  "btnRewards": "Rewards"
+  "btnRewards": "Rewards",
+  "creditsRank": "CREDITS {credits}  ·  #{rank} richest on this server",
+  "badgesLabel": "BADGES",
+  "badgesNone": "none yet · /shop",
+  "votesLine": "VOTES {n}  ·  7 DAYS"
 }
