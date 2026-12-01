@@ -181,12 +181,27 @@ module.exports = {
         if (ex) db.prepare('UPDATE user_inventory SET quantity = quantity + 1, active = 1 WHERE user_id = ? AND guild_id = ? AND item_id = ?').run(userId, guildId, selectedId);
         else db.prepare('INSERT INTO user_inventory (user_id, guild_id, item_id, quantity, active) VALUES (?, ?, ?, 1, 1)').run(userId, guildId, selectedId);
 
+        // A badge is worn at once when none is worn yet; otherwise the card offers to wear it. It shows on the /profile card.
+        let wearing = false;
+        if (selectedItem.type === 'badge') {
+            try {
+                wearing = db.prepare("UPDATE users SET active_badge = ? WHERE id = ? AND guild_id = ? AND (active_badge IS NULL OR active_badge = '')").run(selectedId, userId, guildId).changes > 0;
+                if (wearing) client.userDataCache?.delete(`${userId}:${guildId}`);
+            } catch (e) { console.error('[SHOP] wear badge:', e.message); }
+        }
+
         const itemName = selectedItem[lang]?.name || selectedItem.en?.name || selectedItem.name || selectedItem.id;
         const successContainer = new ContainerBuilder().setAccentColor(0x2ecc71);
         successContainer.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${em('small_check', em('ic_ok', '✅'))} ${t('shop.purchaseComplete', lang)}\n**${selectedItem.emoji || ''} ${itemName}**`));
         successContainer.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
         successContainer.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('shop.pricePaid', lang)}:** \`-${selectedItem.price.toLocaleString()}\` ${em('coins', '🪙')}\n` + (bonusCredits > 0 ? `**${t('shop.bonusReceived', lang)}:** \`+${bonusCredits.toLocaleString()}\` ${em('coins', '🪙')}\n` : '') + (selectedItem.effect?.streak_protection ? `**${em('shield', '🛡️')} ${t('shop.streakProtectionLine', lang)}**\n` : '') + (bonusXP > 0 ? `**${em('XP', '✨')} ${t('shop.xpBonusLine', lang, { amount: bonusXP })}**\n` : '') + `**${t('shop.newBalance', lang)}:** \`${newCredits.toLocaleString()}\` ${em('coins', '🪙')}`));
 
+        if (selectedItem.type === 'badge') {
+            successContainer.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${t(wearing ? 'shop.badgeWorn' : 'shop.badgeHint', lang)}`));
+            // "Wear it" is the /use button: it equips the badge in place of the one worn now
+            if (!wearing) successContainer.addActionRowComponents(new ActionRowBuilder().addComponents(
+                new ButtonBuilder().setCustomId(`use:equip:${userId}:${selectedId}`.slice(0, 100)).setLabel(t('shop.wearIt', lang)).setStyle(ButtonStyle.Success)));
+        }
         await i.followUp({ components: [successContainer], flags: 64 | MessageFlags.IsComponentsV2 }).catch(() => {});
         await i.editReply(redraw()).catch(() => {});
     }

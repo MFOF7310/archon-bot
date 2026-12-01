@@ -100,5 +100,8 @@
       "desc": "Show off your Oracle badge on your profile.",
       "perk": "Profile Badge"
     }
-  }
+  },
+  "badgeWorn": "Badge on: it now shows on your /profile card. Change it anytime with /use.",
+  "badgeHint": "It's in your inventory. Wear it to show it on your /profile card.",
+  "wearIt": "Wear it"
 }
