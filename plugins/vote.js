@@ -623,6 +623,15 @@ module.exports = {
                 rows.forEach(swap);
                 return interaction.update({ components: rows, flags: MessageFlags.IsComponentsV2 }).catch(() => interaction.reply({ content: on ? t.remindedOn : t.remindedOff }).catch(() => {}));
             }
+            // the member's own card (they ran /vote): its button follows their new state, and they get the private note
+            const cardOwner = interaction.message?.interactionMetadata?.user?.id || interaction.message?.interaction?.user?.id;
+            if (isCard && cardOwner === uid) {
+                const rows = interaction.message.components.map((c) => c.toJSON());
+                const swap = (o) => { if (o.custom_id === id) Object.assign(o, voteSync.remindButton(lang, on, interaction, true).toJSON()); (o.components || []).forEach(swap); };
+                rows.forEach(swap);
+                await interaction.update({ components: rows, flags: MessageFlags.IsComponentsV2 }).catch(() => {});
+                return interaction.followUp({ ...note, flags: MessageFlags.Ephemeral }).catch(() => {});
+            }
             return interaction.reply({ ...note, flags: MessageFlags.Ephemeral });
         }
 
