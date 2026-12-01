@@ -12,6 +12,18 @@ GlobalFonts.registerFromPath(path.join(FONTS_DIR, 'DejaVuSans.ttf'), 'DejaVu');
 GlobalFonts.registerFromPath(path.join(FONTS_DIR, 'DejaVuSansMono.ttf'), 'DejaVuMono');
 GlobalFonts.registerFromPath(path.join(FONTS_DIR, 'DejaVuSansMono-Bold.ttf'), 'DejaVuMonoBold');
 
+// Badge icons for the Emblem box: ARCHON's emoji, fetched once from Discord and kept (a missing one is simply skipped)
+const emblemCache = new Map();
+async function emblemIcon(id) {
+    if (emblemCache.has(id)) return emblemCache.get(id);
+    let img = null;
+    try {
+        img = await Promise.race([loadImage(`https://cdn.discordapp.com/emojis/${id}.png?size=64`), new Promise((r) => setTimeout(() => r(null), 3000))]);
+    } catch { img = null; }
+    if (img) emblemCache.set(id, img);
+    return img;
+}
+
 // ── Background paths ──
 const BG_DIR = path.join(__dirname, '../assets/backgrounds');
 const BG_PRESETS = [
@@ -245,9 +257,13 @@ async function buildProfileCard(target, client, db, guildId, guild, lang) {
     // ── Active badge ──
     const activeBadge = userData.active_badge || null;
     let badgeName = P('noEmblem', lang);
+    let badgeImg = null;
     if (activeBadge) {
         const item = shopItems?.find(i => i.id === activeBadge);
         badgeName = noEmoji(item ? (item[lang]?.name || item.en?.name || item.name || activeBadge) : activeBadge);
+        // the badge's own icon (one of ARCHON's custom emojis), drawn before its name; a plain emoji has none
+        const m = /^<a?:\w+:(\d+)>$/.exec(String(item?.emoji || ''));
+        if (m) badgeImg = await emblemIcon(m[1]);
     }
 
     const rankColor = agentRank.color;
@@ -485,7 +501,9 @@ async function buildProfileCard(target, client, db, guildId, guild, lang) {
     heading(P('emblem', lang), leftY + 190);
     ctx.font = FONT('', 12, 'DejaVuMono');
     ctx.fillStyle = activeBadge ? '#f1c40f' : 'rgba(255,255,255,0.35)';
-    ctx.fillText(fit(ctx, badgeName, rightX - leftX), leftX, leftY + 212);
+    let emblemX = leftX;
+    if (badgeImg) { ctx.drawImage(badgeImg, leftX, leftY + 199, 18, 18); emblemX = leftX + 24; }
+    ctx.fillText(fit(ctx, badgeName, rightX - emblemX), emblemX, leftY + 212);
 
     // ── Architect badge ──
     if (target.id === process.env.OWNER_ID) {
