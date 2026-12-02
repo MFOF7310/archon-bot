@@ -1910,4 +1910,5 @@ function startDigest(client, db) {
 }
 module.exports.startDigest = startDigest;
 module.exports.syncRules = syncRules;
+module.exports.setEnabled = setEnabled;   // lib/express-setup.js turns AutoMod on the same way as /automod enable
 module.exports.DEFAULT_DOMAIN_WHITELIST = DEFAULT_DOMAIN_WHITELIST;   // lib/native-automod.js: the same sites stay allowed on Discord's side

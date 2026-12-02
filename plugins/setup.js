@@ -95,7 +95,10 @@ function suggestFor(guild, step) {
 // ── the screens ──────────────────────────────────────
 // The first screen: where this server stands (lib/setup-checklist.js, the same list Lydia reads), the wizard's
 // Start button, and shortcuts to the panels that fix the rest. Opener id in the shortcuts: only they can drive them.
-function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub = false) {
+// EXPRESS: the checklist items lib/express-setup.js can fill in one tap
+const EXPRESS = new Set(['modlog', 'rules', 'general', 'welcome', 'goodbye', 'levelup', 'automod', 'raid']);
+
+function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub = false, note = null) {
     const { card } = require('../lib/games/v2');
     const C = (k, v) => T(lang, `check.${k}`, v);
     let res = { items: [], doneCount: 0, total: 0, coreLeft: 0 };
@@ -109,6 +112,12 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
     };
     const filled = res.total ? Math.round((res.doneCount / res.total) * 10) : 0;
     const items = [{ text: `-# ARCHON · ${T(lang, 'title')}\n## ${icon('ch_title', guild)} ${C('heading', { server: safeName(guild.name) })}\n${C('progress', { done: res.doneCount, total: res.total })}${res.coreLeft ? ` · ${C(res.coreLeft === 1 ? 'coreLeftOne' : 'coreLeft', { n: res.coreLeft })}` : ` · ${C('coreDone')}`}\n\`${'█'.repeat(filled)}${'░'.repeat(10 - filled)}\`` }];
+    // what the express setup just did (or why it couldn't), right under the progress
+    if (note) items.push({ rule: true }, { text: note });
+    // one tap for the essentials, while some of them are still missing
+    const canExpress = res.items.some((it) => !it.done && EXPRESS.has(it.key) && it.problem !== 'off');
+    if (canExpress) items.push({ rule: true }, { text: `### ${icon('sparkle', guild)} ${C('express_title')}\n${C('express_body')}` },
+        { row: new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(cid(sid, 'express')).setLabel(C('express_btn')).setStyle(ButtonStyle.Success).setEmoji(icon('sparkle', guild))) });
     for (const level of ['core', 'recommended', 'optional']) {
         const list = res.items.filter((i) => i.level === level);
         if (!list.length) continue;
@@ -392,6 +401,18 @@ module.exports = {
             try { const miss = missingSteps(client, guild); if (miss.length) ask = miss; } catch { /* ask everything */ }
             pos = -1;
             return advance();
+        }
+        // "Set up the essentials for me" (lib/express-setup.js): fills what's missing, then the checklist again with what it did
+        if (action === 'express' && idx === -1) {
+            const C = (k, v) => T(lang, `check.${k}`, v);
+            await i.deferUpdate().catch(() => {});
+            let r = { done: [], missing: [] };
+            try { r = await require('../lib/express-setup').run(client, guild); } catch (e) { console.error('[SETUP] express:', e.message); }
+            const lines = r.done.map((d) => `${icon('ok', guild)} ${C(`express_${d.key}`, d.vars || {})}`);
+            if (!lines.length) lines.push(C('express_nothing'));
+            if (r.missing.length) lines.push(`${icon('warn', guild)} ${C('express_missing', { perms: canPost.localize(r.missing, lang).join(', ') })}`);
+            lines.push(`-# ${C('express_next')}`);
+            return i.editReply(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, `### ${C('express_doneTitle')}\n${lines.join('\n')}`)).catch((e) => console.error('[SETUP] express card:', e.message));
         }
         if (action === 'export') {
             return i.reply({ content: T(lang, 'check.export_done'), files: [exportFile(client, guild)], flags: 1 << 6 }).catch((e) => console.error('[SETUP] export:', e.message));
