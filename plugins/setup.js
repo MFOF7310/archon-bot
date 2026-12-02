@@ -409,6 +409,7 @@ module.exports = {
             let r = { done: [], missing: [] };
             try { r = await require('../lib/express-setup').run(client, guild); } catch (e) { console.error('[SETUP] express:', e.message); }
             const lines = r.done.map((d) => `${icon('ok', guild)} ${C(`express_${d.key}`, d.vars || {})}`);
+            for (const w of r.warn || []) lines.push(`${icon('warn', guild)} ${C(`express_${w.key}`, w.vars || {})}`);
             if (!lines.length) lines.push(C('express_nothing'));
             if (r.missing.length) lines.push(`${icon('warn', guild)} ${C('express_missing', { perms: canPost.localize(r.missing, lang).join(', ') })}`);
             lines.push(`-# ${C('express_next')}`);

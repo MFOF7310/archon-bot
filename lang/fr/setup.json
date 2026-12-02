@@ -135,6 +135,7 @@
     "express_logsCreated": "Logs : {channel} créé, visible seulement par ton staff et ARCHON",
     "express_logsFound": "Logs : {channel}",
     "express_rules": "Salon du règlement : {channel}",
+    "express_rulesNoWrite": "Salon du règlement {channel} : je ne peux pas encore y écrire. Ajoute ARCHON dans ses permissions (Voir le salon, Envoyer des messages, Intégrer des liens), sinon /rules panel ne pourra rien publier.",
     "express_general": "Discussion générale : {channel}",
     "express_welcome": "Carte de bienvenue : {channel}",
     "express_goodbye": "Carte d'au revoir : {channel}",

@@ -135,6 +135,7 @@
     "express_logsCreated": "Logs: created {channel}, visible to your staff and ARCHON only",
     "express_logsFound": "Logs: {channel}",
     "express_rules": "Rules channel: {channel}",
+    "express_rulesNoWrite": "Rules channel {channel}: I can't write there yet. Add ARCHON to its permissions (View Channel, Send Messages, Embed Links), or /rules panel won't be able to post.",
     "express_general": "General chat: {channel}",
     "express_welcome": "Welcome card: {channel}",
     "express_goodbye": "Goodbye card: {channel}",

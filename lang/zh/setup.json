@@ -126,6 +126,7 @@
     "express_logsCreated": "日志：已创建 {channel}，仅工作人员和 ARCHON 可见",
     "express_logsFound": "日志：{channel}",
     "express_rules": "规则频道：{channel}",
+    "express_rulesNoWrite": "规则频道 {channel}：我暂时无法在那里发言。请在该频道权限中添加 ARCHON（查看频道、发送消息、嵌入链接），否则 /rules panel 无法发布。",
     "express_general": "综合聊天：{channel}",
     "express_welcome": "欢迎卡片：{channel}",
     "express_goodbye": "告别卡片：{channel}",
