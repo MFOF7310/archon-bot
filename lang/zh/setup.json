@@ -108,6 +108,7 @@
     "levelAllDoneOne": "已就绪",
     "restore_title": "恢复 {server} 的设置",
     "restore_body": "来自 {when} 副本的 **{n} 项设置** 将替换当前设置。",
+    "restore_commands": "另外还有 **{n} 项命令设置**（已关闭的命令、允许的身份组和频道）。",
     "restore_gone": "跳过 {n} 项（频道或身份组已不存在）：{list}",
     "restore_note": "只有你可以确认。副本中没有的设置保持不变。",
     "restore_yes": "恢复",

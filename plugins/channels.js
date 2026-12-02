@@ -63,7 +63,7 @@ function stateOf(guild, slot, saved, lang) {
     const d = canPost.diagnose(guild, ch, guild.members.me, needed(slot));
     const note = viaDiscord ? L('from_discord', lang) : null;
     // logs and transcripts in a channel every member sees: deleted messages and staff actions go public
-    if (d.ok && PRIVATE_SLOTS.has(slot.key) && canPost.isPublic(guild, ch)) return { state: 'warn', id, why: L('why_public', lang), note };
+    if (d.ok && PRIVATE_SLOTS.has(slot.key) && canPost.isPublic(guild, ch)) return { state: 'warn', id, why: L(slot.key === 'log' ? 'why_public' : `why_public_${slot.key}`, lang), note };
     if (d.ok) return { state: 'ok', id, note };
     const perms = canPost.localize(d.missing || [], lang).join(', ');
     const why = d.reason === 'wrong_type' ? L('why_type', lang)

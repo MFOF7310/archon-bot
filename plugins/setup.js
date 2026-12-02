@@ -218,6 +218,13 @@ confirm.define('setup.restore', {
             client.db.prepare(`UPDATE server_settings SET ${k} = ? WHERE guild_id = ?`).run(v, guild.id);
             done++;
         }
+        // the commands in the copy take back their settings; commands the copy doesn't name stay as they are
+        const put = client.db.prepare(`INSERT OR REPLACE INTO server_command_settings (guild_id, command_name, enabled, allowed_roles, allowed_channels, cooldown_seconds)
+            VALUES (?, ?, ?, ?, ?, ?)`);
+        for (const c of data.commands || []) {
+            try { put.run(guild.id, c.command_name, c.enabled, c.allowed_roles, c.allowed_channels, c.cooldown_seconds); done++; }
+            catch (e) { console.error('[SETUP] restore command:', e.message); }
+        }
         try { client.settings?.delete?.(guild.id); client.invalidateGuildCache?.(guild.id); } catch { /* reloads on next read */ }
         return { done, payload: backToOverview(client, guild, ix.user.id, lang, !!data.pub), notice: T(lang, 'check.restore_done', { n: done }) };
     },
@@ -239,8 +246,18 @@ async function readRestore(client, guild, attachment) {
         if (typeof v === 'string' && SNOW.test(v) && /(channel|role|category)/i.test(k) && !guild.channels.cache.has(v) && !guild.roles.cache.has(v)) { gone.push(k); continue; }
         apply[k] = v;
     }
-    if (!Object.keys(apply).length) return { error: 'restore_empty' };
-    return { apply, gone, exportedAt: body.exportedAt || null };
+    // per-command settings (turned off, allowed roles and channels, cooldown), saved by Export beside the settings
+    const text = (x) => (x === null || x === undefined ? null : typeof x === 'string' ? x.slice(0, 4000) : null);
+    const commands = (Array.isArray(body.commands) ? body.commands : [])
+        .filter((c) => c && typeof c.command_name === 'string' && /^[\w-]{1,64}$/.test(c.command_name))
+        .slice(0, 500)
+        .map((c) => ({
+            command_name: c.command_name, enabled: Number(c.enabled) === 0 ? 0 : 1,
+            allowed_roles: text(c.allowed_roles), allowed_channels: text(c.allowed_channels),
+            cooldown_seconds: Math.max(0, Math.min(86400, parseInt(c.cooldown_seconds, 10) || 0)),
+        }));
+    if (!Object.keys(apply).length && !commands.length) return { error: 'restore_empty' };
+    return { apply, commands, gone, exportedAt: body.exportedAt || null };
 }
 
 function questionScreen(lang, guild, idx, notice, suggestion = suggestFor(guild, STEPS[idx]), sid = 'preview', n = idx + 1, total = STEPS.length) {
@@ -354,9 +371,9 @@ module.exports = {
         return send(confirm.card(client, {
             action: 'setup.restore', userId, guild, lang, where: guild,
             title: C('restore_title', { server: safeName(guild.name) }),
-            body: `${C('restore_body', { n: Object.keys(r.apply).length, when })}\n-# ${C('restore_note')}`,
+            body: `${C('restore_body', { n: Object.keys(r.apply).length, when })}${r.commands.length ? `\n${C('restore_commands', { n: r.commands.length })}` : ''}\n-# ${C('restore_note')}`,
             warn: names.length ? C('restore_gone', { n: names.length, list: names.slice(0, 8).join(', ') + (names.length > 8 ? '…' : '') }) : null,
-            yes: C('restore_yes'), data: { apply: r.apply, pub: !isSlash, when },
+            yes: C('restore_yes'), data: { apply: r.apply, commands: r.commands, pub: !isSlash, when },
         }));
     },
 

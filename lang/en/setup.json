@@ -108,6 +108,7 @@
     "levelAllDoneOne": "It's ready",
     "restore_title": "Restore the settings of {server}",
     "restore_body": "**{n} settings** from the copy made on {when} will replace the current ones.",
+    "restore_commands": "Plus **{n} command settings** (commands turned off, allowed roles and channels).",
     "restore_gone": "{n} left out (the channel or role no longer exists): {list}",
     "restore_note": "Only you can confirm. Settings not in the copy stay as they are.",
     "restore_yes": "Restore",

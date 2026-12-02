@@ -50,6 +50,8 @@
   "why_perms": "ARCHON can't post here: it's missing {perms}.",
   "why_private": "ARCHON can't see this channel.",
   "why_public": "This channel is public: every member will see deleted and edited messages. Pick a channel only your staff can see.",
+  "why_public_modlog": "This channel is public: every member will see bans, kicks and warnings. Pick a channel only your staff can see.",
+  "why_public_ticket": "This channel is public: every member will see ticket transcripts. Pick a channel only your staff can see.",
   "why_type": "This isn't a text channel.",
   "why_timeout": "ARCHON is timed out on this server, so it can't post anywhere.",
   "why_locked": "This thread is locked.",

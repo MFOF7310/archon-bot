@@ -108,6 +108,7 @@
     "levelAllDoneOne": "C'est prêt",
     "restore_title": "Restaurer les réglages de {server}",
     "restore_body": "**{n} réglages** de la copie faite le {when} vont remplacer ceux d'aujourd'hui.",
+    "restore_commands": "Plus **{n} réglages de commandes** (commandes désactivées, rôles et salons autorisés).",
     "restore_gone": "{n} laissés de côté (le salon ou le rôle n'existe plus) : {list}",
     "restore_note": "Toi seul peux confirmer. Les réglages absents de la copie ne changent pas.",
     "restore_yes": "Restaurer",
