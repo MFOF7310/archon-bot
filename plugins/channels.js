@@ -49,6 +49,8 @@ function readAll(db, gid) {
     catch { return {}; }
 }
 
+const PRIVATE_SLOTS = new Set(['modlog', 'log', 'ticket']);   // channels that should stay with the staff
+
 // { state: 'ok' | 'warn' | 'gone' | 'unset', id, text } for one slot
 function stateOf(guild, slot, saved, lang) {
     let id = saved[slot.col] ? String(saved[slot.col]) : null;
@@ -60,6 +62,8 @@ function stateOf(guild, slot, saved, lang) {
     if (!ch) return { state: 'gone', id };
     const d = canPost.diagnose(guild, ch, guild.members.me, needed(slot));
     const note = viaDiscord ? L('from_discord', lang) : null;
+    // logs and transcripts in a channel every member sees: deleted messages and staff actions go public
+    if (d.ok && PRIVATE_SLOTS.has(slot.key) && canPost.isPublic(guild, ch)) return { state: 'warn', id, why: L('why_public', lang), note };
     if (d.ok) return { state: 'ok', id, note };
     const perms = canPost.localize(d.missing || [], lang).join(', ');
     const why = d.reason === 'wrong_type' ? L('why_type', lang)

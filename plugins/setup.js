@@ -29,7 +29,7 @@ const GOLD = 0xfcd116, GREEN = 0x14b53a, AMBER = 0xf59e0b, GREY = 0x8d897f;   //
 
 // The questions, in order. `setting` is the name client.updateServerSetting already knows; `needsPost` marks the channels ARCHON writes in.
 const STEPS = [
-    { key: 'rules',   kind: 'channel', setting: 'rules' },
+    { key: 'rules',   kind: 'channel', setting: 'rules', needsPost: 'rules' },   // /rules panel posts there
     { key: 'welcome', kind: 'channel', setting: 'welcome', extra: [['welcome_enabled', '1']], needsPost: 'welcome' },
     { key: 'member',  kind: 'role',    setting: 'member' },
     { key: 'log',     kind: 'channel', setting: 'log', needsPost: 'log' },
@@ -71,7 +71,7 @@ function pickLang(client, guildId, interaction) {
 const NAME_HINTS = {
     rules: /rule|r[eè]gle|regl|info|规则|قوانين|قواعد/i,
     welcome: /welcome|bienvenue|accueil|arriv|hello|欢迎|ترحيب/i,
-    log: /log|journal|audit|mod-?log|staff|日志|سجل/i,
+    log: /(^|[^a-z])(mod-?)?logs?([^a-z]|$)|journal|audit|日志|سجل/i,   // "logs", "mod-log", not "blog" or "catalog"
     member: /member|membre|verified|v[ée]rifi|citizen|成员|عضو/i,
 };
 function suggestFor(guild, step) {
@@ -88,7 +88,9 @@ function suggestFor(guild, step) {
     const ok = (c) => !step.needsPost || !me || canPost.diagnose(guild, c, me, canPost.neededFor(step.needsPost)).ok;
     const list = [...(guild.channels?.cache?.values?.() || [])].filter((c) => (c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement) && hint.test(c.name))
         .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0));
-    const c = list.find(ok) || list[0];
+    // only a channel that really fits: ARCHON can write there, and a log channel is hidden from @everyone
+    const fits = (c) => ok(c) && (step.key !== 'log' || !canPost.isPublic(guild, c));
+    const c = list.find(fits);
     return c ? { id: c.id, label: `#${safeName(c.name)}` } : null;
 }
 
@@ -292,6 +294,7 @@ function channelWarning(lang, guild, step, id) {
     const ch = guild.channels?.cache?.get(id);
     if (!me || !ch || !step.needsPost || typeof ch.permissionsFor !== 'function') return null;
     const d = canPost.diagnose(guild, ch, me, canPost.neededFor(step.needsPost));
+    if (d.ok && step.key === 'log' && canPost.isPublic(guild, ch)) return `**<#${id}>**\n${T(lang, 'logPublic')}`;
     if (d.ok) return null;
     const vars = { channel: `<#${id}>`, bot: me.roles?.botRole?.name || me.displayName, perms: canPost.localize(d.missing || [], lang).join(', '), role: d.role || '' };
     return `**<#${id}>**\n${i18n.t('postcheck.' + canPost.keyFor('why', d.reason), lang, vars)}\n${T(lang, 'postcheckHint', { cmd: require('../lib/cmd').slash(guild.client, 'postcheck', { guild }) })}`;

@@ -49,6 +49,7 @@
   "from_discord": "Salon des règles de Discord (défini dans les paramètres du serveur)",
   "why_perms": "ARCHON ne peut pas écrire ici : il lui manque {perms}.",
   "why_private": "ARCHON ne voit pas ce salon.",
+  "why_public": "Ce salon est public : tous les membres verront les messages supprimés et modifiés. Choisis un salon que seul ton staff peut voir.",
   "why_type": "Ce n'est pas un salon texte.",
   "why_timeout": "ARCHON est en sourdine sur ce serveur, il ne peut écrire nulle part.",
   "why_locked": "Ce fil est verrouillé.",

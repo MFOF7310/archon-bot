@@ -148,5 +148,6 @@
   },
   "redo": "Redo the wizard",
   "close": "Close",
-  "restoreCancelled": "Restore cancelled. Nothing was changed."
+  "restoreCancelled": "Restore cancelled. Nothing was changed.",
+  "logPublic": "This channel is public: every member will see deleted and edited messages. Pick a channel only your staff can see."
 }

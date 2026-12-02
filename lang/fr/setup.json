@@ -148,5 +148,6 @@
   },
   "redo": "Relancer l'assistant",
   "close": "Fermer",
-  "restoreCancelled": "Restauration annulée. Rien n'a été modifié."
+  "restoreCancelled": "Restauration annulée. Rien n'a été modifié.",
+  "logPublic": "Ce salon est public : tous les membres verront les messages supprimés et modifiés. Choisis un salon que seul ton staff peut voir."
 }
