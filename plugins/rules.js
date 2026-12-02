@@ -168,10 +168,28 @@ async function refreshPanel(client, guild, { post = false } = {}) {
     if (msg) { await msg.edit({ ...card(client, guild, row, lang, { where: ch }), flags: V2, allowedMentions: { parse: [] } }); return { ch, edited: true }; }
     if (!post) return null;
     ch = rulesChannel(client, guild);
-    if (!ch?.isTextBased?.()) return { missing: true };
+    if (!ch) return { missing: true };
+    // the channel is set but ARCHON may not be allowed to write there: say exactly what to fix
+    const canPost = require('../lib/canPost');
+    const d = canPost.diagnose(guild, ch, guild.members.me, canPost.NEEDED);
+    if (!d.ok) return { blocked: d, ch };
     msg = await ch.send({ ...card(client, guild, row, lang, { where: ch }), allowedMentions: { parse: [] } });
     save(db, guild.id, { panel_channel_id: ch.id, panel_message_id: msg.id });
     return { ch, edited: false };
+}
+
+// The reply after /rules panel or .rules panel: posted, updated, no channel, or why ARCHON can't write there
+function panelReply(tr, guild, r, lang) {
+    if (!r || r.missing) return tr('channelMissing');
+    if (r.blocked) {
+        const d = r.blocked;
+        const key = ['cantPostPrivate', 'cantPostRoleBlock', 'cantPostMissingPerm', 'cantPostGone', 'cantPostWrongType', 'cantPostThreadLocked', 'cantPostTimeout'].includes(d.key) ? d.key : 'cantPost';
+        return tr(key, {
+            ch: `<#${r.ch.id}>`, role: d.role || '', perms: require('../lib/canPost').localize(d.missing || [], lang).join(', '),
+            bot: guild.members.me?.roles?.botRole?.name || guild.members.me?.displayName || 'ARCHON', cmd: '/rules panel',
+        });
+    }
+    return tr(r.edited ? 'panelUpdated' : 'panelPosted', { channel: `<#${r.ch.id}>` });
 }
 
 // accepted-count on the panel: refreshed at most once a minute, not on every click
@@ -598,8 +616,8 @@ module.exports = {
             if (!getRow(db, guild.id).rules_text) return interaction.reply({ content: tr('needText'), flags: EPH });
             await interaction.deferReply({ flags: EPH });
             const r = await refreshPanel(client, guild, { post: true }).catch((e) => { console.error('[RULES] panel:', e.message); return null; });
-            if (!r || r.missing) return interaction.editReply({ content: tr('channelMissing') });
-            return interaction.editReply({ content: `${icon('ok', interaction)} ${r.edited ? tr('panelUpdated', { channel: `<#${r.ch.id}>` }) : tr('panelPosted', { channel: `<#${r.ch.id}>` })}` });
+            const ok = r && !r.missing && !r.blocked;
+            return interaction.editReply({ content: `${ok ? `${icon('ok', interaction)} ` : ''}${panelReply(tr, guild, r, lang)}`, allowedMentions: { parse: [] } });
         }
     },
 
@@ -618,7 +636,7 @@ module.exports = {
         if ((args[0] || '').toLowerCase() === 'panel') {
             if (!isAdmin(message.member)) return message.reply(tr('needManageGuild')).catch(() => {});
             const r = await refreshPanel(client, guild, { post: true }).catch(() => null);
-            return message.reply(!r || r.missing ? tr('channelMissing') : (r.edited ? tr('panelUpdated', { channel: `<#${r.ch.id}>` }) : tr('panelPosted', { channel: `<#${r.ch.id}>` }))).catch(() => {});
+            return message.reply({ content: panelReply(tr, guild, r, lang), allowedMentions: { parse: [] } }).catch(() => {});
         }
         return message.channel.send({ ...card(client, guild, getRow(client.db, guild.id), lang, { where: message }), allowedMentions: { parse: [] } }).catch(() => {});
     },

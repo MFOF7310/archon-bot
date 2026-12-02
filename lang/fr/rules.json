@@ -84,5 +84,13 @@
   "polishTitle": "Améliorer mes règles",
   "polishLabel": "Que faut-il changer ? (facultatif)",
   "polishPh": "ex. plus professionnel, corriger l'orthographe, traduire en anglais",
-  "polishNothing": "Il n'y a pas encore de règles enregistrées à améliorer. Colle d'abord les tiennes avec Modifier, puis reviens sur Améliorer mes règles."
+  "polishNothing": "Il n'y a pas encore de règles enregistrées à améliorer. Colle d'abord les tiennes avec Modifier, puis reviens sur Améliorer mes règles.",
+  "cantPost": "Je n'ai pas pu poster dans {ch}. Vérifie que je peux le voir et y envoyer des messages.",
+  "cantPostPrivate": "⛔ Je ne peux pas encore publier dans {ch} — ce salon est privé et je ne suis pas dans sa liste.\n\n**Pour régler ça (10 secondes) :**\n1. Ouvre le salon → **Ajouter des membres ou des rôles** (ou Modifier le salon → Permissions)\n2. Ajoute **{bot}**\n3. Active **Voir le salon**, **Envoyer des messages** et **Intégrer des liens**\n4. Relance {cmd}",
+  "cantPostRoleBlock": "⛔ Je ne peux pas publier dans {ch} — {role} me bloque là-bas.\n\n**Pour régler ça :**\n1. Modifier le salon → Permissions\n2. **Ajoute le rôle {bot}** et autorise **{perms}** — ne touche pas à {role}, ça ouvrirait le salon à tout le monde\n3. Relance {cmd}",
+  "cantPostMissingPerm": "⛔ Il manque **{perms}** à mon rôle au niveau du serveur, donc je ne peux pas publier dans {ch}.\n\n**Pour régler ça :**\n1. Paramètres du serveur → Rôles → **{bot}**\n2. Active **{perms}**\n3. Relance {cmd}\n\n_Ça coince encore ? Ce salon est peut-être aussi privé — ajoute {bot} à ses permissions._",
+  "cantPostGone": "⛔ Je ne trouve plus {ch}. Choisis un autre salon.",
+  "cantPostWrongType": "⛔ Je ne peux pas publier le panneau de vérification dans {ch} : c'est un forum, un salon multimédia ou une catégorie. Choisis un salon textuel.",
+  "cantPostThreadLocked": "⛔ {ch} est un fil verrouillé. Déverrouille-le ou donne **{perms}** à **{bot}**.",
+  "cantPostTimeout": "⛔ Je suis exclu temporairement de ce serveur, je ne peux rien publier. Clic droit sur **{bot}** dans la liste des membres, retire son exclusion temporaire, puis réessaie."
 }
