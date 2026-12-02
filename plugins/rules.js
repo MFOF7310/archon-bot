@@ -610,6 +610,11 @@ module.exports = {
         ensure(client.db);
         const lang = langOf(client, guild.id, null, message.author.id);
         const tr = L(lang);
+        // .rules settings (or .rules edit, which needs a form: its button is on the same card) opens the settings card
+        if (['settings', 'edit'].includes((args[0] || '').toLowerCase())) {
+            if (!isAdmin(message.member)) return message.reply(tr('needManageGuild')).catch(() => {});
+            return message.reply({ ...settingsCard(client, guild, lang, message), flags: V2, allowedMentions: { parse: [] } }).catch((e) => console.error('[RULES] .rules settings:', e.message));
+        }
         if ((args[0] || '').toLowerCase() === 'panel') {
             if (!isAdmin(message.member)) return message.reply(tr('needManageGuild')).catch(() => {});
             const r = await refreshPanel(client, guild, { post: true }).catch(() => null);
