@@ -137,8 +137,13 @@ async function handleLydiaMessage(message, client, database) {
   // Only messages addressed to the bot start the cooldowns (any chat in the channel used to block the next real question)
   {
     const _name = (getBotName(message) || 'Archon').toLowerCase();
-    const _c = (message.content || '').toLowerCase();
-    if (!(_c.startsWith(_name) || message.mentions?.has(client.user))) return;
+    const _c = (message.content || '').toLowerCase().trim();
+    // Called by name only when it's clearly said TO the bot: the name, then punctuation ("archon, …", "archon?")
+    // or a real sentence (3 words or more). "archon bot" said about it to someone else no longer wakes it.
+    const _rest = _c.startsWith(_name) ? _c.slice(_name.length) : null;
+    const _called = _rest !== null && !/^[\p{L}\p{N}]/u.test(_rest)
+      && (/^\s*[,:!?]/.test(_rest) || _rest.trim().split(/\s+/).filter(Boolean).length >= 3);
+    if (!(_called || message.mentions?.has(client.user))) return;
   }
 
   // Free plan: she answers in the first CFG.FREE_CHANNELS channels switched on, quietly ignores the others
