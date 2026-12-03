@@ -25,6 +25,8 @@ const confirm = require('../lib/confirm');
 const LANGS = ['en', 'fr', 'zh', 'ar', 'bm'];
 const IDLE_MS = 15 * 60 * 1000;                           // 15 minutes without a click ends the setup (the session is stored: a restart doesn't)
 const cid = (sid, action, ...args) => components.id('setup', sid, action, ...args);
+// fancy fonts (𝐠𝐞𝐧𝐞𝐫𝐚𝐥, ɢᴇɴᴇʀᴀʟ, 🅶🅴🅽…) read as plain letters before the name hints are checked
+const readable = (name) => require('../lib/server-audit').readableName(name);
 const GOLD = 0xfcd116, GREEN = 0x14b53a, AMBER = 0xf59e0b, GREY = 0x8d897f;   // the colours of Mali, plus two quiet ones
 
 // The questions, in order. `setting` is the name client.updateServerSetting already knows; `needsPost` marks the channels ARCHON writes in.
@@ -81,12 +83,12 @@ function suggestFor(guild, step) {
     if (step.kind === 'role') {
         const top = me?.roles?.highest?.position ?? 0;
         const r = [...(guild.roles?.cache?.values?.() || [])]
-            .filter((x) => x.id !== guild.id && !x.managed && x.position < top && hint.test(x.name) && !POWERFUL.some(([, bit]) => x.permissions?.has(bit)))
+            .filter((x) => x.id !== guild.id && !x.managed && x.position < top && hint.test(readable(x.name)) && !POWERFUL.some(([, bit]) => x.permissions?.has(bit)))
             .sort((a, b) => b.position - a.position)[0];
         return r ? { id: r.id, label: `@${safeName(r.name)}` } : null;
     }
     const ok = (c) => !step.needsPost || !me || canPost.diagnose(guild, c, me, canPost.neededFor(step.needsPost)).ok;
-    const list = [...(guild.channels?.cache?.values?.() || [])].filter((c) => (c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement) && hint.test(c.name))
+    const list = [...(guild.channels?.cache?.values?.() || [])].filter((c) => (c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement) && hint.test(readable(c.name)))
         .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0));
     // only a channel that really fits: ARCHON can write there, and a log channel is hidden from @everyone
     const fits = (c) => ok(c) && (step.key !== 'log' || !canPost.isPublic(guild, c));
