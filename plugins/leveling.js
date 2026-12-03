@@ -461,7 +461,8 @@ async function handleLevelUp(member, newLevel, xpCurrent, xpNeeded, client, db, 
              .replace(/{xp}/gi, Number(opts.xp || 0).toLocaleString()).replace(/{server}/gi, member.guild.name).replace(/{tier}/gi, opts.tier || '')
         : `${em('party', '🎉')} ${_t('leveling.levelUpLine', lang, { user: String(member), level: newLevel })}`;
     const text = opts.roleLine ? `${line}\n${opts.roleLine}` : line;
-    const mentions = { parse: [], users: [member.id] };
+    // the name always shows; the notification only at milestones (5, 10, 15…): a ping at every level feels like spam
+    const mentions = { parse: [], users: isMilestone ? [member.id] : [] };
     const { safeSend, canSend } = require('../lib/safeSend');
 
     if (!isMilestone) {
