@@ -76,10 +76,14 @@ function withIcons(text, where) {
     try { E = require('../config/emojis'); } catch { return text; }
     let usable = () => true;
     try { usable = require('../lib/emoji-check').usable; } catch { /* trust them */ }
+    // the server's own emojis: rules copied from a Discord message come as ":social:" (Discord copies custom emojis as
+    // their name), so a name that isn't one of ARCHON's icons is looked up among this server's emojis
+    const own = where?.guild?.emojis?.cache;
     return String(text).replace(/(?<!<a?):([A-Za-z0-9_]{2,32}):(?!\d)/g, (all, key) => {
         const v = E[key];
-        if (typeof v !== 'string' || !v) return all;
-        return /^<a?:\w+:\d+>$/.test(v) && !usable(v) ? '' : v;
+        if (typeof v === 'string' && v) return /^<a?:\w+:\d+>$/.test(v) && !usable(v) ? '' : v;
+        const e = own?.find?.((x) => x.name === key && x.available !== false);
+        return e ? `<${e.animated ? 'a' : ''}:${e.name}:${e.id}>` : all;
     });
 }
 
@@ -113,13 +117,14 @@ function format(text, where) {
         : digitsOk && k >= 10 ? String(k).split('').map((d) => icon(`num_${d}`, where)).join('') : `**${k}.**`);
     let n = 0;
     let inCode = false;   // inside a ``` block (```diff…): the owner's lines stay exactly as written, never numbered
-    return lines.map((line) => {
+    return lines.map((line, i) => {
         if (/^```/.test(line) || inCode) {
             if (/^```/.test(line) && !(line.length > 3 && /```$/.test(line.slice(3)))) inCode = !inCode;
             return line;
         }
         if (!line) return '';
-        if (/^#{1,3}\s/.test(line)) return `\n### ${line.replace(/^#{1,3}\s+/, '')}`;
+        // a heading gets one blank line above it, not two when the owner already left one
+        if (/^#{1,3}\s/.test(line)) return `${i > 0 && lines[i - 1] ? '\n' : ''}### ${line.replace(/^#{1,3}\s+/, '')}`;
         if (/^-#\s/.test(line) || ATTACHED.test(line)) return line;
         if (ownNumbers) {
             const m = NUMBERED.exec(line);
@@ -136,7 +141,7 @@ const render = (text, where) => format(withIcons(text, where), where);
 function card(client, guild, row, lang, { where, text, viewer, translatedTo } = {}) {
     const tr = L(lang, where?.isRepliable ? where : null);   // the posted panel keeps plain words
     const body = text ?? row.rules_text;
-    const title = row.title || tr('title');
+    const title = withIcons(row.title || tr('title'), where || { guild });
     if (!body || !String(body).trim()) {
         return v2.card(GREY, [
             { text: `### ${icon('ch_rules', where)} ${title}\n${tr('notConfigured')}` },
@@ -147,7 +152,7 @@ function card(client, guild, row, lang, { where, text, viewer, translatedTo } = 
     const items = [
         guild.iconURL() ? { thumbnail: [head, guild.iconURL({ extension: 'png', size: 128 })] } : { text: head },
         { rule: true },
-        { text: render(body, where) },
+        { text: render(body, where || { guild }) },
     ];
     if (translatedTo) return v2.card(colorOf(row), items);
     items.push({ rule: true });
