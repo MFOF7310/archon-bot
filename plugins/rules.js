@@ -95,21 +95,29 @@ const NUMBERED = /^(\*\*|__)?\s*(\d{1,3})\s*[.)•·:–-]\s*(?=\S)/;
 const BULLET = /^[-*•]\s+/;
 // a line that only holds a link (raw, <hidden preview> or [masked](…)), or a "> quote": it belongs to the rule above, never a rule of its own
 const ATTACHED = /^(>\s|<?https?:\/\/\S+>?$|\[[^\]]+\]\(<?https?:\/\/[^)\s]+>?\)$)/;
+// "### `1. RESPECT`": the owner numbers the rules in their headings; their bullet lines are then details, not new rules
+const headNumbered = (l) => /^#{1,3}\s/.test(l) && NUMBERED.test(l.replace(/^#{1,3}\s+/, '').replace(/^[`*_~|]+/, ''));
 function format(text, where) {
     // blank lines are kept (one at most in a row): the owner's spacing between rules stays as written
     const lines = String(text || '').split('\n').map((raw) => raw.trim())
         .filter((l, i, a) => l || (i > 0 && a[i - 1] && a.slice(i + 1).some(Boolean)));
     const filled = lines.filter(Boolean);
-    const isRule = (l) => !/^#{1,3}\s/.test(l) && !/^-#\s/.test(l) && !ATTACHED.test(l);
+    const isRule = (l) => !/^#{1,3}\s/.test(l) && !/^-#\s/.test(l) && !ATTACHED.test(l) && !/^```/.test(l);
     const ownNumbers = filled.some((l) => NUMBERED.test(l));
-    const allBullets = !ownNumbers && filled.filter(isRule).every((l) => BULLET.test(l));
+    const numberedHeads = filled.some(headNumbered);
+    const allBullets = !ownNumbers && !numberedHeads && filled.filter(isRule).every((l) => BULLET.test(l));
     const nameIt = (body) => { const m = /^([^:*_`<>]{2,40}):\s+(.+)$/.exec(body); return m ? `**${m[1].trim()}** · ${m[2]}` : body; };
     // 1–9: one number icon; 10 and up: one icon per digit (needs ic_num_0), else the plain number
     const digitsOk = icon('num_0', where) !== '0\uFE0F\u20E3';
     const numIcon = (k) => (k >= 1 && k <= 9 ? icon(`num_${k}`, where)
         : digitsOk && k >= 10 ? String(k).split('').map((d) => icon(`num_${d}`, where)).join('') : `**${k}.**`);
     let n = 0;
+    let inCode = false;   // inside a ``` block (```diff…): the owner's lines stay exactly as written, never numbered
     return lines.map((line) => {
+        if (/^```/.test(line) || inCode) {
+            if (/^```/.test(line) && !(line.length > 3 && /```$/.test(line.slice(3)))) inCode = !inCode;
+            return line;
+        }
         if (!line) return '';
         if (/^#{1,3}\s/.test(line)) return `\n### ${line.replace(/^#{1,3}\s+/, '')}`;
         if (/^-#\s/.test(line) || ATTACHED.test(line)) return line;
@@ -215,10 +223,11 @@ function editModal(tr, title, text) {
 // What the saved rules hold, for the settings card: rules, sections, icons (counted like the card numbers them)
 function rulesStats(text) {
     const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
-    const isRule = (l) => !/^#{1,3}\s/.test(l) && !/^-#\s/.test(l) && !ATTACHED.test(l);
+    const isRule = (l) => !/^#{1,3}\s/.test(l) && !/^-#\s/.test(l) && !ATTACHED.test(l) && !/^```/.test(l);
     const own = lines.some((l) => NUMBERED.test(l));
     const allBullets = !own && lines.filter(isRule).every((l) => BULLET.test(l));
-    const rules = lines.filter((l) => (own ? NUMBERED.test(l) : isRule(l) && (allBullets || !BULLET.test(l)))).length;
+    const rules = lines.some(headNumbered) && !own ? lines.filter(headNumbered).length
+        : lines.filter((l) => (own ? NUMBERED.test(l) : isRule(l) && (allBullets || !BULLET.test(l)))).length;
     const sections = lines.filter((l) => /^#{1,3}\s/.test(l)).length;
     const icons = (String(text || '').match(/(?<!<a?):[A-Za-z0-9_]{2,32}:(?!\d)|<a?:\w+:\d+>/g) || []).length;
     return { rules, sections, icons };
