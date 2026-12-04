@@ -3839,19 +3839,15 @@ safeOn(Events.GuildMemberAdd, async (member) => {
         `).run(member.guild.memberCount, member.guild.name, member.guild.id);
     } catch (_) {}
 
-    // ── RAID DETECTION (Premium) ──
+    // ── RAID DETECTION (free for every server since 3.5.0) ──
     try {
-        const { isPremium } = require('./plugins/premium.js');
-        if (isPremium(db, member.guild.id)) {
-            const automod = require('./plugins/automod.js');
-            await automod.handleRaid(member, client, db);
-        }
+        const automod = require('./plugins/automod.js');
+        await automod.handleRaid(member, client, db);
     } catch(e) { console.error('[RAID]', e.message); }
 
-    // ── VERIFICATION GATE (Premium) ──
+    // ── VERIFICATION GATE (free for every server since 3.5.0) ──
     try {
-        const { isPremium } = require('./plugins/premium.js');
-        if (isPremium(db, member.guild.id)) {
+        {
             const verifyPlugin = require('./plugins/verify.js');
             await verifyPlugin.onMemberJoin(member, client, db);
         }
@@ -3859,9 +3855,8 @@ safeOn(Events.GuildMemberAdd, async (member) => {
 
     // ── MEMBER AUTO-ROLE (held until verification passes when the gate is active) ──
     try {
-        const { isPremium } = require('./plugins/premium.js');
         const vs = db.prepare('SELECT verify_enabled FROM server_settings WHERE guild_id = ?').get(member.guild.id);
-        const gated = !!vs?.verify_enabled && isPremium(db, member.guild.id);
+        const gated = !!vs?.verify_enabled;   // the auto-role waits for the captcha whenever the gate is on
         if (!gated) await require('./lib/joinrole.js').applyJoinRole(member, db);
     } catch (e) { console.error(`[JOINROLE] guild=${member.guild.id}:`, e.message); }
 
@@ -5227,8 +5222,7 @@ apiApp.post('/api/verify/:guildId', requireAdmin, async (req, res) => {
         const unknown = Object.keys(settings).filter(k => !allowed.includes(k));
         if (unknown.length) return res.status(400).json({ error: 'unknown_fields', fields: unknown });
 
-        const disableOnly = Object.keys(settings).length === 1 && settings.enabled === false;
-        if (!isPremium(db, gid) && !disableOnly) return res.status(402).json({ error: 'premium_required' });
+        // verification is free since 3.5.0: no Premium check here any more
 
         if ('enabled' in settings && typeof settings.enabled !== 'boolean')
             return res.status(400).json({ error: 'enabled_must_be_boolean' });
@@ -5338,8 +5332,6 @@ apiApp.post('/api/verify/:guildId/panel', requireAdmin, async (req, res) => {
         const a = await verifyActor(req.params.guildId, userId);
         if (a.error) return res.status(a.code).json({ error: a.error });
         const db = client.db, gid = a.guild.id;
-        const { isPremium } = require('./plugins/premium.js');
-        if (!isPremium(db, gid)) return res.status(402).json({ error: 'premium_required' });
         if (!/^\d{17,20}$/.test(String(channelId || ''))) return res.status(400).json({ error: 'channel_invalid' });
         const ch = a.guild.channels.cache.get(String(channelId));
         if (!ch || !(ch.type === 0 || ch.type === 5)) return res.status(400).json({ error: 'channel_not_text' });
@@ -5367,8 +5359,6 @@ apiApp.post('/api/verify/:guildId/approve', requireAdmin, async (req, res) => {
         const a = await verifyActor(req.params.guildId, userId);
         if (a.error) return res.status(a.code).json({ error: a.error });
         const db = client.db, gid = a.guild.id;
-        const { isPremium } = require('./plugins/premium.js');
-        if (!isPremium(db, gid)) return res.status(402).json({ error: 'premium_required' });
         if (!/^\d{17,20}$/.test(String(memberId || ''))) return res.status(400).json({ error: 'member_invalid' });
         { const _wait = client.rateWait(`vapprove-api:${gid}`, 20, 60000); if (_wait) return res.set('Retry-After', String(_wait)).status(429).json({ error: 'slow_down', retryAfter: _wait }); }
         const m = await a.guild.members.fetch(String(memberId)).catch(() => null);
@@ -5441,7 +5431,6 @@ apiApp.get('/api/overview-health/:guildId', requireAdmin, (req, res) => {
         const verifyOn = !!s.verify_enabled;
         if (verifyOn) {
             const roleOk = id => { const r = guild.roles.cache.get(String(id)); return r && !guard.validateVerifyRole(guild, r, null); };
-            add(premium, 'Premium active', 'Verification is paused: renew Premium.');
             add(!s.verify_role_id || roleOk(s.verify_role_id), 'Verified role usable', 'The verified role is above the bot or has admin permissions. Pick another in Verification.', 'verify');
             add(!s.verify_unverified_role_id || roleOk(s.verify_unverified_role_id), 'Unverified role usable', 'The unverified role is above the bot or has admin permissions. Pick another in Verification.', 'verify');
             add(chan(s.verify_panel_channel_id), 'Verify panel posted', 'Post the panel from /verify so members with closed DMs can verify.');
