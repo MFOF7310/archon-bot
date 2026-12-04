@@ -35,6 +35,7 @@
   "btnWho": "谁已接受",
   "btnNoRole": "移除身份组",
   "acceptedTitle": "已接受的成员（{n}）",
+  "acceptedRole": "身份组 {role}",
   "acceptedEmpty": "还没有人接受。",
   "color_gold": "金色",
   "color_blue": "蓝色",

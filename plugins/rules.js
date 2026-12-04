@@ -574,7 +574,11 @@ async function handleComponent(interaction, client) {
         const rows = db.prepare('SELECT user_id, accepted_at FROM rules_acceptance WHERE guild_id = ? ORDER BY accepted_at DESC LIMIT 30').all(guild.id);
         if (!rows.length) return interaction.reply({ content: tr('acceptedEmpty'), flags: EPH });
         const list = rows.map((r, i) => `${i + 1}. <@${r.user_id}> · <t:${r.accepted_at}:R>`).join('\n');
-        return interaction.reply({ content: `**${tr('acceptedTitle', { n: acceptedCount(db, guild.id) })}**\n${list}`, flags: EPH, allowedMentions: { parse: [] } });
+        // the role they got by accepting, beside the count (no ping: allowedMentions stays empty)
+        const accRow = getRow(db, guild.id);
+        const accRole = accRow?.accept_role_id ? guild.roles.cache.get(String(accRow.accept_role_id)) : null;
+        const roleBit = accRole ? ` · ${tr('acceptedRole', { role: `<@&${accRole.id}>` })}` : '';
+        return interaction.reply({ content: `**${tr('acceptedTitle', { n: acceptedCount(db, guild.id) })}**${roleBit}\n${list}`, flags: EPH, allowedMentions: { parse: [] } });
     }
 }
 

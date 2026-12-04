@@ -35,6 +35,7 @@
   "btnWho": "من وافق",
   "btnNoRole": "إزالة الرتبة",
   "acceptedTitle": "الأعضاء الذين وافقوا ({n})",
+  "acceptedRole": "الدور {role}",
   "acceptedEmpty": "لم يوافق أحد بعد.",
   "color_gold": "ذهبي",
   "color_blue": "أزرق",

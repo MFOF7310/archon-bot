@@ -35,6 +35,7 @@
   "btnWho": "Who accepted",
   "btnNoRole": "Remove the role",
   "acceptedTitle": "Members who accepted ({n})",
+  "acceptedRole": "role {role}",
   "acceptedEmpty": "Nobody has accepted yet.",
   "color_gold": "Gold",
   "color_blue": "Blue",
