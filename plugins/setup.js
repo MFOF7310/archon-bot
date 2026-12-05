@@ -119,16 +119,31 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
     // what the express setup just did (or why it couldn't), right under the progress
     if (note) items.push({ rule: true }, { text: note });
     for (const row of [].concat(noteRow || [])) items.push({ row });   // choices the express setup left to the admin
-    // one tap for the essentials, while some of them are still missing
+    // ── one clic: everything ARCHON can do by itself, in one block ──────────────────────────────
+    // express: fill in the essentials that are missing (lib/express-setup.js)
+    // access:  unblock ARCHON in a channel that is set but closed to it (lib/setup-fix.js); the permission
+    //          names ARCHON and no role, so nothing changes for the members
+    // One line each and the buttons side by side: an owner reads where the server stands before reading an offer.
     const canExpress = res.items.some((it) => !it.done && EXPRESS.has(it.key) && it.problem !== 'off');
-    if (canExpress) items.push({ rule: true }, { text: `### ${icon('sparkle', guild)} ${C('express_title')}\n${C('express_body')}` },
-        { row: new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(cid(sid, 'express')).setLabel(C('express_btn')).setStyle(ButtonStyle.Success).setEmoji(icon('sparkle', guild))) });
-    // a channel that is set but blocked for ARCHON: one tap adds ARCHON's own overwrite there (lib/setup-fix.js).
-    // Only ARCHON is named in that overwrite, so nothing changes for the members.
     const blocked = res.items.filter((it) => (it.problem === 'perm' || it.problem === 'private') && it.detail && it.feature);
-    if (blocked.length) items.push({ rule: true },
-        { text: `### ${icon('warn', guild)} ${C('fix_access_title')}\n${C(blocked.length === 1 ? 'fix_access_bodyOne' : 'fix_access_body', { n: blocked.length, list: blocked.map((it) => `<#${it.detail}>`).join(', ') })}` },
-        { row: new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(cid(sid, 'fixaccess')).setLabel(C('fix_access_btn')).setStyle(ButtonStyle.Primary).setEmoji(icon('refresh', guild))) });
+    if (canExpress || blocked.length) {
+        const lines = [];
+        const notes = [];
+        const btns = [];
+        if (canExpress) {
+            lines.push(`${icon('sparkle', guild)} ${C('oneTap_express')}`);
+            notes.push(C('oneTap_noteExpress'));
+            btns.push(new ButtonBuilder().setCustomId(cid(sid, 'express')).setLabel(C('express_btn')).setStyle(ButtonStyle.Success).setEmoji(icon('sparkle', guild)));
+        }
+        if (blocked.length) {
+            lines.push(`${icon('warn', guild)} ${C('oneTap_access', { list: blocked.map((it) => `<#${it.detail}>`).join(', ') })}`);
+            notes.push(C('oneTap_noteAccess'));
+            btns.push(new ButtonBuilder().setCustomId(cid(sid, 'fixaccess')).setLabel(C('fix_access_btn')).setStyle(ButtonStyle.Primary).setEmoji(icon('refresh', guild)));
+        }
+        items.push({ rule: true }, { text: `### ${icon('sparkle', guild)} ${C('oneTap_title')}\n${lines.join('\n')}` },
+            { row: new ActionRowBuilder().addComponents(...btns) },
+            { text: `-# ${notes.join(' ')}` });
+    }
     for (const level of ['core', 'recommended', 'optional']) {
         const list = res.items.filter((i) => i.level === level);
         if (!list.length) continue;
