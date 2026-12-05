@@ -102,17 +102,23 @@ function suggestFor(guild, step) {
 // EXPRESS: the checklist items lib/express-setup.js can fill in one tap
 const EXPRESS = new Set(['modlog', 'rules', 'general', 'welcome', 'goodbye', 'levelup', 'automod', 'raid']);
 
-function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub = false, note = null, noteRow = null) {
+// more: the admin asked to see the rare buttons (a copy of the settings, and the reset). They stay off the first
+// screen — an owner opening /setup has something to set up, not to export or erase.
+function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub = false, note = null, noteRow = null, more = false) {
     const { card } = require('../lib/games/v2');
     const C = (k, v) => T(lang, `check.${k}`, v);
     let res = { items: [], doneCount: 0, total: 0, coreLeft: 0 };
     try { res = require('../lib/setup-checklist').compute(client, guild); } catch (e) { console.error('[SETUP] checklist:', e.message); }
     const cmd = (name) => { try { return require('../lib/cmd').slash(client, name, { guild }); } catch { return `/${name}`; } };
     const fixLabel = (panel) => panel === 'language' ? cmd('setlang') : panel === 'verify' ? cmd('verify') : panel === 'automod' ? cmd('automod') : C(`panel_${panel}`);
+    // The "fix it in <panel>" line is worth its own line only where the admin has to act now: the essentials, and
+    // anywhere ARCHON already found the channel. Elsewhere it repeated "Fix it: Channels" down the whole card.
     const line = (i) => {
         if (i.done) return `${icon('ok', guild)} ${C(`item_${i.key}`)}`;
         const why = i.problem ? C(`problem_${i.problem}`) : C('notSet');
-        return `${i.problem && i.problem !== 'notOn' ? icon('warn', guild) : i.level === 'core' ? icon('off', guild) : icon('unset', guild)} ${C(`item_${i.key}`)} · ${why}\n-# ${i.found ? C('found', { channel: `<#${i.found}>`, where: fixLabel(i.panel) }) : C('fixIn', { where: fixLabel(i.panel) })}`;
+        const head = `${i.problem && i.problem !== 'notOn' ? icon('warn', guild) : i.level === 'core' ? icon('off', guild) : icon('unset', guild)} ${C(`item_${i.key}`)} · ${why}`;
+        if (i.found) return `${head}\n-# ${C('found', { channel: `<#${i.found}>`, where: fixLabel(i.panel) })}`;
+        return i.level === 'core' ? `${head}\n-# ${C('fixIn', { where: fixLabel(i.panel) })}` : head;
     };
     const filled = res.total ? Math.round((res.doneCount / res.total) * 10) : 0;
     const items = [{ text: `-# ARCHON · ${T(lang, 'title')}\n## ${icon('ch_title', guild)} ${C('heading', { server: safeName(guild.name) })}\n${C('progress', { done: res.doneCount, total: res.total })}${res.coreLeft ? ` · ${C(res.coreLeft === 1 ? 'coreLeftOne' : 'coreLeft', { n: res.coreLeft })}` : ` · ${C('coreDone')}`}\n\`${'█'.repeat(filled)}${'░'.repeat(10 - filled)}\`` }];
@@ -149,22 +155,34 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
         const list = res.items.filter((i) => i.level === level);
         if (!list.length) continue;
         // what's left is shown in full; what's done fits in one line (a long list of ticks is skipped, not read)
-        const todo = list.filter((i) => !i.done), done = list.filter((i) => i.done);
-        const body = !todo.length
+        let todo = list.filter((i) => !i.done);
+        const done = list.filter((i) => i.done);
+        // Optional ones nobody has set yet take one shared line: a whole block for things the server can live
+        // without buried the essentials under it. One that is set but broken keeps its own line.
+        const unset = level === 'optional' ? todo.filter((i) => !i.problem && !i.found) : [];
+        if (unset.length) todo = todo.filter((i) => !unset.includes(i));
+        const rows = [...todo.map(line)];
+        if (unset.length) rows.push(`${icon('unset', guild)} ${C('optionalUnset', { list: unset.map((i) => C(`item_${i.key}`)).join(', ') })}`);
+        if (done.length) rows.push(`-# ${icon('ok', guild)} ${C('alsoDone', { list: done.map((i) => C(`item_${i.key}`)).join(', ') })}`);
+        const body = !todo.length && !unset.length
             ? `${icon('ok', guild)} ${C(done.length === 1 ? 'levelAllDoneOne' : 'levelAllDone', { n: done.length })}`
-            : [...todo.map(line), ...(done.length ? [`-# ${icon('ok', guild)} ${C('alsoDone', { list: done.map((i) => C(`item_${i.key}`)).join(', ') })}`] : [])].join('\n');
+            : rows.join('\n');
         items.push({ rule: true }, { text: `### ${C(`level_${level}`)}\n${body}` });
     }
     // the roles ARCHON noticed on its own (lib/server-audit.js): who has real power, what @everyone may do,
     // moderators who can't see the moderation log. Read only: it says, the admin decides.
     const ra = res.roleAudit;
     if (ra) {
+        // Only what is wrong: "no risky permission on @everyone" told the admin nothing and cost a line every time.
+        // When the three checks pass, one quiet line still says ARCHON looked.
         const rl = [];
         const mentionList = (list, max) => list.slice(0, max).map((r) => `<@&${r.id}>`).join(', ') + (list.length > max ? ` +${list.length - max}` : '');
-        rl.push(ra.staff.length ? `${icon('ok', guild)} ${C('roles_staff', { list: mentionList(ra.staff, 6) })}` : `${icon('warn', guild)} ${C('roles_noStaff')}`);
-        rl.push(ra.everyoneRisks.length ? `${icon('warn', guild)} ${C('roles_everyone', { perms: canPost.localize(ra.everyoneRisks, lang).join(', ') })}` : `${icon('ok', guild)} ${C('roles_everyoneOk')}`);
+        if (!ra.staff.length) rl.push(`${icon('warn', guild)} ${C('roles_noStaff')}`);
+        if (ra.everyoneRisks.length) rl.push(`${icon('warn', guild)} ${C('roles_everyone', { perms: canPost.localize(ra.everyoneRisks, lang).join(', ') })}`);
         if (ra.blindLog.length && ra.logId) rl.push(`${icon('warn', guild)} ${C('roles_blindLog', { roles: mentionList(ra.blindLog, 4), channel: `<#${ra.logId}>` })}`);
-        items.push({ rule: true }, { text: `### ${C('roles_title')}\n${rl.join('\n')}` });
+        items.push({ rule: true }, rl.length
+            ? { text: `### ${C('roles_title')}\n${rl.join('\n')}` }
+            : { text: `-# ${icon('ok', guild)} ${C('roles_allOk', { list: mentionList(ra.staff, 6) })}` });
         // moderators who can't open the moderation log: one tap lets those roles read it (they still don't write there)
         if (ra.blindLog.length && ra.logId) items.push({ row: new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId(cid(sid, 'fixlog')).setLabel(C('fix_log_btn')).setStyle(ButtonStyle.Primary).setEmoji(icon('refresh', guild))) });
@@ -186,9 +204,11 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
     items.push({ row: new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`chan:back:${userId}`).setLabel(C('panel_channels')).setStyle(style('channels')).setEmoji(icon('ch_title', guild)),
         new ButtonBuilder().setCustomId(`roles:back:${userId}`).setLabel(C('panel_roles')).setStyle(style('roles')).setEmoji(icon('member', guild)),
-        new ButtonBuilder().setCustomId(`wel:open:welcome:${userId}`).setLabel(C('panel_welcome')).setStyle(style('welcome')).setEmoji(icon('ch_welcome', guild))) });
+        new ButtonBuilder().setCustomId(`wel:open:welcome:${userId}`).setLabel(C('panel_welcome')).setStyle(style('welcome')).setEmoji(icon('ch_welcome', guild)),
+        // the rare ones ride in the same row until they are asked for, which saves a row of its own
+        ...(more ? [] : [new ButtonBuilder().setCustomId(cid(sid, 'more')).setLabel(C('btn_more')).setStyle(ButtonStyle.Secondary)])) });
     // a copy of the settings, and a way back to zero (it asks first)
-    items.push({ row: new ActionRowBuilder().addComponents(
+    if (more) items.push({ row: new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(cid(sid, 'export')).setLabel(C('btn_export')).setStyle(ButtonStyle.Secondary).setEmoji(icon('file', guild)),
         new ButtonBuilder().setCustomId(cid(sid, 'reset')).setLabel(C('btn_reset')).setStyle(ButtonStyle.Danger).setEmoji(icon('refresh', guild))) });
     return card(res.coreLeft ? AMBER : GREEN, items);
@@ -471,7 +491,7 @@ module.exports = {
                 }
             } catch (e) { console.error('[SETUP] fix:', e.message); }
             if (!lines.length) lines.push(C('fix_nothing'));
-            return i.editReply(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, `### ${C('fix_doneTitle')}\n${lines.join('\n')}`))
+            return i.editReply(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, `### ${C('fix_doneTitle')}\n${lines.join('\n')}`, null, !!session.data.more))
                 .catch((e) => console.error('[SETUP] fix card:', e.message));
         }
         // "Set up the essentials for me" (lib/express-setup.js): fills what's missing, then the checklist again with what it did.
@@ -499,7 +519,13 @@ module.exports = {
             if (!lines.length) lines.push(C('express_nothing'));
             if (r.missing.length) lines.push(`${icon('warn', guild)} ${C('express_missing', { perms: canPost.localize(r.missing, lang).join(', ') })}`);
             if (!rows.length) lines.push(`-# ${C('express_next')}`);
-            return i.editReply(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, `### ${C('express_doneTitle')}\n${lines.join('\n')}`, rows)).catch((e) => console.error('[SETUP] express card:', e.message));
+            return i.editReply(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, `### ${C('express_doneTitle')}\n${lines.join('\n')}`, rows, !!session.data.more)).catch((e) => console.error('[SETUP] express card:', e.message));
+        }
+        // "More": the same card with the rare buttons shown. Kept in the session so every later redraw keeps them.
+        if (action === 'more' && idx === -1) {
+            session.data.more = true;
+            save(session.data);
+            return i.update(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, null, null, true)).catch(() => {});
         }
         if (action === 'export') {
             return i.reply({ content: T(lang, 'check.export_done'), files: [exportFile(client, guild)], flags: 1 << 6 }).catch((e) => console.error('[SETUP] export:', e.message));
@@ -533,7 +559,7 @@ module.exports = {
             return advance();
         }
         // a click that doesn't fit the current screen (an old copy of the card): show where the wizard is now
-        if (idx === -1) return i.update(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub)).catch(() => {});
+        if (idx === -1) return i.update(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, null, null, !!session.data.more)).catch(() => {});
         return i.update(questionScreen(lang, guild, idx, null, undefined, sid, ...at())).catch(() => {});
     },
 

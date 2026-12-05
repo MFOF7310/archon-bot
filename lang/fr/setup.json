@@ -167,7 +167,10 @@
     "oneTap_access": "Débloquer ARCHON · {list}",
     "oneTap_noteExpress": "ARCHON ne remplit que ce qui manque et ne change jamais ce que tu as choisi.",
     "oneTap_noteAccess": "La permission ajoutée nomme ARCHON, pas un rôle : rien ne change pour tes membres.",
-    "fix_why_cantSee": "ARCHON ne voit pas ce salon, et Discord refuse toute modification d'un salon qu'on ne voit pas. Ajoute ARCHON à ses permissions à la main (Voir le salon, Envoyer des messages, Intégrer des liens)."
+    "fix_why_cantSee": "ARCHON ne voit pas ce salon, et Discord refuse toute modification d'un salon qu'on ne voit pas. Ajoute ARCHON à ses permissions à la main (Voir le salon, Envoyer des messages, Intégrer des liens).",
+    "optionalUnset": "{list} · non définis",
+    "roles_allOk": "Rôles : rien à signaler. Staff trouvé : {list}",
+    "btn_more": "Plus…"
   },
   "redo": "Relancer l'assistant",
   "close": "Fermer",

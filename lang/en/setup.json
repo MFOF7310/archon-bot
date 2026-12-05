@@ -167,7 +167,10 @@
     "oneTap_access": "Unblock ARCHON · {list}",
     "oneTap_noteExpress": "ARCHON only fills what is missing and never changes what you chose.",
     "oneTap_noteAccess": "The permission added names ARCHON, not a role: nothing changes for your members.",
-    "fix_why_cantSee": "ARCHON can't see that channel, and Discord refuses every change to a channel you can't see. Add ARCHON to its permissions by hand (View Channel, Send Messages, Embed Links)."
+    "fix_why_cantSee": "ARCHON can't see that channel, and Discord refuses every change to a channel you can't see. Add ARCHON to its permissions by hand (View Channel, Send Messages, Embed Links).",
+    "optionalUnset": "{list} · not set",
+    "roles_allOk": "Roles: nothing to report. Staff found: {list}",
+    "btn_more": "More…"
   },
   "redo": "Redo the wizard",
   "close": "Close",
