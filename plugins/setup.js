@@ -125,7 +125,8 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
     //          names ARCHON and no role, so nothing changes for the members
     // One line each and the buttons side by side: an owner reads where the server stands before reading an offer.
     const canExpress = res.items.some((it) => !it.done && EXPRESS.has(it.key) && it.problem !== 'off');
-    const blocked = res.items.filter((it) => (it.problem === 'perm' || it.problem === 'private') && it.detail && it.feature);
+    // 'private' is left out: Discord refuses every edit to a channel ARCHON can't see, so there is no button for it
+    const blocked = res.items.filter((it) => it.problem === 'perm' && it.detail && it.feature);
     if (canExpress || blocked.length) {
         const lines = [];
         const notes = [];
