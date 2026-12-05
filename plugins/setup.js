@@ -123,6 +123,12 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
     const canExpress = res.items.some((it) => !it.done && EXPRESS.has(it.key) && it.problem !== 'off');
     if (canExpress) items.push({ rule: true }, { text: `### ${icon('sparkle', guild)} ${C('express_title')}\n${C('express_body')}` },
         { row: new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(cid(sid, 'express')).setLabel(C('express_btn')).setStyle(ButtonStyle.Success).setEmoji(icon('sparkle', guild))) });
+    // a channel that is set but blocked for ARCHON: one tap adds ARCHON's own overwrite there (lib/setup-fix.js).
+    // Only ARCHON is named in that overwrite, so nothing changes for the members.
+    const blocked = res.items.filter((it) => (it.problem === 'perm' || it.problem === 'private') && it.detail && it.feature);
+    if (blocked.length) items.push({ rule: true },
+        { text: `### ${icon('warn', guild)} ${C('fix_access_title')}\n${C(blocked.length === 1 ? 'fix_access_bodyOne' : 'fix_access_body', { n: blocked.length, list: blocked.map((it) => `<#${it.detail}>`).join(', ') })}` },
+        { row: new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(cid(sid, 'fixaccess')).setLabel(C('fix_access_btn')).setStyle(ButtonStyle.Primary).setEmoji(icon('refresh', guild))) });
     for (const level of ['core', 'recommended', 'optional']) {
         const list = res.items.filter((i) => i.level === level);
         if (!list.length) continue;
@@ -143,6 +149,9 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
         rl.push(ra.everyoneRisks.length ? `${icon('warn', guild)} ${C('roles_everyone', { perms: canPost.localize(ra.everyoneRisks, lang).join(', ') })}` : `${icon('ok', guild)} ${C('roles_everyoneOk')}`);
         if (ra.blindLog.length && ra.logId) rl.push(`${icon('warn', guild)} ${C('roles_blindLog', { roles: mentionList(ra.blindLog, 4), channel: `<#${ra.logId}>` })}`);
         items.push({ rule: true }, { text: `### ${C('roles_title')}\n${rl.join('\n')}` });
+        // moderators who can't open the moderation log: one tap lets those roles read it (they still don't write there)
+        if (ra.blindLog.length && ra.logId) items.push({ row: new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId(cid(sid, 'fixlog')).setLabel(C('fix_log_btn')).setStyle(ButtonStyle.Primary).setEmoji(icon('refresh', guild))) });
     }
     // the wizard asks only what's still missing; when its questions are all answered it's offered to change them
     let left = STEPS.length;
@@ -424,6 +433,30 @@ module.exports = {
             try { const miss = missingSteps(client, guild); if (miss.length) ask = miss; } catch { /* ask everything */ }
             pos = -1;
             return advance();
+        }
+        // The two one-tap repairs (lib/setup-fix.js), both of which only add permissions:
+        //   fixaccess  ARCHON's own access in the channels the checklist marks as blocked
+        //   fixlog     the moderators the audit found blind to the moderation log
+        if ((action === 'fixaccess' || action === 'fixlog') && idx === -1) {
+            const C = (k, v) => T(lang, `check.${k}`, v);
+            await i.deferUpdate().catch(() => {});
+            const lines = [];
+            try {
+                const fix = require('../lib/setup-fix');
+                if (action === 'fixaccess') {
+                    const r = await fix.access(client, guild);
+                    for (const f of r.fixed) lines.push(`${icon('ok', guild)} ${C('fix_access_done', { channel: `<#${f.channel}>` })}`);
+                    for (const f of r.failed) lines.push(`${icon('warn', guild)} ${C('fix_failed', { channel: `<#${f.channel}>`, why: C(`fix_why_${f.why}`) })}`);
+                    if (r.missing.length) lines.push(`${icon('warn', guild)} ${C('express_missing', { perms: canPost.localize(r.missing, lang).join(', ') })}`);
+                } else {
+                    const r = await fix.modLog(client, guild);
+                    if (r.fixed.length) lines.push(`${icon('ok', guild)} ${C('fix_log_done', { roles: r.fixed.map((x) => `<@&${x.id}>`).join(', '), channel: `<#${r.channel}>` })}`);
+                    for (const f of r.failed) lines.push(`${icon('warn', guild)} ${f.id ? C('fix_log_failed', { role: `<@&${f.id}>`, why: C(`fix_why_${f.why}`) }) : C(`fix_why_${f.why}`)}`);
+                }
+            } catch (e) { console.error('[SETUP] fix:', e.message); }
+            if (!lines.length) lines.push(C('fix_nothing'));
+            return i.editReply(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, `### ${C('fix_doneTitle')}\n${lines.join('\n')}`))
+                .catch((e) => console.error('[SETUP] fix card:', e.message));
         }
         // "Set up the essentials for me" (lib/express-setup.js): fills what's missing, then the checklist again with what it did.
         // xlogs / xwel: the admin's answer when ARCHON asked where the logs or the welcome cards go (use that channel, or create one)
