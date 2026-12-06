@@ -145,15 +145,18 @@ async function resolveHandle(handle) {
 // ─── Live check via yt-dlp ───
 const COOKIE_FILE = require('path').join(__dirname, '..', 'assets', 'cookies.txt');
 
-// ── Erreur log throttle : 1 msg par chaîne toutes les 30 min ──
+// ── Erreur log throttle : 1 msg par clé toutes les 30 min ──
 const _errThrottle = new Map();
 const ERR_LOG_INTERVAL_MS = 30 * 60 * 1000;
-function logYtErrThrottled(channelId, msg) {
+function logThrottled(key, msg) {
     const now = Date.now();
-    const last = _errThrottle.get(channelId) || 0;
+    const last = _errThrottle.get(key) || 0;
     if (now - last < ERR_LOG_INTERVAL_MS) return;
-    _errThrottle.set(channelId, now);
-    console.log(`[YOUTUBE] ${channelId} live check err: ${String(msg).slice(0, 180)}`);
+    _errThrottle.set(key, now);
+    console.log(msg);
+}
+function logYtErrThrottled(channelId, handle, msg) {
+    logThrottled(`err:${channelId}`, `[YOUTUBE] ${channelId}${handle ? ` @${handle}` : ''} live check err: ${String(msg).slice(0, 180)}`);
 }
 
 function livLang(client, guildId, context = null) {
@@ -161,45 +164,62 @@ function livLang(client, guildId, context = null) {
     catch { return 'en'; }
 }
 
+// "Not currently live" is yt-dlp's way of answering the question, not a failure.
+const NOT_LIVE_RE = /not currently live|has ended|not a live|no live|will begin in|premiere|upcoming/i;
+
+// One JSON answer: the title can't shift the other fields any more (the old one-value-per-line output
+// broke on a title or description with a line break), and it carries the details shown on the card
+async function probeLive(url) {
+    const { stdout } = await execFileAsync('yt-dlp', [
+        '--skip-download', '--no-warnings', '--no-playlist',
+        '--cookies', COOKIE_FILE, '--dump-json', url,
+    ], { timeout: YTDLP_TIMEOUT_MS, maxBuffer: 20 * 1024 * 1024 });
+    return JSON.parse(String(stdout).trim().split('\n')[0] || '{}');
+}
+
 async function fetchLiveStatus(channelId, handle) {
-    // Prefer @handle URL when available — /channel/{id}/live is increasingly blocked by YouTube
+    // The @handle page is tried first: /channel/{id}/live is increasingly blocked by YouTube. But a creator can
+    // rename their handle at any time, and the saved one then points nowhere — which is why the channel id,
+    // which never changes, is tried straight after instead of being treated as a failure.
     const cleanHandle = handle ? String(handle).replace(/^@/, '').trim() : null;
-    const watchUrl = cleanHandle
-        ? `https://www.youtube.com/@${cleanHandle}/live`
-        : `https://www.youtube.com/channel/${channelId}/live`;
-    try {
-        // One JSON answer: the title can't shift the other fields any more (the old one-value-per-line output
-        // broke on a title or description with a line break), and it carries the details shown on the card
-        const { stdout } = await execFileAsync('yt-dlp', [
-            '--skip-download', '--no-warnings', '--no-playlist',
-            '--cookies', COOKIE_FILE, '--dump-json', watchUrl,
-        ], { timeout: YTDLP_TIMEOUT_MS, maxBuffer: 20 * 1024 * 1024 });
-        const j = JSON.parse(String(stdout).trim().split('\n')[0] || '{}');
-        if (j.is_live === true || j.live_status === 'is_live') {
-            return {
-                isLive: true,
-                title: j.title || 'Live stream',
-                thumbnail: j.thumbnail || null,
-                videoId: j.id || null,
-                // the stream itself, so the button still opens it once the channel's /live page moves on
-                url: j.id ? `https://youtube.com/watch?v=${j.id}` : watchUrl,
-                viewers: Number.isFinite(j.concurrent_view_count) ? j.concurrent_view_count : null,
-                startedAt: j.release_timestamp || j.timestamp || null,
-                author: j.channel || j.uploader || null,
-                description: j.description || '',
-            };
-        }
-        return { isLive: false };
-    } catch (e) {
-        const msg = String(e.message || '') + String(e.stderr || '');
-        // "Not currently live" is a valid answer, not an error
-        if (/not currently live|has ended|not a live|no live|will begin in|premiere|upcoming/i.test(msg)) {
+    const byId = `https://www.youtube.com/channel/${channelId}/live`;
+    const urls = cleanHandle ? [`https://www.youtube.com/@${cleanHandle}/live`, byId] : [byId];
+    // the handle failed and the id answered: say so once, with what to do about it
+    const staleHandle = () => logThrottled(`stale:${channelId}`,
+        `[YOUTUBE] ${channelId} @${cleanHandle} no longer resolves — answered through the channel id instead. Set the new handle with /livestream.`);
+    let lastMsg = '';
+
+    for (let i = 0; i < urls.length; i++) {
+        try {
+            const j = await probeLive(urls[i]);
+            if (i > 0) staleHandle();
+            if (j.is_live === true || j.live_status === 'is_live') {
+                return {
+                    isLive: true,
+                    title: j.title || 'Live stream',
+                    thumbnail: j.thumbnail || null,
+                    videoId: j.id || null,
+                    // the stream itself, so the button still opens it once the channel's /live page moves on
+                    url: j.id ? `https://youtube.com/watch?v=${j.id}` : urls[i],
+                    viewers: Number.isFinite(j.concurrent_view_count) ? j.concurrent_view_count : null,
+                    startedAt: j.release_timestamp || j.timestamp || null,
+                    author: j.channel || j.uploader || null,
+                    description: j.description || '',
+                };
+            }
             return { isLive: false };
+        } catch (e) {
+            const msg = String(e.message || '') + String(e.stderr || '');
+            if (NOT_LIVE_RE.test(msg)) {           // a real answer: the channel exists and is simply not live
+                if (i > 0) staleHandle();
+                return { isLive: false };
+            }
+            lastMsg = msg;                          // keep it in case the next url fails too
         }
-        // Real errors — cookie expiry, block, network
-        logYtErrThrottled(channelId, msg);
-        return await fetchLiveFallback(channelId);
     }
+    // Every url failed: cookie expiry, a block, the network, or a channel that is gone for good
+    logYtErrThrottled(channelId, cleanHandle, lastMsg);
+    return await fetchLiveFallback(channelId);
 }
 
 async function fetchLiveFallback(channelId) {
