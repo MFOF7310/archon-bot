@@ -21,7 +21,7 @@
   "theme_reset": "{check} Theme reset to default.",
   "role_set": "{check} Members who reach **Level {level}** will automatically receive {role}.",
   "role_cleared": "{check} Level **{level}** role cleared.",
-  "levelUpLine": "GG {user}, you reached **level {level}**!",
+  "levelUpLine": "Nice one {user} — **level {level}**",
   "levelUpRole": "New role: **{role}**",
   "newRolesLabel": "🎭 New Roles",
   "title": "Leveling",

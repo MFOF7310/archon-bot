@@ -21,7 +21,7 @@
   "theme_reset": "{check} Thème rétabli par défaut.",
   "role_set": "{check} Les membres qui atteignent le **Niveau {level}** recevront automatiquement {role}.",
   "role_cleared": "{check} Rôle du niveau **{level}** retiré.",
-  "levelUpLine": "GG {user}, niveau **{level}** atteint !",
+  "levelUpLine": "Bien joué {user} — **niveau {level}**",
   "levelUpRole": "Nouveau rôle : **{role}**",
   "newRolesLabel": "🎭 Nouveaux rôles",
   "title": "Niveaux",
