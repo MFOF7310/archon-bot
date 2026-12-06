@@ -32,8 +32,8 @@ module.exports = {
                 await ctx.answerCallback('AI Assistant');
 
                 const bb = new ButtonBuilder()
-                    .add('💬 Start Chat', 'lydia_on')
-                    .add('❓ Ask a Question', 'lydia_ask')
+                    .add('💬 Start Chat', 'ai_on')
+                    .add('❓ Ask a Question', 'ai_ask')
                     .newline()
                     .back('🔙 Back', 'menu_main')
                     .build();
@@ -42,10 +42,10 @@ module.exports = {
                     `🤖 <b>LYDIA AI ASSISTANT</b>\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━\n\n` +
                     `Powered by <b>Gemini 2.0</b> via OpenRouter.\n\n` +
-                    `• <code>/lydia &lt;message&gt;</code> — Chat with me\n` +
-                    `• <code>/lydia on</code> — Enable auto-reply mode\n` +
-                    `• <code>/lydia off</code> — Disable auto-reply\n` +
-                    `• <code>/lydia clear</code> — Reset conversation\n\n` +
+                    `• <code>/archon &lt;message&gt;</code> — Chat with me\n` +
+                    `• <code>/archon on</code> — Enable auto-reply mode\n` +
+                    `• <code>/archon off</code> — Disable auto-reply\n` +
+                    `• <code>/archon clear</code> — Reset conversation\n\n` +
                     `I remember up to 12 messages and can help with questions, coding, writing, and more!\n\n` +
                     `💡 <i>I also respond when you mention my keywords like "archon", "bamako", or "cg223"!</i>`,
                     { parse_mode: 'HTML', extra: { reply_markup: bb } }
@@ -296,20 +296,22 @@ module.exports = {
                 await joke.handler(ctx);
                 return true;
 
-            // ── Lydia sub-actions ──
-            case 'lydia_on': {
+            // ── ARCHON AI sub-actions ── (the old lydia_* ids stay accepted: buttons already sent still work)
+            case 'lydia_on':
+            case 'ai_on': {
                 await ctx.answerCallback('AI Enabled!');
-                ctx.lydiaActiveChats.add(String(ctx.chatId));
+                ctx.aiActiveChats.add(String(ctx.chatId));
                 await ctx.bridge.sendTo(ctx.chatId,
-                    `🟢 <b>Lydia AI is now ACTIVE!</b>\n\nI'll respond to all your messages in this chat.\n\n<code>/lydia off</code> to disable.`,
+                    `🟢 <b>ARCHON AI is now ACTIVE!</b>\n\nI'll respond to all your messages in this chat.\n\n<code>/archon off</code> to disable.`,
                     { parse_mode: 'HTML' });
                 return true;
             }
 
-            case 'lydia_ask': {
+            case 'lydia_ask':
+            case 'ai_ask': {
                 await ctx.answerCallback('Ask me anything!');
                 await ctx.bridge.sendTo(ctx.chatId,
-                    `💬 <b>Just send me a message!</b>\n\nOr use:\n<code>/lydia What is quantum computing?</code>`,
+                    `💬 <b>Just send me a message!</b>\n\nOr use:\n<code>/archon What is quantum computing?</code>`,
                     { parse_mode: 'HTML' });
                 return true;
             }

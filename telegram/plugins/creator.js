@@ -22,7 +22,7 @@ module.exports = {
             `📦 <b>Version:</b> v3.0.0\n` +
             `⏳ <b>Uptime:</b> ${uptime}\n\n` +
             `• Neural Engine v3.0\n` +
-            `• Lydia AI (OpenRouter)\n` +
+            `• ARCHON AI (OpenRouter)\n` +
             `• Discord ↔ Telegram Bridge\n\n` +
             `<i>"Digital Sovereignty · BAMAKO_223"</i>`
         );

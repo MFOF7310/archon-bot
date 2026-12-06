@@ -24,8 +24,8 @@ class TelegramBridge {
         this.commands = new Map();
         this.aliases = new Map();
 
-        // Lydia AI state
-        this.lydiaActiveChats = new Set();
+        // ARCHON AI AI state
+        this.aiActiveChats = new Set();
         this.userSessions = new Map();
         this.conversations = new Map();
 
@@ -477,7 +477,7 @@ class TelegramBridge {
             chatId: this.chatId || 'missing',
             tgCommands: this.commands.size,
             tgAliases: this.aliases.size,
-            lydiaChats: this.lydiaActiveChats.size,
+            lydiaChats: this.aiActiveChats.size,
             sessions: this.userSessions.size,
         };
     }

@@ -416,7 +416,7 @@ async function handleCallback(update, bridge, client) {
             await editMsg(bridge, chatId, msgId, welcomeText(name, lang), welcomeMarkup(lang));
             break;
         case 'ai':
-            await editMsg(bridge, chatId, msgId, pageText(lang, 'ai'), subMarkup([[b('b_ask', 'lydia'), b('b_tr', 'translate')]], lang));
+            await editMsg(bridge, chatId, msgId, pageText(lang, 'ai'), subMarkup([[b('b_ask', 'archon'), b('b_tr', 'translate')]], lang));
             break;
         case 'dl':
             await editMsg(bridge, chatId, msgId, pageText(lang, 'dl'), subMarkup([[b('b_search', 'yts')]], lang));
@@ -486,7 +486,7 @@ function buildContext(update, bridge, client) {
         bridge, client, message: msg, update, text, chatId, userId, username, chatType,
         isBot: msg.from?.is_bot, isPrivate: chatType === 'private',
         isGroup: ['group', 'supergroup'].includes(chatType), isChannel: chatType === 'channel',
-        callbackQuery: cbq, session, lydiaActiveChats: bridge.lydiaActiveChats, conversations: bridge.conversations, args: [],
+        callbackQuery: cbq, session, aiActiveChats: bridge.aiActiveChats, conversations: bridge.conversations, args: [],
         isOwner: () => String(userId) === String(process.env.OWNER_ID) || String(userId) === String(process.env.TELEGRAM_CHAT_ID),
         // Auto lang — checks user preference first, falls back to Telegram language_code
         lang: (() => {
@@ -610,7 +610,7 @@ async function handleBuiltin(ctx, cmdName, bridge) {
             const ramU = Math.round(mem.rss/1024/1024);
             let health = 'EXCELLENT', bar = healthBar(Math.max(0, 500-ping), 500);
             if (ping > 300) health = 'POOR'; else if (ping > 200) health = 'FAIR'; else if (ping > 100) health = 'GOOD';
-            await ctx.replyHTML(`📊 <b>STATISTICS</b>\n━━━━━━━━━━━━━━━━━━━━\n\nUptime · ${formatUptime(process.uptime())}\nRAM    · ${ramU} MB\nPing   · ${ping}ms\nTG Cmds· ${bridge.commands.size}\nLydia  · ${bridge.lydiaActiveChats.size} chats\n\nHealth · ${bar} ${health}\n\n<i>${bot_version}</i>`);
+            await ctx.replyHTML(`📊 <b>STATISTICS</b>\n━━━━━━━━━━━━━━━━━━━━\n\nUptime · ${formatUptime(process.uptime())}\nRAM    · ${ramU} MB\nPing   · ${ping}ms\nTG Cmds· ${bridge.commands.size}\nAI     · ${bridge.aiActiveChats.size} chats\n\nHealth · ${bar} ${health}\n\n<i>${bot_version}</i>`);
             return true;
         }
 
@@ -746,9 +746,9 @@ async function handleUpdate(update, bridge, client) {
         return;
     }
 
-    // Lydia auto-reply
-    if (bridge.lydiaActiveChats.has(String(ctx.chatId))) {
-        try { const l = bridge.getCommand('lydia'); if (l?.handler) { await ctx.action('typing'); ctx.args = [ctx.text]; await l.handler(ctx); } } catch(e){}
+    // ARCHON AI auto-reply
+    if (bridge.aiActiveChats.has(String(ctx.chatId))) {
+        try { const l = bridge.getCommand('archon'); if (l?.handler) { await ctx.action('typing'); ctx.args = [ctx.text]; await l.handler(ctx); } } catch(e){}
         return;
     }
 
