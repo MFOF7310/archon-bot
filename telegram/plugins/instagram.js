@@ -1,6 +1,7 @@
 const { TMP, COOKIES } = require('./_media.js');
 const { shq } = require('../safe');
-const { exec, execSync } = require('child_process');
+const { exec } = require('child_process');
+const { compressVideo, normalizeAudio } = require('../ffmpeg');
 const fs = require('fs');
 const path = require('path');
 
@@ -46,30 +47,8 @@ function dlInstagram(url) {
     });
 }
 
-function compressVideo(inputPath, outputPath, targetMB = 45) {
-    try {
-        const durationOutput = execSync(`ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${inputPath}"`).toString().trim();
-        const duration = parseFloat(durationOutput) || 30;
-        const targetBitrate = Math.floor((targetMB * 8192) / duration);
-        execSync(`ffmpeg -y -i "${inputPath}" -b:v ${targetBitrate}k -bufsize ${targetBitrate * 2}k -maxrate ${Math.floor(targetBitrate * 1.2)}k -c:a copy -movflags +faststart "${outputPath}"`, { stdio: 'pipe', timeout: 120000 });
-        return fs.existsSync(outputPath);
-    } catch (e) {
-        console.error('[INSTAGRAM] Compress error:', e.message);
-        return false;
-    }
-}
-
-// Telegram cannot decode some audio codecs (e.g. Opus-in-MP4) -> video plays silent.
-// Remux with audio transcoded to AAC. Video stream is copied, so this is fast.
-function normalizeAudio(inputPath, outputPath) {
-    try {
-        execSync(`ffmpeg -y -i "${inputPath}" -c:v copy -c:a aac -b:a 160k -movflags +faststart "${outputPath}"`, { stdio: 'pipe', timeout: 60000 });
-        return fs.existsSync(outputPath);
-    } catch (e) {
-        console.error('[INSTAGRAM] Normalize error:', e.message);
-        return false;
-    }
-}
+// compressVideo and normalizeAudio moved to telegram/ffmpeg.js and became async: they used execSync,
+// which froze the whole bot while ffmpeg ran.
 
 // Instagram's guest API intermittently sends an empty media response (anti-bot
 // rate-limit). These failures are transient -> retry a few times before giving up.
@@ -190,7 +169,7 @@ module.exports = {
         const meta = await dlInstagramMetaRetry(url);
         const filePath = await dlInstagramRetry(url);
         fs.renameSync(filePath, rawPath);
-            if (normalizeAudio(rawPath, normPath)) {
+            if (await normalizeAudio(rawPath, normPath, 'INSTAGRAM')) {
                 fs.unlinkSync(rawPath);
                 fs.renameSync(normPath, rawPath);
             }
@@ -201,7 +180,7 @@ module.exports = {
             if (sizeMB >= 48) {
                 await edit(T('compressing'));
                 console.log('[INSTAGRAM] Compressing...');
-                const ok = compressVideo(rawPath, compressedPath, 45);
+                const ok = await compressVideo(rawPath, compressedPath, 45, 'INSTAGRAM');
                 if (ok && fs.existsSync(compressedPath)) {
                     const newSize = fs.statSync(compressedPath).size / 1024 / 1024;
                     console.log('[INSTAGRAM] Compressed size:', newSize.toFixed(2), 'MB');

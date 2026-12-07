@@ -6,7 +6,7 @@ const https = require('https');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execSync } = require('child_process');
+const { compressVideo } = require('../ffmpeg');
 
 function escapeHTML(t) { return !t || typeof t !== 'string' ? '' : t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
@@ -136,7 +136,7 @@ module.exports = {
                     if (sizeMB >= 48) {
                         await updateStatus(T('compressing'));
                         console.log('[TIKTOK] Compressing to fit Telegram limit...');
-                        const ok = compressVideo(rawPath, compressedPath, 45);
+                        const ok = await compressVideo(rawPath, compressedPath, 45, 'TIKTOK');
                         if (ok && fs.existsSync(compressedPath)) {
                             const newSize = fs.statSync(compressedPath).size / 1024 / 1024;
                             console.log('[TIKTOK] Compressed size:', newSize.toFixed(2), 'MB');
@@ -256,18 +256,7 @@ async function downloadToFile(url, filepath, maxRedirects = 5) {
     });
 }
 
-function compressVideo(inputPath, outputPath, targetMB = 45) {
-    try {
-        const durationOutput = execSync(`ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${inputPath}"`).toString().trim();
-        const duration = parseFloat(durationOutput) || 30;
-        const targetBitrate = Math.floor((targetMB * 8192) / duration);
-        execSync(`ffmpeg -y -i "${inputPath}" -b:v ${targetBitrate}k -bufsize ${targetBitrate * 2}k -maxrate ${Math.floor(targetBitrate * 1.2)}k -c:a copy -movflags +faststart "${outputPath}"`, { stdio: 'pipe', timeout: 120000 });
-        return fs.existsSync(outputPath);
-    } catch (e) {
-        console.error('[TIKTOK] Compress error:', e.message);
-        return false;
-    }
-}
+// compressVideo lives in telegram/ffmpeg.js now, and is async: it used execSync, which froze the bot.
 
 async function getRemoteFileSize(url, maxRedirects = 5) {
     try {
