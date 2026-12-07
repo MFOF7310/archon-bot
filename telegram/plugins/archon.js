@@ -210,7 +210,7 @@ module.exports = {
 
         try {
             quotaSpend(userId, isCreator);
-            const response = await getAIResponse(prompt, history, systemAddon, apiKey);
+            const response = await getAIResponse(prompt, history, systemAddon, apiKey, commandList(ctx));
             history.push({ role: 'user', content: userMsg }, { role: 'assistant', content: response });
             if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY);
             await sendRich(ctx, response);
@@ -223,18 +223,44 @@ module.exports = {
 
 // The model is asked for Markdown, not HTML: it is what it writes most reliably, and toTelegramHTML()
 // converts it. Asking for HTML meant one invented tag could cost the whole message.
-async function getAIResponse(userMessage, history, systemAddon, apiKey) {
+// The commands this bot actually has, read from the registry the bridge already holds. Without it the AI
+// invented answers when someone asked how to do something here — on Discord it has had the command list for
+// a while, and that is the difference between a guess and an answer. Owner-only and hidden ones stay out.
+// Rebuilt at most once an hour: the registry only changes when the bot restarts.
+let commandBrief = '';
+let commandBriefAt = 0;
+function commandList(ctx) {
+    const reg = ctx?.bridge?.commands || ctx?.client?.telegramBridge?.commands;
+    if (!reg) return '';
+    if (commandBrief && Date.now() - commandBriefAt < 60 * 60 * 1000) return commandBrief;
+    const lines = [...reg.values()]
+        .filter((c) => !c.hidden && !c.ownerOnly)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((c) => `/${c.name}${c.description ? ' — ' + c.description : ''}`);
+    commandBriefAt = Date.now();
+    commandBrief = lines.length ? `\n\nCOMMANDS THIS BOT HAS (every one of them, nothing else exists):\n${lines.join('\n')}` : '';
+    return commandBrief;
+}
+
+async function getAIResponse(userMessage, history, systemAddon, apiKey, commands = '') {
     const system = `You are ARCHON AI, the assistant of Archon CG-223 — a bot created by Moussa Fofana (@mfof7310) from Bamako, Mali.
 
+WHO YOU ARE
+Direct, warm, occasionally dry. You say what you think and push back when something is off, kindly. You do not pad sentences with filler, and you do not open with praise for the question.
+
 RULES:
-- Be concise, natural, polite (under 150 words)
+- Be concise and natural (under 150 words)
 - Answer in the language the user writes in
 - Write plain text. You may use Markdown: **bold**, *italic*, \`code\`, \`\`\`code blocks\`\`\`
 - Never write HTML tags
 - When shown an image, answer the question that was asked about it. Do not inventory what it contains, and never describe a person's appearance, their clothing or where they are
+- Only state facts that appear in this prompt. Never promise a feature that is not listed, and never give a figure you were not given
+- You cannot learn or remember anything beyond this conversation. Never say you have corrected, updated or noted something for the future — you have not
+- If someone contradicts you, check what you said against this prompt. If it holds, say so politely and say where it comes from. Do not take back a correct answer to please anyone
+- About a command: only name one that is in the list below. If it is not there, say you do not see it and suggest /help
 - Creator: Moussa Fofana from Bamako, Mali
 - Version: v3.0.0
-- Node: BAMAKO_223 🇲🇱${systemAddon}`;
+- Node: BAMAKO_223 🇲🇱${systemAddon}${commands}`;
 
     const messages = [
         { role: 'system', content: system },
