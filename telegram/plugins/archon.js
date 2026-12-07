@@ -12,11 +12,14 @@ const https = require('https');
 
 const MAX_HISTORY = 12;
 const TG_LIMIT = 3900;                       // Telegram's own limit is 4096; the margin leaves room for tags
-// Real OpenRouter slugs. The old default, "openrouter/free", is not one: every call failed with a 400 when
-// the environment did not set AI_MODEL.
-const AI_MODEL = process.env.AI_MODEL || 'google/gemini-2.5-flash';
-const AI_FALLBACK = process.env.AI_FALLBACK_MODEL || 'meta-llama/llama-3.3-70b-instruct';
+// Defaults are aliases and free models on purpose. A dated slug gets retired — google/gemini-2.5-flash was
+// written here on 6 December and had stopped being served by the next day — and the dead name is then tried
+// on every single call. An alias follows whatever version is current, and the free fallback costs nothing
+// when it is reached. Both are overridden by AI_MODEL and AI_FALLBACK_MODEL in the environment.
+const AI_MODEL = process.env.AI_MODEL || '~deepseek/deepseek-flash-latest';
+const AI_FALLBACK = process.env.AI_FALLBACK_MODEL || 'google/gemma-4-26b-a4b-it:free';
 const MODELS = [AI_MODEL, AI_FALLBACK].filter((m, i, a) => m && a.indexOf(m) === i);
+const modelComplained = new Map();   // model -> when its failure was last written to the log
 
 // ── Spending guard ────────────────────────────────────────────────────────────────────────────
 // Every answer costs money and the command is open to anyone in any group, so three limits stand in
@@ -240,7 +243,13 @@ RULES:
             return await callOpenRouter(model, messages, apiKey);
         } catch (e) {
             last = e;
-            console.log(`[ARCHON AI] ${model} failed: ${e.message}`);
+            // Once an hour per model: a model that is gone fails on every call, and the log filled with the same
+            // line hundreds of times while the fallback quietly carried the service.
+            const now = Date.now();
+            if (now - (modelComplained.get(model) || 0) > 60 * 60 * 1000) {
+                modelComplained.set(model, now);
+                console.log(`[ARCHON AI] ${model} failed: ${e.message}`);
+            }
             if (e.status === 401 || e.status === 402 || e.status === 403) break;
         }
     }
@@ -270,16 +279,12 @@ function callOpenRouter(model, messages, apiKey) {
             let data = '';
             res.on('data', (chunk) => { data += chunk; });
             res.on('end', () => {
-                if (res.statusCode !== 200) {
-                    console.error(`[ARCHON AI] API error ${res.statusCode}: ${data.substring(0, 200)}`);
-                    return fail(`API error ${res.statusCode}`, res.statusCode);
-                }
+                // No logging here: this runs once per call per model, which is what filled the log with the
+                // same 404 hundreds of times. The reason rides on the error and is written once an hour above.
+                if (res.statusCode !== 200) return fail(`API error ${res.statusCode}: ${data.substring(0, 160)}`, res.statusCode);
                 try {
                     const json = JSON.parse(data);
-                    if (json.error) {
-                        console.error(`[ARCHON AI] API error: ${JSON.stringify(json.error)}`);
-                        return fail(json.error.message || 'API error', json.error.code);
-                    }
+                    if (json.error) return fail(json.error.message || 'API error', json.error.code);
                     const content = json.choices?.[0]?.message?.content;
                     if (content) {
                         console.log(`[ARCHON AI] Got response, length: ${content.length}`);
