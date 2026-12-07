@@ -907,6 +907,9 @@ module.exports = {
         startPolling(bridge, client);
         setTimeout(() => sendBoot(bridge, client).catch(()=>{}), 2000);
         console.log(`${green}[TG]${reset} Engine ready · ${bridge.commands.size} commands`);
+        // the menu Telegram shows is set from the registry itself now, so a renamed or new command appears
+        // without anyone pasting a list into BotFather again
+        bridge.publishCommands().catch((e) => console.log(`${yellow}[TG]${reset} Command menu: ${e.message}`));
         return bridge;
     }
 };

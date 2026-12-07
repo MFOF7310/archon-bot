@@ -63,6 +63,50 @@ class TelegramBridge {
         (info.aliases || []).forEach(alias => this.aliases.set(alias.toLowerCase(), cmdName));
     }
 
+    // ── Publish the command menu to Telegram ──────────────────────────────────────────────────
+    // The list Telegram shows next to the message box is set through the API, not read from the plugins.
+    // Until now it was whatever had once been pasted into BotFather by hand, so a command renamed or added
+    // since then never appeared there. Owner-only and hidden ones stay out: this menu is what everyone sees.
+    // Telegram's own limits: at most 100 entries, a name of 1-32 characters from a-z, 0-9 and _ only, and a
+    // description of 3 to 256 characters. One bad entry makes Telegram refuse the whole list, so they are
+    // filtered here rather than discovered in an error.
+    async publishCommands() {
+        const commands = [...this.commands.values()]
+            .filter((c) => !c.hidden && !c.ownerOnly && /^[a-z0-9_]{1,32}$/.test(c.name))
+            .map((c) => ({ command: c.name, description: ((c.description || '').trim() || `Run /${c.name}`).slice(0, 256) }))
+            .sort((a, b) => a.command.localeCompare(b.command))
+            .slice(0, 100);
+        const res = await this._post('setMyCommands', { commands });
+        if (res.success) console.log(`${green}[TG]${reset} Command menu published · ${commands.length} entries`);
+        else console.log(`${yellow}[TG]${reset} Command menu not published: ${res.error}`);
+        return res;
+    }
+
+    // One POST to the Telegram API, for the calls that are not sending a message
+    _post(method, payload) {
+        return new Promise((resolve) => {
+            const body = JSON.stringify(payload);
+            const req = https.request(
+                `https://api.telegram.org/bot${this.token}/${method}`,
+                { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }, timeout: 15000 },
+                (res) => {
+                    let data = '';
+                    res.on('data', (chunk) => { data += chunk; });
+                    res.on('end', () => {
+                        try {
+                            const json = JSON.parse(data);
+                            resolve(json.ok ? { success: true, data: json.result } : { success: false, error: json.description });
+                        } catch { resolve({ success: false, error: 'Invalid response' }); }
+                    });
+                }
+            );
+            req.on('error', (err) => resolve({ success: false, error: err.message }));
+            req.on('timeout', () => { req.destroy(); resolve({ success: false, error: 'Timeout' }); });
+            req.write(body);
+            req.end();
+        });
+    }
+
     // ── Get a command by name or alias ──
     getCommand(name) {
         const key = name.toLowerCase();

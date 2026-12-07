@@ -36,18 +36,25 @@ const usedToday = new Map();     // userId → answers given to them today
 let totalToday = 0;
 let dayStamp = new Date().toISOString().slice(0, 10);
 
-function rollOver() {
+// Called on every question and by /archon status. Besides resetting the day's counts it is where the maps
+// are swept: conversations, lastCall and usedToday each hold one entry per person who ever wrote to the bot,
+// and nothing ever removed them — the process only shed them by restarting.
+function rollOver(conversations) {
     const today = new Date().toISOString().slice(0, 10);
     if (today === dayStamp) return;
     dayStamp = today;
     usedToday.clear();
-    lastCall.clear();            // also keeps the maps from growing for every person ever seen
     totalToday = 0;
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    for (const [id, when] of lastCall) if (when < cutoff) lastCall.delete(id);
+    // A conversation nobody has continued for a day is dropped with them. Someone who comes back simply
+    // starts a fresh thread, which is what /archon clear does anyway.
+    if (conversations) for (const [id] of conversations) if ((lastCall.get(id) || 0) < cutoff) conversations.delete(id);
 }
 
 // null when the answer may go out, otherwise the sentence to send back instead of it
-function quotaRefusal(userId, isCreator) {
-    rollOver();
+function quotaRefusal(userId, isCreator, conversations) {
+    rollOver(conversations);
     if (isCreator) return null;
     const waited = Date.now() - (lastCall.get(userId) || 0);
     if (waited < COOLDOWN_MS) return `⏳ Give me ${Math.ceil((COOLDOWN_MS - waited) / 1000)} more seconds, then ask again.`;
@@ -168,7 +175,7 @@ module.exports = {
             return ctx.replyHTML(`✅ <b>Memory cleared</b>.`);
         }
         if (userMsg.toLowerCase() === 'status') {
-            rollOver();
+            rollOver(ctx.conversations);
             const history = ctx.conversations.get(userId) || [];
             const left = isCreator ? '∞' : Math.max(0, PER_USER_DAY - (usedToday.get(userId) || 0));
             return ctx.reply(`🟢 ARCHON AI online · ${history.length / 2}/${MAX_HISTORY / 2} exchanges · ${left} questions left today · ${ctx.aiActiveChats.size} active chats`);
@@ -183,7 +190,7 @@ module.exports = {
         // Checked before the typing indicator: being told to wait should not look like an answer on its way.
         // In auto-reply the refusal is swallowed — every line of the chat comes through here, and a chat full
         // of "wait eight seconds" is worse than an answer that simply does not come.
-        const refusal = quotaRefusal(userId, isCreator);
+        const refusal = quotaRefusal(userId, isCreator, ctx.conversations);
         if (refusal) return ctx.autoReply ? undefined : ctx.reply(refusal);
 
         await ctx.action('typing');
