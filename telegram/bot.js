@@ -797,7 +797,11 @@ function startPolling(bridge, client) {
                                     const uType = Object.keys(u).filter(k => k !== 'update_id')[0];
                                     console.log('[TG DEBUG] update type:', uType, JSON.stringify(u).substring(0, 100));
                                 }
-                                await handleUpdate(u, bridge, client);
+                                // Not awaited, on purpose. Awaiting meant one slow command held the poll loop and
+                                // nothing else in Telegram was answered until it finished: on 7 December a
+                                // three-minute video compression delayed a /ping by the full three minutes.
+                                // Each update now runs on its own and polling carries on.
+                                handleUpdate(u, bridge, client).catch((e) => console.error(`${red}[TG]${reset} update ${u.update_id}: ${e.message}`));
                             }
                         }
                     } catch {}
