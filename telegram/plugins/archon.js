@@ -18,6 +18,50 @@ const AI_MODEL = process.env.AI_MODEL || 'google/gemini-2.5-flash';
 const AI_FALLBACK = process.env.AI_FALLBACK_MODEL || 'meta-llama/llama-3.3-70b-instruct';
 const MODELS = [AI_MODEL, AI_FALLBACK].filter((m, i, a) => m && a.indexOf(m) === i);
 
+// ── Spending guard ────────────────────────────────────────────────────────────────────────────
+// Every answer costs money and the command is open to anyone in any group, so three limits stand in
+// front of it: a pause between two questions, a daily count per person, and a daily count for the whole
+// bot — that last one is what actually protects the bill. The owner is exempt.
+// The counts live in memory and a restart clears them. That is deliberate: keeping a cost guard in the
+// database is more machinery than the protection is worth.
+const COOLDOWN_MS = 10 * 1000;
+const PER_USER_DAY = 30;
+const TOTAL_DAY = 200;
+
+const lastCall = new Map();      // userId → when that person last got an answer
+const usedToday = new Map();     // userId → answers given to them today
+let totalToday = 0;
+let dayStamp = new Date().toISOString().slice(0, 10);
+
+function rollOver() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (today === dayStamp) return;
+    dayStamp = today;
+    usedToday.clear();
+    lastCall.clear();            // also keeps the maps from growing for every person ever seen
+    totalToday = 0;
+}
+
+// null when the answer may go out, otherwise the sentence to send back instead of it
+function quotaRefusal(userId, isCreator) {
+    rollOver();
+    if (isCreator) return null;
+    const waited = Date.now() - (lastCall.get(userId) || 0);
+    if (waited < COOLDOWN_MS) return `⏳ Give me ${Math.ceil((COOLDOWN_MS - waited) / 1000)} more seconds, then ask again.`;
+    if ((usedToday.get(userId) || 0) >= PER_USER_DAY) return `📊 That is your ${PER_USER_DAY} questions for today. The count starts again tomorrow.`;
+    if (totalToday >= TOTAL_DAY) return `📊 ARCHON AI has answered all it can today, across every chat. It starts again tomorrow.`;
+    return null;
+}
+
+// Counted when the question goes out, not when the answer comes back: a failed call that is retried at
+// once would otherwise cost nothing to the count and everything to the bill.
+function quotaSpend(userId, isCreator) {
+    if (isCreator) return;
+    lastCall.set(userId, Date.now());
+    usedToday.set(userId, (usedToday.get(userId) || 0) + 1);
+    totalToday += 1;
+}
+
 // ── Telegram's accepted markup ────────────────────────────────────────────────────────────────
 const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -92,6 +136,9 @@ module.exports = {
         const username = ctx.username;
         const userMsg = args.join(' ');
         const apiKey = process.env.OPENROUTER_API_KEY;
+        // Only the numeric id says who the creator is: a Telegram username can be released and taken by
+        // somebody else, and whoever took it would have inherited the creator's treatment.
+        const isCreator = !!process.env.TELEGRAM_OWNER_ID && userId === String(process.env.TELEGRAM_OWNER_ID);
 
         // Sub-commands
         if (!userMsg || userMsg.toLowerCase() === 'help') {
@@ -118,8 +165,10 @@ module.exports = {
             return ctx.replyHTML(`✅ <b>Memory cleared</b>.`);
         }
         if (userMsg.toLowerCase() === 'status') {
+            rollOver();
             const history = ctx.conversations.get(userId) || [];
-            return ctx.reply(`🟢 ARCHON AI online · ${history.length / 2}/${MAX_HISTORY / 2} exchanges · ${ctx.aiActiveChats.size} active chats`);
+            const left = isCreator ? '∞' : Math.max(0, PER_USER_DAY - (usedToday.get(userId) || 0));
+            return ctx.reply(`🟢 ARCHON AI online · ${history.length / 2}/${MAX_HISTORY / 2} exchanges · ${left} questions left today · ${ctx.aiActiveChats.size} active chats`);
         }
 
         // AI Chat
@@ -128,14 +177,17 @@ module.exports = {
             return ctx.replyHTML(`⚠️ AI API key not configured.`);
         }
 
+        // Checked before the typing indicator: being told to wait should not look like an answer on its way.
+        // In auto-reply the refusal is swallowed — every line of the chat comes through here, and a chat full
+        // of "wait eight seconds" is worse than an answer that simply does not come.
+        const refusal = quotaRefusal(userId, isCreator);
+        if (refusal) return ctx.autoReply ? undefined : ctx.reply(refusal);
+
         await ctx.action('typing');
 
         if (!ctx.conversations.has(userId)) ctx.conversations.set(userId, []);
         const history = ctx.conversations.get(userId);
 
-        // Only the numeric id says who the creator is: a Telegram username can be released and taken by
-        // somebody else, and whoever took it would have inherited the creator's treatment.
-        const isCreator = !!process.env.TELEGRAM_OWNER_ID && userId === String(process.env.TELEGRAM_OWNER_ID);
         const isGroup = ctx.isGroup;
 
         let systemAddon = '';
@@ -147,6 +199,7 @@ module.exports = {
         if (isCreator) prompt = `[${username} (CREATOR)]: ${userMsg}`;
 
         try {
+            quotaSpend(userId, isCreator);
             const response = await getAIResponse(prompt, history, systemAddon, apiKey);
             history.push({ role: 'user', content: userMsg }, { role: 'assistant', content: response });
             if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY);

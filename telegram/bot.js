@@ -748,7 +748,9 @@ async function handleUpdate(update, bridge, client) {
 
     // ARCHON AI auto-reply
     if (bridge.aiActiveChats.has(String(ctx.chatId))) {
-        try { const l = bridge.getCommand('archon'); if (l?.handler) { await ctx.action('typing'); ctx.args = [ctx.text]; await l.handler(ctx); } } catch(e){}
+        // autoReply tells the command nobody typed /archon here: when its quota refuses the message it stays
+        // quiet instead of answering "wait eight seconds" to an ordinary line of conversation.
+        try { const l = bridge.getCommand('archon'); if (l?.handler) { await ctx.action('typing'); ctx.args = [ctx.text]; ctx.autoReply = true; await l.handler(ctx); } } catch(e){}
         return;
     }
 
