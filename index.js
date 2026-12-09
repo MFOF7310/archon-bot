@@ -1045,7 +1045,9 @@ async function runWeeklyDatabasePurge() {
  purgeStats.modLogs = db.prepare("DELETE FROM moderation_logs WHERE timestamp < ?").run(thirtyDaysAgo).changes;
  purgeStats.reminder = db.prepare("DELETE FROM reminders WHERE status != 'pending' AND execute_at < ?").run(sevenDaysAgo).changes;
  purgeStats.warnings = db.prepare("UPDATE warnings SET active = 0 WHERE expires_at < ? AND active = 1").run(now).changes;
- purgeStats.premSess = db.prepare("DELETE FROM premium_sessions WHERE created_at < ?").run(thirtyDaysAgo).changes;
+ // A server that still has premium keeps its subscription id: it is the only handle for pausing, cancelling
+ // or answering a billing question later, and after 30 days it used to disappear with everyone else's.
+ purgeStats.premSess = db.prepare("DELETE FROM premium_sessions WHERE created_at < ? AND guild_id NOT IN (SELECT guild_id FROM premium)").run(thirtyDaysAgo).changes;
  purgeStats.premCode = db.prepare("DELETE FROM premium_codes WHERE used = 1 AND used_at < ?").run(thirtyDaysAgo).changes;
  })();
 
@@ -3700,6 +3702,16 @@ safeOn(Events.GuildCreate, async (guild) => {
         try { ensureDepartures(); db.prepare('DELETE FROM guild_departures WHERE guild_id = ?').run(guild.id); } catch (_) {}
         try { ensureGuildHistory(); db.prepare('DELETE FROM guild_history WHERE guild_id = ?').run(guild.id); } catch (_) {}
         try { recordArrival(guild); } catch (e) { console.error('[ARRIVAL]', e.message); }
+        // The subscription was paused when ARCHON left (GuildDelete). Coming back resumes it, so a removal
+        // that turned out to be a mistake costs the customer nothing and asks nothing of them.
+        if (cameBack) {
+            try {
+                if (require('./plugins/premium.js').isPremium(db, guild.id)) {
+                    const r = await require('./lib/dodo-subscription').resume(db, guild.id);
+                    console.log(`[PREMIUM] ${guild.name} is back → subscription ${r.ok ? 'resumed' : 'NOT resumed: ' + r.why}`);
+                }
+            } catch (e) { console.error('[PREMIUM] resume on return:', e.message); }
+        }
         // ── Sync global_server_stats ──
         try {
             db.prepare(`
@@ -3792,6 +3804,16 @@ safeOn(Events.GuildDelete, async (guild) => {
                 .then((via) => console.log(`[GUILD DELETE] ${deleted ? 'Server deleted, goodbye' : 'Removal'} notice ${via ? 'sent via ' + via : 'not delivered'} (${guild.name})`)).catch(() => {});
         }
     }
+    // Paying for a bot that is no longer there: the invoices stop the day ARCHON leaves, not the day the
+    // owner notices. A pause rather than a cancellation, because a removal is often a mistake and the
+    // subscription comes back with one call when ARCHON is invited again (GuildCreate below).
+    try {
+        if (require('./plugins/premium.js').isPremium(db, guild.id)) {
+            const r = await require('./lib/dodo-subscription').pause(db, guild.id);
+            console.log(`[PREMIUM] ${guild.name} left with premium active → subscription ${r.ok ? 'paused' : 'NOT paused: ' + r.why}`);
+        }
+    } catch (e) { console.error('[PREMIUM] pause on leave:', e.message); }
+
     try {
         ensureDepartures();
         db.prepare('INSERT OR REPLACE INTO guild_departures (guild_id, left_at) VALUES (?, ?)').run(guild.id, Date.now());
@@ -4218,6 +4240,23 @@ apiApp.post('/api/webhooks/dodo', async (req, res) => {
                     }
                 } catch {}
             }
+        }
+
+        // A subscription that ends on its own, or goes unpaid, used to leave the premium row untouched: the
+        // server kept every paid feature with nobody paying for it. Same treatment as a cancellation.
+        if (eventType === 'subscription.expired' || eventType === 'subscription.on_hold') {
+            if (guildId) {
+                db.prepare('DELETE FROM premium WHERE guild_id = ?').run(guildId);
+                console.log(`[DODO] premium ended for guild ${guildId} (${eventType})`);
+            }
+            return res.status(200).send('ok');
+        }
+
+        // Paused and resumed, whether ARCHON did it on leaving or the customer did it from their own portal.
+        // The premium row is left alone on a pause: it is a break in the billing, not the end of the service.
+        if (eventType === 'subscription.paused' || eventType === 'subscription.unpaused') {
+            console.log(`[DODO] subscription ${eventType === 'subscription.paused' ? 'paused' : 'resumed'} for guild ${guildId || '?'}`);
+            return res.status(200).send('ok');
         }
 
         if (eventType === 'subscription.failed') {
