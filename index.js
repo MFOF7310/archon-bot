@@ -3706,8 +3706,9 @@ safeOn(Events.GuildCreate, async (guild) => {
         // that turned out to be a mistake costs the customer nothing and asks nothing of them.
         if (cameBack) {
             try {
-                if (require('./plugins/premium.js').isPremium(db, guild.id)) {
-                    const r = await require('./lib/dodo-subscription').resume(db, guild.id);
+                const dodo = require('./lib/dodo-subscription');
+                if (require('./plugins/premium.js').isPremium(db, guild.id) && dodo.billedByDodo(db, guild.id)) {
+                    const r = await dodo.resume(db, guild.id);
                     console.log(`[PREMIUM] ${guild.name} is back → subscription ${r.ok ? 'resumed' : 'NOT resumed: ' + r.why}`);
                 }
             } catch (e) { console.error('[PREMIUM] resume on return:', e.message); }
@@ -3809,8 +3810,13 @@ safeOn(Events.GuildDelete, async (guild) => {
     // subscription comes back with one call when ARCHON is invited again (GuildCreate below).
     try {
         if (require('./plugins/premium.js').isPremium(db, guild.id)) {
-            const r = await require('./lib/dodo-subscription').pause(db, guild.id);
-            console.log(`[PREMIUM] ${guild.name} left with premium active → subscription ${r.ok ? 'paused' : 'NOT paused: ' + r.why}`);
+            const dodo = require('./lib/dodo-subscription');
+            if (!dodo.billedByDodo(db, guild.id)) {
+                console.log(`[PREMIUM] ${guild.name} left with premium from a code — no subscription to pause`);
+            } else {
+                const r = await dodo.pause(db, guild.id);
+                console.log(`[PREMIUM] ${guild.name} left with premium active → subscription ${r.ok ? 'paused' : 'NOT paused: ' + r.why}`);
+            }
         }
     } catch (e) { console.error('[PREMIUM] pause on leave:', e.message); }
 
@@ -3836,6 +3842,16 @@ setInterval(() => {
             if (client.guilds.cache.has(guild_id)) {
                 db.prepare('DELETE FROM guild_departures WHERE guild_id = ?').run(guild_id);
                 continue;
+            }
+            // The subscription has been paused since the day ARCHON left, so nobody has been charged in the
+            // meantime. It is cancelled here, with the data, because once the settings and levels are gone
+            // there is nothing left to resume into: coming back later is a fresh setup, and a fresh
+            // subscription. One left paused for ever would only sit forgotten in someone's account.
+            const dodo = require('./lib/dodo-subscription');
+            if (require('./plugins/premium.js').isPremium(db, guild_id) && dodo.billedByDodo(db, guild_id)) {
+                dodo.cancel(db, guild_id)
+                    .then((r) => console.log(`[PREMIUM] ${guild_id} gone for good → subscription ${r.ok ? 'cancelled' : 'NOT cancelled: ' + r.why}`))
+                    .catch((e) => console.error('[PREMIUM] cancel at purge:', e.message));
             }
             console.log(`[GUILD PURGE] ${guild_id}: ${purgeGuildData(guild_id)} rows removed`);
         }
