@@ -155,6 +155,18 @@ function logThrottled(key, msg) {
     _errThrottle.set(key, now);
     console.log(msg);
 }
+// execFile puts the whole command line at the front of e.message ("Command failed: yt-dlp --skip-download
+// --no-warnings --no-playlist --cookies /root/.../cookies.txt --dump-json https://..."), which is longer than
+// the 180 characters the log keeps. Every failure therefore read as the same unhelpful line and the actual
+// reason — expired cookies, a bot check, a channel that is gone — never made it to the log.
+function reasonOf(e) {
+    const err = String(e?.stderr || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const line = err.find((l) => /^ERROR:/i.test(l)) || err[err.length - 1];
+    if (line) return line;
+    if (e?.killed || e?.signal) return `timed out after ${YTDLP_TIMEOUT_MS} ms`;
+    return String(e?.message || '').replace(/^Command failed:[\s\S]*?(?=\n|$)/, '').trim() || String(e?.message || '');
+}
+
 function logYtErrThrottled(channelId, handle, msg) {
     logThrottled(`err:${channelId}`, `[YOUTUBE] ${channelId}${handle ? ` @${handle}` : ''} live check err: ${String(msg).slice(0, 180)}`);
 }
@@ -187,7 +199,7 @@ async function fetchLiveStatus(channelId, handle) {
     // the handle failed and the id answered: say so once, with what to do about it
     const staleHandle = () => logThrottled(`stale:${channelId}`,
         `[YOUTUBE] ${channelId} @${cleanHandle} no longer resolves — answered through the channel id instead. Set the new handle with /livestream.`);
-    let lastMsg = '';
+    let lastMsg = '', lastReason = '';
 
     for (let i = 0; i < urls.length; i++) {
         try {
@@ -215,10 +227,11 @@ async function fetchLiveStatus(channelId, handle) {
                 return { isLive: false };
             }
             lastMsg = msg;                          // keep it in case the next url fails too
+            lastReason = reasonOf(e);               // the part worth reading, for the log below
         }
     }
     // Every url failed: cookie expiry, a block, the network, or a channel that is gone for good
-    logYtErrThrottled(channelId, cleanHandle, lastMsg);
+    logYtErrThrottled(channelId, cleanHandle, lastReason || lastMsg);
     return await fetchLiveFallback(channelId);
 }
 
