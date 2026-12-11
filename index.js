@@ -1999,6 +1999,10 @@ client.once(Events.ClientReady, async () => {
     // events, so the paying servers on file are compared with the ones ARCHON is really in. Late enough
     // that the guild cache is certainly complete — a wrong pause costs a customer their service.
     setTimeout(() => { require('./lib/premium-reconcile').sweep(client, db).catch((e) => console.error('[PREMIUM RECONCILE]', e.message)); }, 60000).unref?.();
+    // Pauses and cancels that Dodo could not take (an outage, a 429, a 5xx) wait in dodo_pending and are
+    // tried again here. Every 5 min; each row has its own widening wait, so this only calls out when one
+    // is actually due. The queue survives restarts, which the old one-line-in-the-log recovery did not.
+    setInterval(() => { require('./lib/dodo-subscription').retryPending(db).catch((e) => console.error('[DODO] retry sweep:', e.message)); }, 5 * 60 * 1000).unref?.();
     // Raid mode: pick up a raid that was active when the bot stopped
     Promise.resolve(require('./plugins/automod.js').resumeRaids?.(client, db)).catch((e) => console.error('[RAID] resume failed:', e.message));
     // AutoMod: one summary a day for each server owner (21:00 Bamako time)
