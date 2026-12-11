@@ -3845,22 +3845,11 @@ function recordDeparture(guild, { deleted = false } = {}) {
     } catch (e) { console.error('[GUILD HISTORY]', e.message); }
 }
 safeOn(Events.GuildDelete, async (guild) => {
-    // available === false means a Discord outage, not a departure
-    if (guild.available !== false) {
-        const byOwner = !!client.ghostLeaving?.has(guild.id);   // read before recordDeparture clears it
-        const gw = require('./lib/guild-welcome');
-        // Kicked, or the whole server deleted? Same event from Discord; the server's public widget address tells them apart
-        const deleted = byOwner ? false : await gw.serverDeleted(client, guild.id);
-        recordDeparture(guild, { deleted });
-        // tell whoever added ARCHON: a way back after a kick, a plain goodbye (no buttons) when the server is gone
-        if (guild.id !== process.env.GUILD_ID && !byOwner) {
-            gw.sendRemoved(client, guild, { deleted })
-                .then((via) => console.log(`[GUILD DELETE] ${deleted ? 'Server deleted, goodbye' : 'Removal'} notice ${via ? 'sent via ' + via : 'not delivered'} (${guild.name})`)).catch(() => {});
-        }
-    }
     // Paying for a bot that is no longer there: the invoices stop the day ARCHON leaves, not the day the
     // owner notices. A pause rather than a cancellation, because a removal is often a mistake and the
     // subscription comes back with one call when ARCHON is invited again (GuildCreate below).
+    // Done before the notice below, so that card can say what happened to the money.
+    let billing = null;
     try {
         if (require('./plugins/premium.js').isPremium(db, guild.id)) {
             const dodo = require('./lib/dodo-subscription');
@@ -3868,11 +3857,26 @@ safeOn(Events.GuildDelete, async (guild) => {
                 console.log(`[PREMIUM] ${guild.name} left with premium from a code — no subscription to pause`);
             } else {
                 const r = await dodo.pause(db, guild.id);
-                if (r.ok) pausedByUs(guild.id);
+                if (r.ok) { pausedByUs(guild.id); billing = 'paused'; }
                 console.log(`[PREMIUM] ${guild.name} left with premium active → subscription ${r.ok ? 'paused' : 'NOT paused: ' + r.why}`);
             }
         }
     } catch (e) { console.error('[PREMIUM] pause on leave:', e.message); }
+
+    // available === false means a Discord outage, not a departure
+    if (guild.available !== false) {
+        const byOwner = !!client.ghostLeaving?.has(guild.id);   // read before recordDeparture clears it
+        const gw = require('./lib/guild-welcome');
+        // Kicked, or the whole server deleted? Same event from Discord; the server's public widget address tells them apart
+        const deleted = byOwner ? false : await gw.serverDeleted(client, guild.id);
+        recordDeparture(guild, { deleted });
+        // tell whoever added ARCHON: a way back after a kick, a plain goodbye (no buttons) when the server is gone,
+        // and in both cases what became of their subscription
+        if (guild.id !== process.env.GUILD_ID && !byOwner) {
+            gw.sendRemoved(client, guild, { deleted, billing })
+                .then((via) => console.log(`[GUILD DELETE] ${deleted ? 'Server deleted, goodbye' : 'Removal'} notice ${via ? 'sent via ' + via : 'not delivered'}${billing ? ' (subscription ' + billing + ')' : ''} (${guild.name})`)).catch(() => {});
+        }
+    }
 
     try {
         ensureDepartures();

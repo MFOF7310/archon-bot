@@ -43,5 +43,7 @@
   "eyebrowDeleted": "ARCHON · {guild}",
   "deletedTitle": "{guild} a été supprimé",
   "deletedSub": "Le serveur n'existe plus sur Discord, je suis donc parti avec lui. Ses données ARCHON (réglages, niveaux et crédits) seront effacées le {date}.",
-  "deletedNext": "Merci d'avoir utilisé ARCHON là-bas. Si tu crées un nouveau serveur, tu peux me réajouter depuis archon223.com."
+  "deletedNext": "Merci d'avoir utilisé ARCHON là-bas. Si tu crées un nouveau serveur, tu peux me réajouter depuis archon223.com.",
+  "removedBillingPaused": "Ton abonnement est en pause, plus rien ne sera prélevé. Réajoute-moi avant le {date} et il repart où il s'était arrêté, sans rien à refaire de ton côté.",
+  "removedBillingCancelled": "Ton abonnement a été annulé, plus rien ne sera prélevé."
 }
