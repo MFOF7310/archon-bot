@@ -181,9 +181,14 @@ const NOT_LIVE_RE = /not currently live|has ended|not a live|no live|will begin 
 
 // One JSON answer: the title can't shift the other fields any more (the old one-value-per-line output
 // broke on a title or description with a line break), and it carries the details shown on the card
+// --ignore-no-formats-error: these three calls only ever read metadata, never a stream. By default yt-dlp
+// fails with "No video formats found!" when nothing is downloadable, which is exactly what a stream that
+// has not started, has just ended, or is members-only looks like — so the live check threw an error on the
+// one answer it was asking for, fell through to the latest-upload fallback, and logged a failure. With the
+// flag the JSON still comes back and live_status says plainly whether the channel is live.
 async function probeLive(url) {
     const { stdout } = await execFileAsync('yt-dlp', [
-        '--skip-download', '--no-warnings', '--no-playlist',
+        '--skip-download', '--no-warnings', '--no-playlist', '--ignore-no-formats-error',
         '--cookies', COOKIE_FILE, '--dump-json', url,
     ], { timeout: YTDLP_TIMEOUT_MS, maxBuffer: 20 * 1024 * 1024 });
     return JSON.parse(String(stdout).trim().split('\n')[0] || '{}');
@@ -240,7 +245,7 @@ async function fetchLiveFallback(channelId) {
     if (!up) return { isLive: false };
     try {
         const { stdout } = await execFileAsync('yt-dlp', [
-            '--skip-download', '--no-warnings', '--no-playlist',
+            '--skip-download', '--no-warnings', '--no-playlist', '--ignore-no-formats-error',
             '--cookies', COOKIE_FILE,
             '--print', 'live_status',
             up.url,
@@ -306,8 +311,8 @@ async function fetchLatestUpload(channelId) {
 // feed before it starts (it used to be posted as a "new video", then again as a live), and this gives the length.
 async function probeVideo(id) {
     try {
-        const { stdout } = await execFileAsync('yt-dlp', ['--skip-download', '--no-warnings', '--no-playlist', '--cookies', COOKIE_FILE,
-            '--dump-json', `https://www.youtube.com/watch?v=${id}`], { timeout: YTDLP_TIMEOUT_MS, maxBuffer: 20 * 1024 * 1024 });
+        const { stdout } = await execFileAsync('yt-dlp', ['--skip-download', '--no-warnings', '--no-playlist', '--ignore-no-formats-error',
+            '--cookies', COOKIE_FILE, '--dump-json', `https://www.youtube.com/watch?v=${id}`], { timeout: YTDLP_TIMEOUT_MS, maxBuffer: 20 * 1024 * 1024 });
         const j = JSON.parse(String(stdout).trim().split('\n')[0] || '{}');
         return { liveStatus: j.live_status || null, duration: j.duration || null, views: Number.isFinite(j.view_count) ? j.view_count : null,
             description: j.description || '', uploadedAt: j.timestamp || null };
