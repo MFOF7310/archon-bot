@@ -205,9 +205,9 @@ async function postMessageLogAsk(client, guild, channel) {
     const c = new ContainerBuilder().setAccentColor(0xf1c40f);
     c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`### ${L('msgask_title', lang)}\n\n${L('msgask_body', lang)}`));
     c.addActionRowComponents(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('channels:msgask:both:0').setLabel(L('msgask_both', lang)).setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('channels:msgask:del:0').setLabel(L('msgask_del', lang)).setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId('channels:msgask:no:0').setLabel(L('msgask_no', lang)).setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('chan:msgask:both:0').setLabel(L('msgask_both', lang)).setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('chan:msgask:del:0').setLabel(L('msgask_del', lang)).setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId('chan:msgask:no:0').setLabel(L('msgask_no', lang)).setStyle(ButtonStyle.Secondary),
     ));
     await channel.send({ components: [c], flags: V2, allowedMentions: { parse: [] } });
 }
