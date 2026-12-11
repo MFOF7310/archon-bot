@@ -1984,6 +1984,10 @@ client.once(Events.ClientReady, async () => {
     // Members who joined while ARCHON was offline get their captcha (after the deadlines above are back)
     setTimeout(() => { Promise.resolve(require('./plugins/verify.js').catchUpMissedJoins?.(client, db)).catch((e) => console.error('[VERIFY] catch-up failed:', e.message)); }, 30000);
     setTimeout(() => { Promise.resolve(require('./plugins/verify.js').refreshPanels?.(client, db)).catch((e) => console.error('[VERIFY] panel refresh failed:', e.message)); }, 45000);
+    // Servers that removed ARCHON, or invited it back, while it was offline: Discord never replays those
+    // events, so the paying servers on file are compared with the ones ARCHON is really in. Late enough
+    // that the guild cache is certainly complete — a wrong pause costs a customer their service.
+    setTimeout(() => { require('./lib/premium-reconcile').sweep(client, db).catch((e) => console.error('[PREMIUM RECONCILE]', e.message)); }, 60000).unref?.();
     // Raid mode: pick up a raid that was active when the bot stopped
     Promise.resolve(require('./plugins/automod.js').resumeRaids?.(client, db)).catch((e) => console.error('[RAID] resume failed:', e.message));
     // AutoMod: one summary a day for each server owner (21:00 Bamako time)
