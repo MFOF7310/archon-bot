@@ -87,5 +87,12 @@
   "ignored_line": "Non suivis : {list}",
   "ignored_none": "Tous les salons sont suivis",
   "ignore_saved": "Enregistré. Non suivis : {list}",
-  "ignore_saved_none": "Enregistré. Tous les salons sont de nouveau suivis."
+  "ignore_saved_none": "Enregistré. Tous les salons sont de nouveau suivis.",
+  "msgask_title": "Dois-je garder une trace des messages supprimés et modifiés ?",
+  "msgask_body": "Quelqu'un vient de supprimer un message. Je peux noter ici ce qu'il disait, avec son auteur et le salon — beaucoup de serveurs s'appuient dessus contre les liens d'arnaque postés puis effacés en quelques secondes, ou une insulte que son auteur nie ensuite.\n\nÇa veut aussi dire que ton staff pourra lire des messages que tes membres ont choisi de retirer. C'est à toi d'en décider, pas à moi : rien n'est enregistré tant que tu n'as pas répondu.",
+  "msgask_both": "Supprimés et modifiés",
+  "msgask_del": "Supprimés seulement",
+  "msgask_no": "Ni l'un ni l'autre",
+  "msgask_saved": "Enregistré : {list}. Tu peux changer ça quand tu veux dans `/channels`.",
+  "msgask_none": "Rien ne sera enregistré. Les bannissements et exclusions faits à la main dans Discord restent journalisés — ce sont des actions du staff, pas des messages de membres. Tu peux activer la journalisation des messages dans `/channels`."
 }

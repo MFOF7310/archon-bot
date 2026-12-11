@@ -87,5 +87,12 @@
   "ignored_line": "Not followed: {list}",
   "ignored_none": "Every channel is followed",
   "ignore_saved": "Saved. Not followed: {list}",
-  "ignore_saved_none": "Saved. Every channel is followed again."
+  "ignore_saved_none": "Saved. Every channel is followed again.",
+  "msgask_title": "Should I keep a record of deleted and edited messages?",
+  "msgask_body": "Someone just deleted a message. I can note what it said here, with who wrote it and where — many servers rely on that against scam links posted and removed seconds later, or an insult the author then denies.\n\nIt also means your staff can read messages your members chose to take back. That is your call to make, not mine, so nothing is being recorded until you answer.",
+  "msgask_both": "Deleted and edited",
+  "msgask_del": "Deleted only",
+  "msgask_no": "Neither",
+  "msgask_saved": "Saved: {list}. You can change this any time in `/channels`.",
+  "msgask_none": "Nothing will be recorded. Bans and kicks done by hand in Discord are still logged — those are staff actions, not member messages. You can turn message logging on in `/channels`."
 }

@@ -199,7 +199,21 @@ function applyOne(client, guild, key, channelId, lang, actorId) {
 const typeChoices = (o) => o.setName('type').setDescription('Which channel').setRequired(true)
     .addChoices(...SLOTS.map((s) => ({ name: t(`channels.label_${s.key}`, 'en'), value: s.key })));
 
+// Posted in the log channel the first time a message is deleted on a server that has never been asked.
+async function postMessageLogAsk(client, guild, channel) {
+    const lang = pickLang(client, guild.id, null);
+    const c = new ContainerBuilder().setAccentColor(0xf1c40f);
+    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`### ${L('msgask_title', lang)}\n\n${L('msgask_body', lang)}`));
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('channels:msgask:both:0').setLabel(L('msgask_both', lang)).setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('channels:msgask:del:0').setLabel(L('msgask_del', lang)).setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId('channels:msgask:no:0').setLabel(L('msgask_no', lang)).setStyle(ButtonStyle.Secondary),
+    ));
+    await channel.send({ components: [c], flags: V2, allowedMentions: { parse: [] } });
+}
+
 module.exports = {
+    postMessageLogAsk,
     _mainView: mainView,   // for the tests
     name: 'channels',
     aliases: ['channel', 'setchannel', 'salons'],
@@ -264,10 +278,29 @@ module.exports = {
         const action = parts[1];
         const ownerId = parts[parts.length - 1];
         const deny = (key) => interaction.reply({ content: L(key, lang), flags: MessageFlags.Ephemeral }).catch(() => {});
-        if (!/^\d{17,20}$/.test(ownerId)) return deny('expired');
-        if (interaction.user.id !== ownerId) return deny('not_yours');
         if (!canManage(interaction.member)) return deny('admin_only');   // checked again on every click
+        if (action !== 'msgask') {                                       // that one card has no single owner
+            if (!/^\d{17,20}$/.test(ownerId)) return deny('expired');
+            if (interaction.user.id !== ownerId) return deny('not_yours');
+        }
         const update = (view) => interaction.update({ ...view, flags: V2, allowedMentions: { parse: [] } });
+
+        // The consent card posted in the log channel after a first deletion. It belongs to no one in
+        // particular, unlike the /channels panel, so the opener check above does not apply — any admin
+        // of the server answers it. canManage was already checked.
+        if (action === 'msgask') {
+            const choice = parts[2];
+            const list = choice === 'both' ? ['msg_delete', 'msg_edit', 'mod_manual']
+                : choice === 'del' ? ['msg_delete', 'mod_manual'] : ['mod_manual'];
+            try { serverLog.setEnabled(client.db, guild.id, list); }
+            catch (e) { console.error('[CHANNELS] msgask:', e.message); return deny('save_failed'); }
+            console.log(`[CHANNELS] guild=${guild.id} by=${interaction.user.id} msgask=${choice}`);
+            const names = list.filter((k) => k !== 'mod_manual').map((k) => L(`ev_${k}`, lang)).join(', ');
+            const said = names ? L('msgask_saved', lang, { list: names }) : L('msgask_none', lang);
+            const done = new ContainerBuilder().setAccentColor(0x2ecc71);
+            done.addTextDisplayComponents(new TextDisplayBuilder().setContent(said));
+            return interaction.update({ components: [done], flags: V2, allowedMentions: { parse: [] } });
+        }
 
         if (action === 'menu') {
             const key = interaction.values?.[0];

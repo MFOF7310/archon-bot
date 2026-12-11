@@ -828,6 +828,21 @@ try {
         console.log(`${green}[MIGRATION]${reset} Added premium_sessions.kind (checkout / subscription)`);
     }
 } catch (err) { console.log(`${yellow}[MIGRATION]${reset} premium_sessions.kind: ${err.message}`); }
+// Recording deleted and edited messages stops being the default (lib/server-log.js). A server already
+// running on that default never chose it, but it may well be relying on it, and silently switching it off
+// is its own kind of surprise — so every server with a log channel and no explicit choice keeps exactly
+// what it had, written down this time. Only servers from here on get the new default and the question.
+try {
+    db.prepare('ALTER TABLE server_settings ADD COLUMN log_msgs_asked INTEGER').run();
+} catch (_) { /* already there */ }
+try {
+    for (const c of ['log_events', 'log_ignore']) { try { db.prepare(`ALTER TABLE server_settings ADD COLUMN ${c} TEXT`).run(); } catch (_) {} }
+    const old = JSON.stringify(['msg_delete', 'msg_edit', 'mod_manual']);
+    const r = db.prepare(`UPDATE server_settings SET log_events = ?, log_msgs_asked = 1
+        WHERE (log_events IS NULL OR log_events = '') AND log_channel IS NOT NULL AND log_channel != ''`).run(old);
+    if (r.changes) console.log(`${green}[MIGRATION]${reset} Kept message logging on for ${r.changes} server(s) already using it`);
+} catch (err) { console.log(`${yellow}[MIGRATION]${reset} log_events default: ${err.message}`); }
+
 // Only a subscription ARCHON paused itself may be resumed on return. A customer who paused their own
 // from the Dodo portal, and whose server ARCHON then left and rejoined, would otherwise be put back on
 // billing without ever asking for it.

@@ -87,5 +87,12 @@
   "ignored_line": "不跟踪：{list}",
   "ignored_none": "所有频道都会被跟踪",
   "ignore_saved": "已保存。不跟踪：{list}",
-  "ignore_saved_none": "已保存。所有频道重新被跟踪。"
+  "ignore_saved_none": "已保存。所有频道重新被跟踪。",
+  "msgask_title": "需要我记录被删除和被编辑的消息吗？",
+  "msgask_body": "刚才有人删除了一条消息。我可以在这里记下它的内容、作者和所在频道——许多服务器依靠这个来应对发出后几秒就删除的诈骗链接，或者发完就否认的辱骂。\n\n但这也意味着你的管理组能读到成员主动收回的消息。这该由你决定，而不是我：在你回答之前，不会记录任何内容。",
+  "msgask_both": "删除和编辑",
+  "msgask_del": "仅删除",
+  "msgask_no": "都不要",
+  "msgask_saved": "已保存：{list}。你随时可以在 `/channels` 中更改。",
+  "msgask_none": "不会记录任何内容。在 Discord 中手动执行的封禁和踢出仍会记录——那是管理操作，不是成员消息。你可以在 `/channels` 中开启消息记录。"
 }
