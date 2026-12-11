@@ -38,5 +38,7 @@
   "statusActiveValue": "Actif",
   "statusInactiveValue": "Inactif",
   "daysLabel": "jours",
-  "grantedTitle": "Premium Accordé"
+  "grantedTitle": "Premium Accordé",
+  "grantBadId": "`{value}` n'est pas un identifiant de serveur. Clic droit sur le serveur dans Discord puis « Copier l'identifiant du serveur » — 17 à 20 chiffres. Un nom enregistré ici ne donnerait le premium à personne, toutes les lectures se font par identifiant.",
+  "grantNotIn": "ARCHON n'est pas dans `{guild}`. Le premium est quand même enregistré, et s'appliquera dès qu'ARCHON sera ajouté."
 }

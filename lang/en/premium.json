@@ -38,5 +38,7 @@
   "statusActiveValue": "Active",
   "statusInactiveValue": "Inactive",
   "daysLabel": "days",
-  "grantedTitle": "Premium Granted"
+  "grantedTitle": "Premium Granted",
+  "grantBadId": "`{value}` is not a server id. Right-click the server in Discord and pick \"Copy Server ID\" — it is 17 to 20 digits. A name saved here would give premium to nobody, since every lookup goes by id.",
+  "grantNotIn": "ARCHON is not in `{guild}`. Premium is saved anyway, and will apply the moment ARCHON is added."
 }

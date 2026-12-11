@@ -38,5 +38,7 @@
   "statusActiveValue": "已激活",
   "statusInactiveValue": "未激活",
   "daysLabel": "天",
-  "grantedTitle": "已授予 Premium"
+  "grantedTitle": "已授予 Premium",
+  "grantBadId": "`{value}` 不是服务器 ID。在 Discord 中右键点击服务器并选择「复制服务器 ID」——它是 17 到 20 位数字。这里保存名称不会给任何人开通高级版，因为所有查询都按 ID 进行。",
+  "grantNotIn": "ARCHON 不在 `{guild}` 中。高级版仍会保存，并在 ARCHON 被添加后立即生效。"
 }

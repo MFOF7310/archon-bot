@@ -149,14 +149,21 @@ module.exports = {
 
         if (sub === 'grant') {
             if (interaction.user.id !== process.env.OWNER_ID) return interaction.reply({ content: pt('ownerOnly', lang), flags: 64 });
-            const targetGid = interaction.options.getString('guild');
+            const targetGid = (interaction.options.getString('guild') || '').trim();
+            // Whatever was typed went straight into premium.guild_id, and every premium lookup goes by id.
+            // A server name typed here saved a row that matched nothing: the server never got its premium,
+            // nothing said so, and the row sat in the table looking like a paying customer.
+            if (!/^\d{17,20}$/.test(targetGid)) {
+                return interaction.reply({ content: pt('grantBadId', lang, { value: targetGid.slice(0, 60) || '—' }), flags: 64 });
+            }
             const days = interaction.options.getInteger('days');
             const expiresAt = days === 0 ? null : Math.floor(Date.now() / 1000) + (days * 86400);
             db.prepare('INSERT OR REPLACE INTO premium (guild_id, expires_at, plan, payment_method, activated_by) VALUES (?,?,?,?,?)')
                 .run(targetGid, expiresAt, days === 0 ? 'lifetime' : 'monthly', 'manual', interaction.user.id);
             const daysTxt = days === 0 ? pt('lifetime', lang) : `${days} ${pt('daysLabel', lang)}`;
+            const known = interaction.client.guilds.cache.get(targetGid);
             const c = new ContainerBuilder().setAccentColor(0x2ecc71);
-            c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${em('ic_ok', '✅')} ${pt('grantedTitle', lang)}\n\n${pt('granted', lang, { guild: targetGid, days: daysTxt })}`));
+            c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${em('ic_ok', '✅')} ${pt('grantedTitle', lang)}\n\n${pt('granted', lang, { guild: known?.name || targetGid, days: daysTxt })}${known ? '' : `\n\n${em('ic_warn', '⚠️')} ${pt('grantNotIn', lang, { guild: targetGid })}`}`));
             c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ARCHON CG-223 • BAMAKO_223 🇲🇱`));
             return interaction.reply({ components: [c], flags: MessageFlags.IsComponentsV2 | 64 });
         }
