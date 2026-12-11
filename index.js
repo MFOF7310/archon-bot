@@ -828,6 +828,17 @@ try {
         console.log(`${green}[MIGRATION]${reset} Added premium_sessions.kind (checkout / subscription)`);
     }
 } catch (err) { console.log(`${yellow}[MIGRATION]${reset} premium_sessions.kind: ${err.message}`); }
+// Only a subscription ARCHON paused itself may be resumed on return. A customer who paused their own
+// from the Dodo portal, and whose server ARCHON then left and rejoined, would otherwise be put back on
+// billing without ever asking for it.
+try {
+    db.prepare('CREATE TABLE IF NOT EXISTS guild_departures (guild_id TEXT PRIMARY KEY, left_at INTEGER)').run();
+    const depCols = db.prepare("PRAGMA table_info(guild_departures)").all().map(c => c.name);
+    if (!depCols.includes('paused_by_us')) {
+        db.exec("ALTER TABLE guild_departures ADD COLUMN paused_by_us INTEGER");
+        console.log(`${green}[MIGRATION]${reset} Added guild_departures.paused_by_us`);
+    }
+} catch (err) { console.log(`${yellow}[MIGRATION]${reset} guild_departures.paused_by_us: ${err.message}`); }
 try {
     const premCols = db.prepare("PRAGMA table_info(premium)").all().map(c => c.name);
     if (!premCols.includes('subscription_id')) {
@@ -3722,17 +3733,26 @@ safeOn(Events.AutoModerationActionExecution, (execution) => require('./lib/nativ
 safeOn(Events.GuildCreate, async (guild) => {
     try {
         // Back within the 7 days its data is kept? Then the welcome says "nothing to redo" instead of the setup steps
-        let cameBack = false;
-        try { ensureDepartures(); cameBack = !!db.prepare('SELECT 1 FROM guild_departures WHERE guild_id = ?').get(guild.id); } catch (_) {}
+        let cameBack = false, weHadPaused = false;
+        try {
+            ensureDepartures();
+            const dep = db.prepare('SELECT paused_by_us FROM guild_departures WHERE guild_id = ?').get(guild.id);
+            cameBack = !!dep;
+            weHadPaused = dep?.paused_by_us === 1;
+        } catch (_) {}
         try { ensureDepartures(); db.prepare('DELETE FROM guild_departures WHERE guild_id = ?').run(guild.id); } catch (_) {}
         try { ensureGuildHistory(); db.prepare('DELETE FROM guild_history WHERE guild_id = ?').run(guild.id); } catch (_) {}
         try { recordArrival(guild); } catch (e) { console.error('[ARRIVAL]', e.message); }
         // The subscription was paused when ARCHON left (GuildDelete). Coming back resumes it, so a removal
         // that turned out to be a mistake costs the customer nothing and asks nothing of them.
-        if (cameBack) {
+        // Resumed whether or not the paid days ran out in the meantime: a server kicked on day 25 of its
+        // month, back on day 31, used to find itself on the free tier with a subscription stuck on pause.
+        // Resuming puts it back exactly where it was, and Dodo's next invoice extends the premium.
+        // Only a pause ARCHON performed is undone — see paused_by_us.
+        if (cameBack && weHadPaused) {
             try {
                 const dodo = require('./lib/dodo-subscription');
-                if (require('./plugins/premium.js').isPremium(db, guild.id) && dodo.billedByDodo(db, guild.id)) {
+                if (dodo.hasDodoSubscription(db, guild.id)) {
                     const r = await dodo.resume(db, guild.id);
                     console.log(`[PREMIUM] ${guild.name} is back → subscription ${r.ok ? 'resumed' : 'NOT resumed: ' + r.why}`);
                 }
@@ -3769,6 +3789,10 @@ safeOn(Events.GuildCreate, async (guild) => {
 // GUILD_GRACE_V1 — keep data 7 days after a kick, purge later
 const GRACE_MS = 7 * 24 * 3600 * 1000;
 const ensureDepartures = () => db.prepare('CREATE TABLE IF NOT EXISTS guild_departures (guild_id TEXT PRIMARY KEY, left_at INTEGER)').run();
+// The pause happens before the departure row is written, so the answer waits here for the few lines in
+// between. Only a subscription in this set is resumed when ARCHON is invited back.
+const oursToResume = new Set();
+const pausedByUs = (id) => oursToResume.add(String(id));
 const PURGE_SQL = [
     'DELETE FROM scrim_signups WHERE scrim_id IN (SELECT id FROM scrims WHERE guild_id = ?)',
     ...['scrims', 'member_builds', 'clan_wars', 'server_settings', 'users', 'warnings', 'moderation_logs',
@@ -3840,6 +3864,7 @@ safeOn(Events.GuildDelete, async (guild) => {
                 console.log(`[PREMIUM] ${guild.name} left with premium from a code — no subscription to pause`);
             } else {
                 const r = await dodo.pause(db, guild.id);
+                if (r.ok) pausedByUs(guild.id);
                 console.log(`[PREMIUM] ${guild.name} left with premium active → subscription ${r.ok ? 'paused' : 'NOT paused: ' + r.why}`);
             }
         }
@@ -3847,7 +3872,7 @@ safeOn(Events.GuildDelete, async (guild) => {
 
     try {
         ensureDepartures();
-        db.prepare('INSERT OR REPLACE INTO guild_departures (guild_id, left_at) VALUES (?, ?)').run(guild.id, Date.now());
+        db.prepare('INSERT OR REPLACE INTO guild_departures (guild_id, left_at, paused_by_us) VALUES (?, ?, ?)').run(guild.id, Date.now(), oursToResume.delete(guild.id) ? 1 : 0);
         client.settings.delete(guild.id);
         if (client.userDataCache) {
             for (const [k] of client.userDataCache) if (k.endsWith(`:${guild.id}`)) client.userDataCache.delete(k);
@@ -3872,8 +3897,13 @@ setInterval(() => {
             // meantime. It is cancelled here, with the data, because once the settings and levels are gone
             // there is nothing left to resume into: coming back later is a fresh setup, and a fresh
             // subscription. One left paused for ever would only sit forgotten in someone's account.
+            // isPremium() used to guard this, which skipped the cancel in the one case it was written for:
+            // a subscription paused on leaving stops renewing, so the paid days run out during the 7 days
+            // and the row reads as expired exactly when the purge comes round. The subscription then sat
+            // paused in the customer's account for ever. What matters here is whether Dodo still holds a
+            // subscription for this server, not whether the premium is current.
             const dodo = require('./lib/dodo-subscription');
-            if (require('./plugins/premium.js').isPremium(db, guild_id) && dodo.billedByDodo(db, guild_id)) {
+            if (dodo.hasDodoSubscription(db, guild_id)) {
                 dodo.cancel(db, guild_id)
                     .then((r) => console.log(`[PREMIUM] ${guild_id} gone for good → subscription ${r.ok ? 'cancelled' : 'NOT cancelled: ' + r.why}`))
                     .catch((e) => console.error('[PREMIUM] cancel at purge:', e.message));
