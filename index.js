@@ -4289,10 +4289,32 @@ apiApp.post('/api/webhooks/dodo', async (req, res) => {
 
         // A subscription that ends on its own, or goes unpaid, used to leave the premium row untouched: the
         // server kept every paid feature with nobody paying for it. Same treatment as a cancellation.
-        if (eventType === 'subscription.expired' || eventType === 'subscription.on_hold') {
+        // on_hold after a failed renewal is a real end: Dodo sends subscription.past_due first and only
+        // moves to on_hold once its own grace period has run out. But pausing a subscription also raises a
+        // pause invoice, and an unpaid one puts the subscription on_hold too — so ARCHON's own pause, when
+        // ARCHON is removed from a server, can come back as this event. Deleting the premium row there used
+        // to cost the customer twice: the days they had already paid for, and the resume on return, which
+        // only runs while the row says they are premium. A server inside its 7-day grace keeps its row; the
+        // purge cancels and deletes it at the end of the grace if ARCHON is still not back.
+        if (eventType === 'subscription.on_hold') {
+            if (guildId) {
+                let leaving = false;
+                try { leaving = !!db.prepare('SELECT 1 FROM guild_departures WHERE guild_id = ?').get(String(guildId)); } catch (_) {}
+                if (leaving) {
+                    console.log(`[DODO] on_hold for guild ${guildId} while it sits in the 7-day grace — ARCHON's own pause settling, premium row kept`);
+                } else {
+                    db.prepare('DELETE FROM premium WHERE guild_id = ?').run(guildId);
+                    console.log(`[DODO] premium ended for guild ${guildId} (on_hold: renewal failed and Dodo's grace ran out)`);
+                }
+            }
+            return res.status(200).send('ok');
+        }
+
+        // The end of the contract itself. Nothing to come back to, whether ARCHON is in the server or not.
+        if (eventType === 'subscription.expired') {
             if (guildId) {
                 db.prepare('DELETE FROM premium WHERE guild_id = ?').run(guildId);
-                console.log(`[DODO] premium ended for guild ${guildId} (${eventType})`);
+                console.log(`[DODO] premium ended for guild ${guildId} (expired)`);
             }
             return res.status(200).send('ok');
         }
@@ -4304,6 +4326,22 @@ apiApp.post('/api/webhooks/dodo', async (req, res) => {
             return res.status(200).send('ok');
         }
 
+        // Dodo: "A renewal fails and the grace period opens; the customer keeps access until the deadline.
+        // The payload includes past_due_ends_at." Premium is kept to that deadline — Dodo is still retrying,
+        // and cutting the service off over one card hiccup is how a customer leaves for good.
+        if (eventType === 'subscription.past_due') {
+            if (guildId) {
+                const ends = Date.parse(event.data?.past_due_ends_at || '');
+                const until = Number.isFinite(ends) ? Math.floor(ends / 1000) : Math.floor(Date.now()/1000) + (7 * 86400);
+                const row = db.prepare('SELECT expires_at FROM premium WHERE guild_id = ?').get(String(guildId));
+                if (row && row.expires_at && row.expires_at < until) {
+                    db.prepare('UPDATE premium SET expires_at = ? WHERE guild_id = ?').run(until, String(guildId));
+                }
+                console.log(`[DODO] renewal failed for guild ${guildId} — Dodo is retrying until ${new Date(until*1000).toISOString()}, premium kept`);
+            }
+            return res.status(200).send('ok');
+        }
+
         if (eventType === 'subscription.failed') {
             if (guildId) {
                 // Grace period: 7 days before removing premium on a failed payment
@@ -4312,8 +4350,9 @@ apiApp.post('/api/webhooks/dodo', async (req, res) => {
                 const graceExpiry = Math.floor(Date.now()/1000) + (GRACE_DAYS * 86400);
                 const row = db.prepare('SELECT expires_at FROM premium WHERE guild_id = ?').get(guildId);
                 if (row && (!row.expires_at || row.expires_at > Math.floor(Date.now()/1000))) {
-                    // Still active — set expiry to grace period if it would expire sooner
-                    if (!row.expires_at || row.expires_at > graceExpiry) {
+                    // expires_at NULL means lifetime. The old test read that as "expires later than the
+                    // grace" and stamped a 7-day date on it, which turned lifetime premium into a week.
+                    if (row.expires_at && row.expires_at > graceExpiry) {
                         db.prepare('UPDATE premium SET expires_at = ? WHERE guild_id = ?').run(graceExpiry, guildId);
                     }
                     console.log(`[DODO] ⚠️ Payment failed for guild ${guildId} — grace period until ${new Date(graceExpiry*1000).toISOString()}`);
