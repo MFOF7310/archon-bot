@@ -4556,6 +4556,32 @@ apiApp.get('/api/premium/checkout-url', requireAdmin, async (req, res) => {
         const apiKey = process.env.DODO_API_KEY || '';
         if (!productId || !apiKey) return res.json({ url: null });
 
+        // Two ways a customer ended up paying for nothing, both of them starting here.
+        //
+        // A second subscription: the Subscribe button stays on the page while premium is not lifetime, so a
+        // paying server could buy again — to switch monthly to yearly, or just by curiosity. Dodo happily
+        // opens a second subscription; the premium table keeps one row, so a pause or a cancel only ever
+        // reached the newer one and the older kept charging. Changing plan belongs in the Dodo portal,
+        // where the old subscription is replaced rather than stacked.
+        //
+        // A subscription with no bot: /premium/<id> opened by hand for a server ARCHON is not in. The
+        // payment goes through, no departure is ever recorded for a server we were never in, so nothing
+        // can pause it.
+        if (!guildId || !client.guilds.cache.has(String(guildId))) {
+            console.warn(`[DODO] checkout refused: ARCHON is not in guild ${guildId || '(none given)'}`);
+            return res.json({ url: null, sessionId: null, error: 'bot_not_in_server' });
+        }
+        try {
+            const row = db.prepare('SELECT subscription_id, payment_method FROM premium WHERE guild_id = ?').get(String(guildId));
+            const live = row?.payment_method === 'dodo'
+                && (row?.subscription_id || require('./lib/dodo-subscription').subscriptionIdOf(db, guildId))
+                && require('./plugins/premium.js').isPremium(db, String(guildId));
+            if (live) {
+                console.warn(`[DODO] checkout refused: guild ${guildId} already has a live subscription`);
+                return res.json({ url: null, sessionId: null, error: 'already_subscribed' });
+            }
+        } catch (e) { console.error('[DODO] checkout guard:', e.message); }
+
         const baseApi = 'https://live.dodopayments.com';
 
         const response = await fetch(`${baseApi}/checkouts`, {
