@@ -815,6 +815,27 @@ try {
     console.log(`${yellow}[MIGRATION]${reset} lydia_conversations check: ${err.message}`);
 }
 
+// ================= MIGRATE: tell a checkout session from a subscription id =================
+// premium_sessions holds two different things under one column: the checkout session written by the
+// dashboard before payment, and the subscription id written by the webhook after it. subscriptionIdOf()
+// took the most recent row, so an abandoned checkout on a paying server hid the real subscription and
+// every pause or cancel went to an id Dodo does not know. Rows written from now on say which they are,
+// and the subscription id also lands in the premium row, where it belongs.
+try {
+    const sessCols = db.prepare("PRAGMA table_info(premium_sessions)").all().map(c => c.name);
+    if (!sessCols.includes('kind')) {
+        db.exec("ALTER TABLE premium_sessions ADD COLUMN kind TEXT");
+        console.log(`${green}[MIGRATION]${reset} Added premium_sessions.kind (checkout / subscription)`);
+    }
+} catch (err) { console.log(`${yellow}[MIGRATION]${reset} premium_sessions.kind: ${err.message}`); }
+try {
+    const premCols = db.prepare("PRAGMA table_info(premium)").all().map(c => c.name);
+    if (!premCols.includes('subscription_id')) {
+        db.exec("ALTER TABLE premium ADD COLUMN subscription_id TEXT");
+        console.log(`${green}[MIGRATION]${reset} Added premium.subscription_id`);
+    }
+} catch (err) { console.log(`${yellow}[MIGRATION]${reset} premium.subscription_id: ${err.message}`); }
+
 // Two columns existed for the level-up channel; the bot only posts to levelup_channel. A channel saved in the other one is carried over once.
 try {
     const n = db.prepare("UPDATE server_settings SET levelup_channel = level_channel WHERE (levelup_channel IS NULL OR levelup_channel = '') AND level_channel IS NOT NULL AND level_channel != ''").run().changes;
@@ -4209,13 +4230,17 @@ apiApp.post('/api/webhooks/dodo', async (req, res) => {
             const pid = event.data?.product_id || event.data?.product_cart?.[0]?.product_id || '';
             const yearly = event.data?.metadata?.plan === 'yearly' || (!!process.env.DODO_PRODUCT_ID_YEARLY && pid === process.env.DODO_PRODUCT_ID_YEARLY);
             const planName = yearly ? 'yearly' : 'monthly';
-            const _cur = db.prepare('SELECT expires_at FROM premium WHERE guild_id = ?').get(String(guildId));
+            const _cur = db.prepare('SELECT expires_at, subscription_id FROM premium WHERE guild_id = ?').get(String(guildId));
             if (_cur && _cur.expires_at === null) { console.log(`[DODO] Guild ${guildId} has lifetime premium — ${eventType} logged, row unchanged`); return res.json({ received: true }); }
             const expiresAt = Math.max(_cur?.expires_at || 0, Math.floor(Date.now()/1000) + ((yearly ? 365 : 30) * 86400));
-            db.prepare('INSERT OR REPLACE INTO premium (guild_id, expires_at, plan, payment_method, transaction_id, activated_by) VALUES (?,?,?,?,?,?)').run(
-                guildId, expiresAt, planName, 'dodo', event.data?.payment_id || 'dodo', email || 'dodo'
+            db.prepare('INSERT OR REPLACE INTO premium (guild_id, expires_at, plan, payment_method, transaction_id, activated_by, subscription_id) VALUES (?,?,?,?,?,?,?)').run(
+                guildId, expiresAt, planName, 'dodo', event.data?.payment_id || 'dodo', email || 'dodo',
+                event.data?.subscription_id || _cur?.subscription_id || null
             );
-            if (event.data?.subscription_id) db.prepare('INSERT OR REPLACE INTO premium_sessions (session_id, guild_id, created_at) VALUES (?,?,?)').run(event.data.subscription_id, String(guildId), Math.floor(Date.now()/1000));
+            if (event.data?.subscription_id) {
+                db.prepare('INSERT OR REPLACE INTO premium_sessions (session_id, guild_id, created_at, kind) VALUES (?,?,?,?)').run(event.data.subscription_id, String(guildId), Math.floor(Date.now()/1000), 'subscription');
+                try { db.prepare('UPDATE premium SET subscription_id = ? WHERE guild_id = ?').run(event.data.subscription_id, String(guildId)); } catch (_) {}
+            }
             console.log(`[DODO] ✅ Premium activated for guild ${guildId} (${planName}, ${eventType})`);
 
             // DM guild owner
@@ -4465,10 +4490,11 @@ apiApp.post('/api/premium/store-session', requireAdmin, (req, res) => {
         if (!guildId || !checkoutSessionId) {
             return res.status(400).json({ ok: false, error: 'Missing guildId or checkoutSessionId' });
         }
-        db.prepare('INSERT OR REPLACE INTO premium_sessions (session_id, guild_id, created_at) VALUES (?, ?, ?)').run(
+        db.prepare('INSERT OR REPLACE INTO premium_sessions (session_id, guild_id, created_at, kind) VALUES (?, ?, ?, ?)').run(
             checkoutSessionId,
             guildId,
-            Math.floor(Date.now() / 1000)
+            Math.floor(Date.now() / 1000),
+            'checkout'          // not a subscription id: see subscriptionIdOf() in lib/dodo-subscription.js
         );
         console.log(`[DODO STORE-SESSION] ✅ Stored: ${checkoutSessionId} → guild ${guildId}`);
         console.log('[DODO STORE-SESSION] DB verification:', db.prepare('SELECT * FROM premium_sessions WHERE session_id = ?').get(checkoutSessionId));
