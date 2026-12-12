@@ -32,5 +32,11 @@
   "vs": "contre",
   "remind_kept": "Ton rappel reste actif.",
   "remind_blocked": "Rappel activé, mais je ne peux pas t'écrire en privé : tes messages privés sont fermés pour ce serveur. Ouvre-les dans les paramètres du serveur, sinon je te mentionnerai ici.",
-  "remind_fallback": "Je n'ai pas pu joindre ces joueurs en privé, alors les voici :"
+  "remind_fallback": "Je n'ai pas pu joindre ces joueurs en privé, alors les voici :",
+  "tz_unset": "À savoir : aucun fuseau horaire n'est réglé sur ce serveur, j'ai donc lu ton heure en UTC. Si ce n'est pas ce que tu voulais, règle-le dans le tableau de bord, onglet Général, puis modifie ce scrim.",
+  "edit_done": "Scrim modifié. Tous les inscrits y sont toujours.",
+  "edit_nothing": "Rien à changer — donne-moi au moins un champ à modifier.",
+  "not_yours": "Seul celui qui a ouvert ce scrim, ou un admin, peut le modifier.",
+  "no_scrim": "Je ne trouve aucun scrim avec ce numéro.",
+  "create_denied": "Il te faut « Gérer les événements » (ou « Gérer le serveur ») pour programmer un scrim. Un admin peut l'accorder à tes capitaines dans Paramètres du serveur > Rôles."
 }

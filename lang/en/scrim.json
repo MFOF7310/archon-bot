@@ -32,5 +32,11 @@
   "vs": "vs",
   "remind_kept": "Your reminder is still on.",
   "remind_blocked": "Reminder set, but I can't send you a DM: your private messages are closed for this server. Open them in the server settings, or I'll mention you in this channel instead.",
-  "remind_fallback": "Couldn't reach these players by DM, so here they are:"
+  "remind_fallback": "Couldn't reach these players by DM, so here they are:",
+  "tz_unset": "Heads up: this server has no timezone set, so I read your time as UTC. If that is not what you meant, set it in the dashboard under General, then edit this scrim.",
+  "edit_done": "Scrim updated. Everyone who had signed up is still on it.",
+  "edit_nothing": "Nothing to change — give me at least one field to update.",
+  "not_yours": "Only the person who opened this scrim, or an admin, can change it.",
+  "no_scrim": "I can't find a scrim with that number.",
+  "create_denied": "You need Manage Events (or Manage Server) to schedule a scrim. A server admin can grant it to your captains in Server Settings > Roles."
 }
