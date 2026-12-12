@@ -248,8 +248,15 @@ async function handleScrimButton(interaction, client) {
     }
 
     if (existing?.status === choice) {
-        db.prepare('DELETE FROM scrim_signups WHERE scrim_id = ? AND user_id = ?').run(scrimId, uid);
-        note = T('response_removed', lang);
+        // Taking an answer back is not giving up the reminder: they are two separate things, and deleting
+        // the whole row silently cancelled a DM the player had asked for, with nothing saying so.
+        if (existing.remind === 1) {
+            db.prepare("UPDATE scrim_signups SET status = 'remind' WHERE scrim_id = ? AND user_id = ?").run(scrimId, uid);
+            note = `${T('response_removed', lang)} ${T('remind_kept', lang)}`;
+        } else {
+            db.prepare('DELETE FROM scrim_signups WHERE scrim_id = ? AND user_id = ?').run(scrimId, uid);
+            note = T('response_removed', lang);
+        }
     } else {
         db.prepare(
             `INSERT INTO scrim_signups (scrim_id, user_id, status, signed_at) VALUES (?, ?, ?, strftime('%s','now'))

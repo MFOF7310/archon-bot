@@ -29,5 +29,6 @@
   "bench": "Bench",
   "scrim_full": "The team is full. You're on the bench — I'll move you up if a slot frees.",
   "lobby": "Lobby",
-  "vs": "vs"
+  "vs": "vs",
+  "remind_kept": "Your reminder is still on."
 }

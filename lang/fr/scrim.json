@@ -29,5 +29,6 @@
   "bench": "Remplaçants",
   "scrim_full": "L'équipe est complète. Tu es remplaçant — je te fais monter si une place se libère.",
   "lobby": "Lobby",
-  "vs": "contre"
+  "vs": "contre",
+  "remind_kept": "Ton rappel reste actif."
 }
