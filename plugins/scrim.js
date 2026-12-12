@@ -66,7 +66,9 @@ function getSignups(db, scrimId) {
 
 // ================= V2 CARD BUILDER =================
 function buildScrimCard(scrim, signups, guild, client, disabled = false, lang = 'en') {
-    const { yes, maybe, no } = signups;
+    // Defaults rather than a bare destructure: a caller that builds this object by hand is easy to forget
+    // when a list is added, and the card is the one place a missing key becomes a crash in front of a user.
+    const { yes = [], maybe = [], no = [] } = signups || {};
     const isClosed = scrim.status === 'cancelled' || disabled;
     const slots = Math.max(1, Math.min(20, scrim.slots || 5));
     const taken = Math.min(yes.length, slots);
@@ -354,7 +356,7 @@ module.exports = {
                 interaction.user.id
             );
             const scrim = db.prepare('SELECT * FROM scrims WHERE id = ?').get(info.lastInsertRowid);
-            const card = buildScrimCard(scrim, { yes: [], no: [] }, interaction.guild, client, false, lang);
+            const card = buildScrimCard(scrim, { yes: [], maybe: [], no: [], remind: [] }, interaction.guild, client, false, lang);
             const msg = await interaction.editReply(card);
             db.prepare('UPDATE scrims SET message_id = ? WHERE id = ?').run(msg.id, scrim.id);
             return;
