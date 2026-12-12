@@ -38,5 +38,18 @@
   "edit_nothing": "Rien à changer — donne-moi au moins un champ à modifier.",
   "not_yours": "Seul celui qui a ouvert ce scrim, ou un admin, peut le modifier.",
   "no_scrim": "Je ne trouve aucun scrim avec ce numéro.",
-  "create_denied": "Il te faut « Gérer les événements » (ou « Gérer le serveur ») pour programmer un scrim. Un admin peut l'accorder à tes capitaines dans Paramètres du serveur > Rôles."
+  "create_denied": "Il te faut « Gérer les événements » (ou « Gérer le serveur ») pour programmer un scrim. Un admin peut l'accorder à tes capitaines dans Paramètres du serveur > Rôles.",
+  "btn_result": "Enregistrer le résultat",
+  "result_modal": "Ça a donné quoi ?",
+  "result_score": "Ton score en premier (ex : 3-1)",
+  "result_note": "Quelque chose à retenir (facultatif)",
+  "result_bad": "Je n'ai pas pu lire ce score. Écris-le en deux nombres, le tien d'abord : 3-1.",
+  "result_saved": "Résultat enregistré. Il compte maintenant dans /war stats et /war history.",
+  "result_done": "Résultat",
+  "won": "Victoire",
+  "lost": "Défaite",
+  "drew": "Match nul",
+  "head_to_head": "Face à {team} : {w}V · {l}D · {d}N en {n} rencontre(s)",
+  "result_exists": "Ce scrim a déjà un résultat. Utilise /war delete pour le retirer d'abord.",
+  "result_who": "Seul celui qui a ouvert ce scrim, ou un admin, peut enregistrer le résultat."
 }

@@ -38,5 +38,18 @@
   "edit_nothing": "没有要改的内容——至少给我一个字段。",
   "not_yours": "只有发起这场 scrim 的人或管理员才能修改。",
   "no_scrim": "找不到这个编号的 scrim。",
-  "create_denied": "你需要「管理活动」（或「管理服务器」）权限才能安排 scrim。管理员可以在服务器设置 > 身份组中授予队长。"
+  "create_denied": "你需要「管理活动」（或「管理服务器」）权限才能安排 scrim。管理员可以在服务器设置 > 身份组中授予队长。",
+  "btn_result": "记录结果",
+  "result_modal": "打得怎么样？",
+  "result_score": "先写你的比分（例：3-1）",
+  "result_note": "值得记下的内容（可选）",
+  "result_bad": "看不懂这个比分。请写成两个数字，你的在前：3-1。",
+  "result_saved": "结果已保存，现在计入 /war stats 和 /war history。",
+  "result_done": "结果",
+  "won": "胜",
+  "lost": "负",
+  "drew": "平",
+  "head_to_head": "对阵 {team}：{w}胜 · {l}负 · {d}平，共 {n} 场",
+  "result_exists": "这场 scrim 已有结果。请先用 /war delete 删除。",
+  "result_who": "只有发起这场 scrim 的人或管理员才能记录结果。"
 }

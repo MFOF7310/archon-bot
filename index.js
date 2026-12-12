@@ -3570,6 +3570,13 @@ safeOn(Events.InteractionCreate, async (interaction) => {
         return require('./plugins/meta.js').handleComponent(interaction, client).catch(e => console.error('[META] component:', e.message));
     }
 
+    // The result form comes back as a modal submit, not a button, so it needs its own line here.
+    if (interaction.isModalSubmit() && interaction.customId.startsWith('scrim_resmodal_')) {
+        try { await require('./plugins/scrim.js').handleResultModal(interaction, client); }
+        catch (e) { console.error('[SCRIM] result modal:', e.message); }
+        return;
+    }
+
     if (interaction.isButton() && interaction.customId.startsWith('scrim_')) {
         try {
             const scrimPlugin = require('./plugins/scrim.js');

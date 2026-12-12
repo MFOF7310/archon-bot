@@ -1,4 +1,4 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize } = require('discord.js');
+const { EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const EMOJIS = require('../config/emojis');
 const { resolveEmoji } = require('../lib/emoji-resolver');
@@ -52,6 +52,7 @@ function ensureColumns(db) {
     add('scrims', 'opponent', 'TEXT');
     add('scrims', 'captain_id', 'TEXT');      // whoever opened it, unless it is handed over
     add('scrim_signups', 'remind', 'INTEGER');// asked for a DM before the start, rather than a ping for everyone
+    add('scrims', 'war_id', 'INTEGER');       // the clan_wars row this scrim produced, once it has been played
     readyDb = db;
 }
 
@@ -135,6 +136,32 @@ function buildScrimCard(scrim, signups, guild, client, disabled = false, lang = 
     c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
         `-# Scrim #${scrim.id}${captain ? ` · ${T('opened_by', lang, { user: `<@${captain}>` })}` : ''}`));
 
+    // Played and recorded: the card stops asking who is coming and says how it went, with the running record
+    // against that team underneath. The scrim stays where it was posted, so the result is in the thread of
+    // the match rather than in a separate history nobody opens.
+    const war = scrim.war_id && client?.db
+        ? (() => { try { return client.db.prepare('SELECT * FROM clan_wars WHERE id = ?').get(scrim.war_id); } catch { return null; } })()
+        : null;
+    if (war) {
+        const label = war.result === 'win' ? T('won', lang) : war.result === 'loss' ? T('lost', lang) : T('drew', lang);
+        c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+        let txt = `**${T('result_done', lang)} · ${label}${war.score ? ` ${war.score}` : ''}**`;
+        const h = client?.db ? headToHead(client.db, scrim.guild_id, war.opponent) : null;
+        if (h) txt += `\n-# ${T('head_to_head', lang, { team: war.opponent, w: h.w, l: h.l, d: h.d, n: h.n })}`;
+        if (war.note) txt += `\n> ${war.note}`.slice(0, 500);
+        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(txt));
+    }
+
+    if (client && war) return { components: [c], flags: MessageFlags.IsComponentsV2 };
+
+    // Played but no result yet: the signup buttons are spent, so the card offers the one thing left to do.
+    if (client && scrim.status === 'done') {
+        c.addActionRowComponents(new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId(`scrim_result_${scrim.id}`).setLabel(T('btn_result', lang)).setStyle(ButtonStyle.Primary),
+        ));
+        return { components: [c], flags: MessageFlags.IsComponentsV2 };
+    }
+
     if (client) {
         const checkEm = resolveEmoji('small_check', guild) || em('ic_ok', '✅');
         const crossEm = resolveEmoji('small_cross', guild) || em('ic_off', '❌');
@@ -152,6 +179,31 @@ function buildScrimCard(scrim, signups, guild, client, disabled = false, lang = 
     }
 
     return { components: [c], flags: MessageFlags.IsComponentsV2 };
+}
+
+// Discord modals take text inputs and nothing else, so there is no win/loss/draw picker to offer. One field
+// is enough: the two numbers say which it was. Yours first, which the label states in so many words.
+function readScore(raw) {
+    const m = /^\s*(\d{1,3})\s*[-–:/ ]\s*(\d{1,3})\s*$/.exec(String(raw || ''));
+    if (!m) return null;
+    const us = Number(m[1]), them = Number(m[2]);
+    return { score: `${us}-${them}`, result: us > them ? 'win' : us < them ? 'loss' : 'draw' };
+}
+
+// The record against one team, read straight from clan_wars. /war already owns that table, so a result
+// saved here shows up in /war stats and /war history with nothing extra wired.
+function headToHead(db, guildId, opponent) {
+    if (!opponent) return null;
+    try {
+        const rows = db.prepare('SELECT result FROM clan_wars WHERE guild_id = ? AND lower(opponent) = lower(?)').all(guildId, opponent);
+        if (!rows.length) return null;
+        return {
+            n: rows.length,
+            w: rows.filter(r => r.result === 'win').length,
+            l: rows.filter(r => r.result === 'loss').length,
+            d: rows.filter(r => r.result === 'draw').length,
+        };
+    } catch { return null; }
 }
 
 // ================= REFRESH =================
@@ -227,6 +279,10 @@ function startScrimReminders(client) {
 // ================= BUTTON HANDLER =================
 async function handleScrimButton(interaction, client) {
     const db = client.db;
+    // The result button opens a form, so it leaves before the signup logic below.
+    const r = /^scrim_result_(\d+)$/.exec(interaction.customId);
+    if (r) return openResultModal(interaction, client, Number(r[1]));
+
     const m = /^scrim_(yes|maybe|no|remind)_(\d+)$/.exec(interaction.customId);
     if (!m) return;
     const [, choice, idStr] = m;
@@ -298,6 +354,52 @@ async function handleScrimButton(interaction, client) {
     await interaction.deferUpdate().catch(() => {});
     await refreshScrimMessage(client, scrim);
     await interaction.followUp({ content: note, flags: MessageFlags.Ephemeral }).catch(() => {});
+}
+
+async function openResultModal(interaction, client, scrimId) {
+    const db = client.db;
+    const lang = pickLang(client, interaction.guildId, interaction.user.id);
+    const scrim = db.prepare('SELECT * FROM scrims WHERE id = ?').get(scrimId);
+    if (!scrim) return interaction.reply({ content: T('no_scrim', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+    if (scrim.war_id) return interaction.reply({ content: T('result_exists', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+    const isAdmin = require('../lib/access').can(interaction.member, 'settings').ok;
+    if (!isAdmin && scrim.captain_id !== interaction.user.id && scrim.created_by !== interaction.user.id) {
+        return interaction.reply({ content: T('result_who', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+    }
+    const modal = new ModalBuilder().setCustomId(`scrim_resmodal_${scrimId}`).setTitle(T('result_modal', lang).slice(0, 45));
+    modal.addComponents(
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('score')
+            .setLabel(T('result_score', lang).slice(0, 45)).setStyle(TextInputStyle.Short).setPlaceholder('3-1').setRequired(true).setMaxLength(9)),
+        new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('note')
+            .setLabel(T('result_note', lang).slice(0, 45)).setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(300)),
+    );
+    return interaction.showModal(modal).catch(() => {});
+}
+
+// The result lands in clan_wars, the table /war already owns, rather than in a history of its own: one
+// record of who the team played, whether it came from /war record or from a scrim card.
+async function handleResultModal(interaction, client) {
+    const mm = /^scrim_resmodal_(\d+)$/.exec(interaction.customId);
+    if (!mm) return;
+    const db = client.db;
+    const lang = pickLang(client, interaction.guildId, interaction.user.id);
+    const scrimId = Number(mm[1]);
+    const scrim = db.prepare('SELECT * FROM scrims WHERE id = ?').get(scrimId);
+    if (!scrim) return interaction.reply({ content: T('no_scrim', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+    if (scrim.war_id) return interaction.reply({ content: T('result_exists', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+
+    const parsed = readScore(interaction.fields.getTextInputValue('score'));
+    if (!parsed) return interaction.reply({ content: T('result_bad', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+    const note = (() => { try { return interaction.fields.getTextInputValue('note').trim() || null; } catch { return null; } })();
+
+    ensureColumns(db);
+    // played_at is the scrim's own time, not now: a result entered the next morning belongs to the night
+    // it was played, which is what /war history sorts on.
+    const info = db.prepare('INSERT INTO clan_wars (guild_id, opponent, result, score, mode, note, recorded_by, played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(scrim.guild_id, scrim.opponent || (scrim.title || 'Scrim'), parsed.result, parsed.score, scrim.mode || null, note, interaction.user.id, scrim.scheduled_at);
+    db.prepare('UPDATE scrims SET war_id = ?, status = ? WHERE id = ?').run(info.lastInsertRowid, 'done', scrimId);
+    await interaction.reply({ content: T('result_saved', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+    await refreshScrimMessage(client, db.prepare('SELECT * FROM scrims WHERE id = ?').get(scrimId));
 }
 
 // ================= COMMAND =================
@@ -526,5 +628,6 @@ module.exports = {
     },
 
     handleScrimButton,
+    handleResultModal,
     startScrimReminders,
 };

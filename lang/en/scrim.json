@@ -38,5 +38,18 @@
   "edit_nothing": "Nothing to change — give me at least one field to update.",
   "not_yours": "Only the person who opened this scrim, or an admin, can change it.",
   "no_scrim": "I can't find a scrim with that number.",
-  "create_denied": "You need Manage Events (or Manage Server) to schedule a scrim. A server admin can grant it to your captains in Server Settings > Roles."
+  "create_denied": "You need Manage Events (or Manage Server) to schedule a scrim. A server admin can grant it to your captains in Server Settings > Roles.",
+  "btn_result": "Record the result",
+  "result_modal": "How did it go?",
+  "result_score": "Your score first (e.g. 3-1)",
+  "result_note": "Anything worth remembering (optional)",
+  "result_bad": "I couldn't read that score. Write it as two numbers, yours first: 3-1.",
+  "result_saved": "Result saved. It now counts in /war stats and /war history.",
+  "result_done": "Result",
+  "won": "Won",
+  "lost": "Lost",
+  "drew": "Draw",
+  "head_to_head": "Against {team}: {w}W · {l}L · {d}D in {n} match(es)",
+  "result_exists": "This scrim already has a result. Use /war delete to remove it first.",
+  "result_who": "Only the person who opened this scrim, or an admin, can record the result."
 }
