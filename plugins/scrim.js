@@ -182,10 +182,14 @@ function startScrimReminders(client) {
                 const { yes, remind } = getSignups(db, scrim.id);
                 // Only the players who pressed Remind are written to, and in private. The channel card stays,
                 // without a ping: a scrim of five used to @ five people in a public channel every single time.
+                // Whoever the DM cannot reach is mentioned in the channel instead. They asked to be told, so
+                // being quietly skipped is the one outcome that is not acceptable; and only they are pinged,
+                // not the whole signup list as the old loop did.
+                const unreachable = [];
                 for (const uid of remind) {
                     const u = await client.users.fetch(uid).catch(() => null);
-                    if (!u) continue;
-                    await u.send(T('starting_desc', pickLang(client, scrim.guild_id, uid), { title: scrim.title || 'Scrim', time: scrim.scheduled_at, count: yes.length })).catch(() => {});
+                    const sent = u && await u.send(T('starting_desc', pickLang(client, scrim.guild_id, uid), { title: scrim.title || 'Scrim', time: scrim.scheduled_at, count: yes.length })).then(() => true).catch(() => false);
+                    if (!sent) unreachable.push(uid);
                 }
                 const ch = await client.channels.fetch(scrim.channel_id).catch(() => null);
                 if (ch && yes.length) {
@@ -196,7 +200,11 @@ function startScrimReminders(client) {
                     rc.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
                     rc.addTextDisplayComponents(new TextDisplayBuilder().setContent(T('starting_desc', lang, { title: scrim.title || 'Scrim', time: scrim.scheduled_at, count: yes.length })));
                     rc.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Scrim #${scrim.id} • ARCHON CG-223`));
-                    await ch.send({ components: [rc], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }).catch(() => {});
+                    if (unreachable.length) {
+                        rc.addTextDisplayComponents(new TextDisplayBuilder().setContent(
+                            `-# ${T('remind_fallback', lang)} ${unreachable.map(id => `<@${id}>`).join(' ')}`.slice(0, 900)));
+                    }
+                    await ch.send({ components: [rc], flags: MessageFlags.IsComponentsV2, allowedMentions: { users: unreachable } }).catch(() => {});
                 }
                 db.prepare('UPDATE scrims SET reminded = 1 WHERE id = ?').run(scrim.id);
             } catch (_) {}
@@ -247,7 +255,15 @@ async function handleScrimButton(interaction, client) {
         }
         await interaction.deferUpdate().catch(() => {});
         await refreshScrimMessage(client, scrim);
-        return interaction.followUp({ content: T(on ? 'remind_on' : 'remind_off', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+        // The confirmation itself goes by DM when the reminder is switched on. It costs nothing extra and it
+        // proves the channel works now, while there is still time to open it — finding out 15 minutes before
+        // kick-off is finding out too late. A player whose DMs are shut keeps the reminder and is told they
+        // will be mentioned in the channel instead, so nobody is dropped without knowing.
+        let blocked = false;
+        if (on) {
+            blocked = !(await interaction.user.send(T('remind_on', lang)).then(() => true).catch(() => false));
+        }
+        return interaction.followUp({ content: T(on ? (blocked ? 'remind_blocked' : 'remind_on') : 'remind_off', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
     }
 
     if (existing?.status === choice) {

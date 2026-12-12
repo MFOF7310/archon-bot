@@ -23,12 +23,14 @@
   "btn_remind": "提醒我",
   "btn_leave": "退出",
   "opened_by": "由 {user} 发起",
-  "remind_on": "开始前 15 分钟我会私信你。",
+  "remind_on": "提醒已开启——开始前 15 分钟我会私信你。",
   "remind_off": "这场我不会提醒你。",
   "you_are_maybe": "已记为不确定。确定后请改成「我参加」。",
   "bench": "替补",
   "scrim_full": "队伍已满，你是替补——有空位我会让你补上。",
   "lobby": "房间",
   "vs": "对阵",
-  "remind_kept": "你的提醒仍然开启。"
+  "remind_kept": "你的提醒仍然开启。",
+  "remind_blocked": "提醒已开启，但我无法私信你：你在本服务器关闭了私信。请在服务器设置中打开，否则我会在此频道提及你。",
+  "remind_fallback": "这些玩家私信发不出去，所以在这里提醒："
 }

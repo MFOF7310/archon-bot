@@ -23,12 +23,14 @@
   "btn_remind": "Remind me",
   "btn_leave": "Leave",
   "opened_by": "opened by {user}",
-  "remind_on": "I'll send you a DM 15 minutes before it starts.",
+  "remind_on": "Reminder set — I'll send you a DM 15 minutes before it starts.",
   "remind_off": "I won't remind you about this one.",
   "you_are_maybe": "Noted as unsure. Switch to \"I'm in\" once you know.",
   "bench": "Bench",
   "scrim_full": "The team is full. You're on the bench — I'll move you up if a slot frees.",
   "lobby": "Lobby",
   "vs": "vs",
-  "remind_kept": "Your reminder is still on."
+  "remind_kept": "Your reminder is still on.",
+  "remind_blocked": "Reminder set, but I can't send you a DM: your private messages are closed for this server. Open them in the server settings, or I'll mention you in this channel instead.",
+  "remind_fallback": "Couldn't reach these players by DM, so here they are:"
 }

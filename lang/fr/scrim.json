@@ -23,12 +23,14 @@
   "btn_remind": "Rappel",
   "btn_leave": "Me retirer",
   "opened_by": "ouvert par {user}",
-  "remind_on": "Je t'envoie un message privé 15 minutes avant le début.",
+  "remind_on": "Rappel activé — je t'envoie un message privé 15 minutes avant le début.",
   "remind_off": "Je ne te rappellerai pas celui-ci.",
   "you_are_maybe": "Noté comme incertain. Repasse sur « Je joue » dès que tu sais.",
   "bench": "Remplaçants",
   "scrim_full": "L'équipe est complète. Tu es remplaçant — je te fais monter si une place se libère.",
   "lobby": "Lobby",
   "vs": "contre",
-  "remind_kept": "Ton rappel reste actif."
+  "remind_kept": "Ton rappel reste actif.",
+  "remind_blocked": "Rappel activé, mais je ne peux pas t'écrire en privé : tes messages privés sont fermés pour ce serveur. Ouvre-les dans les paramètres du serveur, sinon je te mentionnerai ici.",
+  "remind_fallback": "Je n'ai pas pu joindre ces joueurs en privé, alors les voici :"
 }
