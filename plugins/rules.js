@@ -101,7 +101,27 @@ const BULLET = /^[-*•]\s+/;
 const ATTACHED = /^(>\s|<?https?:\/\/\S+>?$|\[[^\]]+\]\(<?https?:\/\/[^)\s]+>?\)$)/;
 // "### `1. RESPECT`": the owner numbers the rules in their headings; their bullet lines are then details, not new rules
 const headNumbered = (l) => /^#{1,3}\s/.test(l) && NUMBERED.test(l.replace(/^#{1,3}\s+/, '').replace(/^[`*_~|]+/, ''));
+// Rules written before the draft was fixed are still on file, and nothing rewrites them: a server would
+// have to spend an AI draft and lose the owner's own wording to be rid of a stray "<@&id>". So the card is
+// repaired as it is drawn. The stored text is never touched — only what the member sees.
+function repair(text, where) {
+    const chans = where?.channels?.cache;
+    const byName = chans ? new Map([...chans.values()].filter((c) => c?.name).map((c) => [c.name.toLowerCase(), c.id])) : new Map();
+    return String(text || '')
+        // Mention-shaped but not a mention: Discord shows it to the member exactly as typed, which is how
+        // a placeholder ends up looking like a mistake the owner made.
+        .replace(/<[@#][^<>\n]{0,48}>/g, (m) => (/^<(#|@[&!]?)\d{17,20}>$/.test(m) ? m : ''))
+        // "#general-chat" typed by hand or copied out of a draft: a real channel, so it becomes the link
+        // it was meant to be. A "#1" that matches no channel is left exactly as written.
+        .replace(/(^|[\s(])#([^\s,.;:!?)\n]{1,80})/g, (all, lead, name) => {
+            const id = byName.get(name.toLowerCase());
+            return id ? `${lead}<#${id}>` : all;
+        })
+        .replace(/[ \t]{2,}/g, ' ');
+}
+
 function format(text, where) {
+    text = repair(text, where);
     // blank lines are kept (one at most in a row): the owner's spacing between rules stays as written
     const lines = String(text || '').split('\n').map((raw) => raw.trim())
         .filter((l, i, a) => l || (i > 0 && a[i - 1] && a.slice(i + 1).some(Boolean)));
