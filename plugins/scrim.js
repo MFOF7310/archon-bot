@@ -37,63 +37,108 @@ function toUnix(dateStr, timeStr, tz) {
     return Math.floor(guess / 1000);
 }
 
+// The columns a scrim needs beyond a title and a time. Added here rather than in a schema file because the
+// two tables are created by this plugin; an ALTER that has already run throws and is ignored.
+let readyDb = null;
+function ensureColumns(db) {
+    if (readyDb === db) return;
+    const add = (table, col, type) => { try { db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run(); } catch { /* already there */ } };
+    add('scrims', 'slots', 'INTEGER');        // how many players the team needs; 5 for CODM multiplayer
+    add('scrims', 'mode', 'TEXT');            // Hardpoint, Search and Destroy… it used to be buried in the note
+    add('scrims', 'opponent', 'TEXT');
+    add('scrims', 'captain_id', 'TEXT');      // whoever opened it, unless it is handed over
+    add('scrim_signups', 'remind', 'INTEGER');// asked for a DM before the start, rather than a ping for everyone
+    readyDb = db;
+}
+
+// Signups come back in the order they arrived, which is also the order of the slots: first in, first on the
+// team. Anyone past the last slot is on the bench and moves up on their own when someone drops out.
 function getSignups(db, scrimId) {
-    const rows = db.prepare('SELECT user_id, status FROM scrim_signups WHERE scrim_id = ? ORDER BY signed_at ASC').all(scrimId);
+    ensureColumns(db);
+    const rows = db.prepare('SELECT user_id, status, remind FROM scrim_signups WHERE scrim_id = ? ORDER BY signed_at ASC').all(scrimId);
     return {
-        yes: rows.filter(r => r.status === 'yes').map(r => r.user_id),
-        no:  rows.filter(r => r.status === 'no').map(r => r.user_id),
+        yes:   rows.filter(r => r.status === 'yes').map(r => r.user_id),
+        maybe: rows.filter(r => r.status === 'maybe').map(r => r.user_id),
+        no:    rows.filter(r => r.status === 'no').map(r => r.user_id),
+        remind: rows.filter(r => r.remind === 1 && r.status !== 'no').map(r => r.user_id),
     };
 }
 
 // ================= V2 CARD BUILDER =================
 function buildScrimCard(scrim, signups, guild, client, disabled = false, lang = 'en') {
-    const { yes, no } = signups;
+    const { yes, maybe, no } = signups;
     const isClosed = scrim.status === 'cancelled' || disabled;
-    const accent = isClosed ? 0x95a5a6 : 0x2ecc71;
-
-    const list = ids => ids.length ? ids.map(id => `<@${id}>`).join('\n') : `*${T('nobody_yet', lang)}*`;
+    const slots = Math.max(1, Math.min(20, scrim.slots || 5));
+    const taken = Math.min(yes.length, slots);
+    const bench = yes.slice(slots);
+    const accent = isClosed ? 0x95a5a6 : (taken >= slots ? 0x2ecc71 : 0xf1c40f);
     const c = new ContainerBuilder().setAccentColor(accent);
 
-    // Header
     const gamerEm = resolveEmoji('gamer', guild) || '🎮';
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        `## ${gamerEm} ${scrim.title || 'Scrim'}${scrim.status === 'cancelled' ? ' — **CANCELLED**' : ''}`
-    ));
+    const vs = scrim.opponent ? ` ${T('vs', lang)} ${scrim.opponent}` : '';
+    let head = `## ${gamerEm} ${scrim.title || 'Scrim'}${vs}${scrim.status === 'cancelled' ? ' — **CANCELLED**' : ''}`;
+    if (scrim.mode) head += `\n-# ${scrim.mode}`;
+    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(head));
     c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
 
-    // Time + Note
     const clockEm = resolveEmoji('clock', guild) || '⏰';
-    let body = `${clockEm} <t:${scrim.scheduled_at}:F>\n*<t:${scrim.scheduled_at}:R>*`;
-    const noteEm = resolveEmoji('note', guild) || '📝';
-    if (scrim.note) body += `\n\n> ${noteEm} ${scrim.note}`;
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(body));
-
+    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
+        `${clockEm} <t:${scrim.scheduled_at}:F>\n*<t:${scrim.scheduled_at}:R>*`));
     c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
 
-    // Signups with small emojis and subtext
-    const checkEm = resolveEmoji('small_check', guild) || em('ic_ok', '✅');
-    const crossEm = resolveEmoji('small_cross', guild) || em('ic_off', '❌');
-    
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${checkEm} ${T('joining', lang, { n: yes.length })}\n${list(yes).slice(0, 900)}`));
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${crossEm} ${T('cant_make_it', lang, { n: no.length })}\n${list(no).slice(0, 900)}`));
+    // How many are in, out of how many are needed: the one line the organiser actually reads. The old card
+    // gave an open list of names and no idea whether the team was short.
+    const left = slots - taken;
+    const filled = '▰'.repeat(taken) + '▱'.repeat(Math.max(0, left));
+    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
+        `**${T('team_slots', lang, { n: taken, max: slots })}** · ${left > 0 ? T('slots_free', lang, { n: left }) : T('slots_full', lang)}\n${filled}`));
+
+    const captain = scrim.captain_id || null;
+    const roster = [];
+    for (let i = 0; i < slots; i++) {
+        const id = yes[i];
+        roster.push(id
+            ? `-# \`${i + 1}\` <@${id}>${id === captain ? ` · ${T('captain', lang)}` : ''}`
+            : `-# \`${i + 1}\` *${T('slot_free', lang)}*`);
+    }
+    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(roster.join('\n').slice(0, 1800)));
+    if (bench.length) {
+        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
+            `-# ${T('bench', lang)} · ${bench.map(id => `<@${id}>`).join(' ')}`.slice(0, 900)));
+    }
+
+    // Maybe gets names, because the organiser may still chase them. Away is a count: nobody reads that list,
+    // and it used to take as much room as the team itself.
+    const tail = [];
+    if (maybe.length) tail.push(`-# ${T('maybe', lang)} · ${maybe.map(id => `<@${id}>`).join(' ')}`.slice(0, 700));
+    if (no.length) tail.push(`-# ${T('absent', lang, { n: no.length })}`);
+    if (tail.length) {
+        c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(tail.join('\n')));
+    }
+
+    if (scrim.note) {
+        const noteEm = resolveEmoji('note', guild) || '📝';
+        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`> ${noteEm} ${scrim.note}`.slice(0, 900)));
+    }
 
     c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Scrim #${scrim.id} • ARCHON CG-223`));
+    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
+        `-# Scrim #${scrim.id}${captain ? ` · ${T('opened_by', lang, { user: `<@${captain}>` })}` : ''}`));
 
     if (client) {
+        const checkEm = resolveEmoji('small_check', guild) || em('ic_ok', '✅');
+        const crossEm = resolveEmoji('small_cross', guild) || em('ic_off', '❌');
+        const off = disabled || scrim.status !== 'open';
         c.addActionRowComponents(new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-                .setCustomId(`scrim_yes_${scrim.id}`)
-                .setLabel(T('btn_joining', lang))
-                .setStyle(ButtonStyle.Success)
-                .setEmoji(checkEm)
-                .setDisabled(disabled || scrim.status !== 'open'),
-            new ButtonBuilder()
-                .setCustomId(`scrim_no_${scrim.id}`)
-                .setLabel(T('btn_cant_make_it', lang))
-                .setStyle(ButtonStyle.Secondary)
-                .setEmoji(crossEm)
-                .setDisabled(disabled || scrim.status !== 'open')
+            new ButtonBuilder().setCustomId(`scrim_yes_${scrim.id}`).setLabel(T('btn_joining', lang))
+                .setStyle(ButtonStyle.Success).setEmoji(checkEm).setDisabled(off),
+            new ButtonBuilder().setCustomId(`scrim_maybe_${scrim.id}`).setLabel(T('btn_maybe', lang))
+                .setStyle(ButtonStyle.Secondary).setDisabled(off),
+            new ButtonBuilder().setCustomId(`scrim_no_${scrim.id}`).setLabel(T('btn_cant_make_it', lang))
+                .setStyle(ButtonStyle.Secondary).setEmoji(crossEm).setDisabled(off),
+            new ButtonBuilder().setCustomId(`scrim_remind_${scrim.id}`).setLabel(T('btn_remind', lang))
+                .setStyle(ButtonStyle.Secondary).setDisabled(off),
         ));
     }
 
@@ -129,7 +174,14 @@ function startScrimReminders(client) {
 
         for (const scrim of due) {
             try {
-                const { yes } = getSignups(db, scrim.id);
+                const { yes, remind } = getSignups(db, scrim.id);
+                // Only the players who pressed Remind are written to, and in private. The channel card stays,
+                // without a ping: a scrim of five used to @ five people in a public channel every single time.
+                for (const uid of remind) {
+                    const u = await client.users.fetch(uid).catch(() => null);
+                    if (!u) continue;
+                    await u.send(T('starting_desc', pickLang(client, scrim.guild_id, uid), { title: scrim.title || 'Scrim', time: scrim.scheduled_at, count: yes.length })).catch(() => {});
+                }
                 const ch = await client.channels.fetch(scrim.channel_id).catch(() => null);
                 if (ch && yes.length) {
                     const lang = pickLang(client, ch.guildId, null);
@@ -139,7 +191,7 @@ function startScrimReminders(client) {
                     rc.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
                     rc.addTextDisplayComponents(new TextDisplayBuilder().setContent(T('starting_desc', lang, { title: scrim.title || 'Scrim', time: scrim.scheduled_at, count: yes.length })));
                     rc.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# Scrim #${scrim.id} • ARCHON CG-223`));
-                    await ch.send({ content: yes.map(id => `<@${id}>`).join(' '), components: [rc], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
+                    await ch.send({ components: [rc], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }).catch(() => {});
                 }
                 db.prepare('UPDATE scrims SET reminded = 1 WHERE id = ?').run(scrim.id);
             } catch (_) {}
@@ -158,7 +210,7 @@ function startScrimReminders(client) {
 // ================= BUTTON HANDLER =================
 async function handleScrimButton(interaction, client) {
     const db = client.db;
-    const m = /^scrim_(yes|no)_(\d+)$/.exec(interaction.customId);
+    const m = /^scrim_(yes|maybe|no|remind)_(\d+)$/.exec(interaction.customId);
     if (!m) return;
     const [, choice, idStr] = m;
     const scrimId = Number(idStr);
@@ -169,8 +221,23 @@ async function handleScrimButton(interaction, client) {
     if (scrim.status !== 'open') return interaction.reply({ content: 'This scrim is closed.', flags: MessageFlags.Ephemeral }).catch(() => {});
 
     const uid = interaction.user.id;
-    const existing = db.prepare('SELECT status FROM scrim_signups WHERE scrim_id = ? AND user_id = ?').get(scrimId, uid);
+    ensureColumns(db);
+    const existing = db.prepare('SELECT status, remind FROM scrim_signups WHERE scrim_id = ? AND user_id = ?').get(scrimId, uid);
     let note;
+
+    // Remind is a switch of its own, not an answer: it says nothing about coming, only that this player wants
+    // a DM before the start. It replaces the old loop, which pinged every signed-up member in the channel.
+    if (choice === 'remind') {
+        const on = existing?.remind === 1 ? 0 : 1;
+        db.prepare(
+            `INSERT INTO scrim_signups (scrim_id, user_id, status, signed_at, remind) VALUES (?, ?, ?, strftime('%s','now'), ?)
+             ON CONFLICT(scrim_id, user_id) DO UPDATE SET remind = excluded.remind`
+        ).run(scrimId, uid, existing?.status || 'maybe', on);
+        await interaction.deferUpdate().catch(() => {});
+        await refreshScrimMessage(client, scrim);
+        return interaction.followUp({ content: T(on ? 'remind_on' : 'remind_off', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+    }
+
     if (existing?.status === choice) {
         db.prepare('DELETE FROM scrim_signups WHERE scrim_id = ? AND user_id = ?').run(scrimId, uid);
         note = T('response_removed', lang);
@@ -179,7 +246,14 @@ async function handleScrimButton(interaction, client) {
             `INSERT INTO scrim_signups (scrim_id, user_id, status, signed_at) VALUES (?, ?, ?, strftime('%s','now'))
              ON CONFLICT(scrim_id, user_id) DO UPDATE SET status = excluded.status, signed_at = excluded.signed_at`
         ).run(scrimId, uid, choice);
-        note = choice === 'yes' ? T('you_are_in', lang) : T('marked_unavailable', lang);
+        if (choice === 'yes') {
+            // Joining when the slots are taken is allowed, and said plainly, rather than refused: a bench
+            // player moves up on their own as soon as someone drops out, with nothing to redo.
+            const ahead = db.prepare("SELECT COUNT(*) AS n FROM scrim_signups WHERE scrim_id = ? AND status = 'yes' AND signed_at < (SELECT signed_at FROM scrim_signups WHERE scrim_id = ? AND user_id = ?)").get(scrimId, scrimId, uid)?.n ?? 0;
+            note = ahead >= Math.max(1, scrim.slots || 5) ? T('scrim_full', lang) : T('you_are_in', lang);
+        } else {
+            note = choice === 'maybe' ? T('you_are_maybe', lang) : T('marked_unavailable', lang);
+        }
     }
 
     await interaction.deferUpdate().catch(() => {});
@@ -201,7 +275,10 @@ module.exports = {
             addStringOption(o => o.setName('date').setDescription('YYYY-MM-DD').setRequired(true).setAutocomplete(true)).
             addStringOption(o => o.setName('time').setDescription('HH:MM in the server timezone (24h)').setRequired(true).setAutocomplete(true)).
             addStringOption(o => o.setName('title').setDescription('Name of the scrim')).
-            addStringOption(o => o.setName('note').setDescription('Lobby code, mode, rules...'))).
+            addStringOption(o => o.setName('opponent').setDescription('Team you are facing')).
+            addIntegerOption(o => o.setName('slots').setDescription('Players per team (5 for CODM multiplayer)').setMinValue(1).setMaxValue(20)).
+            addStringOption(o => o.setName('mode').setDescription('Hardpoint, Search and Destroy, Domination...')).
+            addStringOption(o => o.setName('note').setDescription('Lobby code, house rules...'))).
         addSubcommand(s => s.setName('list').setDescription('Show upcoming scrims')).
         addSubcommand(s => s.setName('cancel').setDescription('Cancel a scrim (admin)').
             addIntegerOption(o => o.setName('id').setDescription('Scrim ID').setRequired(true))),
@@ -263,11 +340,18 @@ module.exports = {
             if (at <= Math.floor(Date.now() / 1000)) return interaction.reply({ content: 'That time is in the past.', flags: MessageFlags.Ephemeral });
 
             await interaction.deferReply();
-            const info = db.prepare(`INSERT INTO scrims (guild_id, channel_id, created_by, title, note, scheduled_at) VALUES (?, ?, ?, ?, ?, ?)`).run(
+            ensureColumns(db);
+            // The captain is whoever opened the scrim. Not a Discord role: it changes from one scrim to the
+            // next, and a role would have to be created, handed out and taken back every time.
+            const info = db.prepare(`INSERT INTO scrims (guild_id, channel_id, created_by, title, note, scheduled_at, slots, mode, opponent, captain_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
                 gid, interaction.channelId, interaction.user.id,
                 interaction.options.getString('title') || 'Scrim',
                 interaction.options.getString('note') || null,
-                at
+                at,
+                interaction.options.getInteger('slots') || 5,
+                interaction.options.getString('mode') || null,
+                interaction.options.getString('opponent') || null,
+                interaction.user.id
             );
             const scrim = db.prepare('SELECT * FROM scrims WHERE id = ?').get(info.lastInsertRowid);
             const card = buildScrimCard(scrim, { yes: [], no: [] }, interaction.guild, client, false, lang);
