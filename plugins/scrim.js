@@ -231,10 +231,17 @@ async function handleScrimButton(interaction, client) {
     // a DM before the start. It replaces the old loop, which pinged every signed-up member in the channel.
     if (choice === 'remind') {
         const on = existing?.remind === 1 ? 0 : 1;
-        db.prepare(
-            `INSERT INTO scrim_signups (scrim_id, user_id, status, signed_at, remind) VALUES (?, ?, ?, strftime('%s','now'), ?)
-             ON CONFLICT(scrim_id, user_id) DO UPDATE SET remind = excluded.remind`
-        ).run(scrimId, uid, existing?.status || 'maybe', on);
+        // status is NOT NULL, so a player who only wants the reminder is stored under 'remind' — a status
+        // that belongs to none of the three lists. It used to default to 'maybe', which put their name on
+        // the card in front of the whole server when all they had asked for was to be told when it starts.
+        if (!on && existing?.status === 'remind') {
+            db.prepare('DELETE FROM scrim_signups WHERE scrim_id = ? AND user_id = ?').run(scrimId, uid);
+        } else {
+            db.prepare(
+                `INSERT INTO scrim_signups (scrim_id, user_id, status, signed_at, remind) VALUES (?, ?, ?, strftime('%s','now'), ?)
+                 ON CONFLICT(scrim_id, user_id) DO UPDATE SET remind = excluded.remind`
+            ).run(scrimId, uid, existing?.status || 'remind', on);
+        }
         await interaction.deferUpdate().catch(() => {});
         await refreshScrimMessage(client, scrim);
         return interaction.followUp({ content: T(on ? 'remind_on' : 'remind_off', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
