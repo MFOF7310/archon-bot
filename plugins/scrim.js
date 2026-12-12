@@ -60,7 +60,10 @@ function getSignups(db, scrimId) {
         yes:   rows.filter(r => r.status === 'yes').map(r => r.user_id),
         maybe: rows.filter(r => r.status === 'maybe').map(r => r.user_id),
         no:    rows.filter(r => r.status === 'no').map(r => r.user_id),
-        remind: rows.filter(r => r.remind === 1 && r.status !== 'no').map(r => r.user_id),
+        // Everyone who pressed Remind, including a player who said they cannot make it: they asked for the
+        // DM in so many words, and "I can't, but tell me anyway in case I free up" is a real thing to want.
+        // Filtering them out meant the button promised a message it would never send.
+        remind: rows.filter(r => r.remind === 1).map(r => r.user_id),
     };
 }
 
