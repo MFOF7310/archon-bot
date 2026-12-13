@@ -110,10 +110,17 @@ const headNumbered = (l) => /^#{1,3}\s/.test(l) && NUMBERED.test(l.replace(/^#{1
 // never gets its turn. So the text is walked by hand: at each #, the longest run that matches a real
 // channel wins, and the scan resumes right after it.
 function repair(text, where) {
-    const chans = where?.channels?.cache;
+    // `where` is whatever the card was built from: an interaction, a message, or a guild. Only a guild has
+    // .channels, and this read assumed it always did — so the channel list was empty every single time and
+    // no name could ever match. The matching was never the problem; it was never given anything to match.
+    const guild = where?.channels ? where : (where?.guild || null);
+    const chans = guild?.channels?.cache;
+    const roles = guild?.roles?.cache;
     const norm = (v) => String(v).replace(/\uFE0F/g, '').replace(/\s+/g, '').toLowerCase();
+    // One table for both, because the walk below is the same: only the marker differs.
     const byName = new Map();
-    for (const ch of chans?.values?.() || []) if (ch?.name) byName.set(norm(ch.name), ch.id);
+    for (const ch of chans?.values?.() || []) if (ch?.name) byName.set('#' + norm(ch.name), `<#${ch.id}>`);
+    for (const r of roles?.values?.() || []) if (r?.name && r.name !== '@everyone') byName.set('@' + norm(r.name), `<@&${r.id}>`);
 
     const clean = String(text || '')
         // Mention-shaped but not a mention: Discord shows it to the member exactly as typed, which is how
@@ -123,18 +130,22 @@ function repair(text, where) {
 
     let out = '', i = 0;
     while (i < clean.length) {
-        const at = clean.indexOf('#', i);
+        let at = -1, mark = '';
+        for (const m of ['#', '@']) {
+            const k = clean.indexOf(m, i);
+            if (k !== -1 && (at === -1 || k < at)) { at = k; mark = m; }
+        }
         if (at === -1) { out += clean.slice(i); break; }
         out += clean.slice(i, at);
         const line = clean.slice(at + 1, at + 81).split('\n')[0];
         let hit = 0;
         for (let len = line.length; len > 0; len--) {
-            if (byName.has(norm(line.slice(0, len)))) { hit = len; break; }
+            if (byName.has(mark + norm(line.slice(0, len)))) { hit = len; break; }
         }
-        if (!hit) { out += '#'; i = at + 1; continue; }
-        // A trailing space inside the matched run belongs to the sentence, not to the channel.
+        if (!hit) { out += mark; i = at + 1; continue; }
+        // A trailing space inside the matched run belongs to the sentence, not to the name.
         const taken = line.slice(0, hit).replace(/\s+$/, '');
-        out += `<#${byName.get(norm(taken))}>`;
+        out += byName.get(mark + norm(taken));
         i = at + 1 + taken.length;
     }
     return out.replace(/[ \t]{2,}/g, ' ');
@@ -474,11 +485,11 @@ async function draftRules(client, guild, { kind, tone, extra }) {
         + 'Sentences are plain, friendly and firm, written for the members. Each rule says something the others do not.\n'
         + 'Always include: respect between members; no spam and no unsolicited advertising; following Discord\'s Terms of Service; '
         + 'keeping what is posted safe for everyone to read, with no sexual or graphic content; and not sharing someone else\'s personal information.\n'
-        + 'Channels: a rule about a channel must use the channel code from the list below, copied exactly, in the <#…> form — never the readable name, '
-        + 'never a channel that is not in the list. At most two rules in the whole set are about posting in a particular channel: '
-        + 'a page of "post X in channel Y" teaches a member nothing. If no channel fits, say it in words ("the scrims channel").\n'
-        + 'Role mentions: copy a role code from the current rules exactly as it appears there, digits and all. Never write a placeholder, '
-        + 'never invent a code, and if no real code is available, name the role in plain words instead.\n'
+        + 'Channels and roles: write them by name, with a # or an @ in front, spelled exactly as in the lists below '
+        + '(#general-chat, @Moderator). They are turned into real links afterwards, so never write a number, a code or '
+        + 'anything in <> brackets — those come out as broken text. A name that is not in the lists is not a channel or a '
+        + 'role of this server, so do not invent one. At most two rules in the whole set are about posting in a particular '
+        + 'channel: a page of "post X in channel Y" teaches a member nothing.\n'
         + 'Facts: never invent numbers or details the owner did not give: no ban or mute durations, no minimum age, no times, no warning counts. '
         + 'Sanctions stay general ("a warning, then removal from the server") unless the owner wrote them.\n'
         + 'Current rules: when the server already has rules, keep everything they say (their points, numbers, channels and role codes, kept exactly), rewrite them clearly in this format, '
@@ -494,7 +505,16 @@ async function draftRules(client, guild, { kind, tone, extra }) {
         + // The code first, the readable name only as a note after it. The old "- #name = <#id>" put the readable
         // side first and the model copied that side, so rules shipped with dead "#📣・announcements" text
         // instead of a link anyone could tap.
-        + `Text channels (use the code, never the name):\n${chans.length ? chans.map((c) => `- <#${c.id}>   (this is the channel called "${c.name}")`).join('\n') : '(none)'}\n`
+        // Names, not codes. A model copies a channel name faithfully and mangles an 18-digit id, and when the
+        // prompt insisted on ids it simply stopped naming channels at all ("the channel for announcements").
+        // Writing the name is the part it is good at; turning it into a link is the part code is good at.
+        + `Text channels, write them exactly like this:\n${chans.length ? chans.map((c) => `- #${c.name}`).join('\n') : '(none)'}\n`
+        // Roles the server actually has, by name for the same reason. @everyone is left out: a rule that
+        // pings everyone on sight is the one mention nobody wants a draft to invent.
+        + `Roles, write them exactly like this:\n${(() => {
+            const rs = [...guild.roles.cache.values()].filter((r) => r.name !== '@everyone' && !r.managed).slice(0, 30);
+            return rs.length ? rs.map((r) => `- @${r.name}`).join('\n') : '(none)';
+        })()}\n`
         + `Current rules:\n${current.trim() || '(none yet)'}`;
     const res = await generateAIResponse(system, ask, [], null, undefined, guild.id);
     const raw = String(res?.content || '');
