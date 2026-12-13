@@ -56,5 +56,10 @@
   "list_full": "مكتمل",
   "list_short": "ينقص {n}",
   "list_played": "انتهت",
-  "list_recent": "انتهت مؤخرًا"
+  "list_recent": "انتهت مؤخرًا",
+  "noshow_ask": "هل تخلّف أحد؟ اخترهم، أو تجاهل هذه الرسالة.",
+  "noshow_none": "لم يُسجَّل أحد.",
+  "noshow_saved": "تم التسجيل. في آخر 10 مباريات سجّلوا فيها:",
+  "noshow_line": "{user} — غاب {n} من {t}",
+  "noshow_placeholder": "اللاعبون الذين قالوا إنهم مشاركون"
 }

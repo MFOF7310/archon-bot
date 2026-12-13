@@ -56,5 +56,10 @@
   "list_full": "full",
   "list_short": "{n} short",
   "list_played": "Played",
-  "list_recent": "Recently played"
+  "list_recent": "Recently played",
+  "noshow_ask": "Anyone not turn up? Pick them, or ignore this.",
+  "noshow_none": "Nobody marked.",
+  "noshow_saved": "Noted. Over the last 10 scrims they signed up for:",
+  "noshow_line": "{user} — missed {n} of {t}",
+  "noshow_placeholder": "Players who said they were in"
 }

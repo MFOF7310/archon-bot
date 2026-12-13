@@ -1,4 +1,4 @@
-const { EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize } = require('discord.js');
+const { EmbedBuilder, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const EMOJIS = require('../config/emojis');
 const { resolveEmoji } = require('../lib/emoji-resolver');
@@ -46,6 +46,9 @@ function toUnix(dateStr, timeStr, tz) {
 let readyDb = null;
 function ensureColumns(db) {
     if (readyDb === db) return;
+    // Who said they were coming and did not. ARCHON cannot see the game, so this is only ever what a
+    // captain reported — never something inferred, and never shown on the public card.
+    try { db.prepare('CREATE TABLE IF NOT EXISTS scrim_noshows (scrim_id INTEGER NOT NULL, user_id TEXT NOT NULL, noted_at INTEGER DEFAULT (strftime(\'%s\',\'now\')), PRIMARY KEY (scrim_id, user_id))').run(); } catch { /* already there */ }
     const add = (table, col, type) => { try { db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run(); } catch { /* already there */ } };
     add('scrims', 'slots', 'INTEGER');        // how many players the team needs; 5 for CODM multiplayer
     add('scrims', 'mode', 'TEXT');            // Hardpoint, Search and Destroy… it used to be buried in the note
@@ -203,6 +206,20 @@ function headToHead(db, guildId, opponent) {
             l: rows.filter(r => r.result === 'loss').length,
             d: rows.filter(r => r.result === 'draw').length,
         };
+    } catch { return null; }
+}
+
+// Out of the scrims they said yes to — not out of every scrim the server played, which would make a
+// member who joined last month look unreliable for matches they were never part of.
+function noShowRecord(db, guildId, userId, limit = 10) {
+    try {
+        const rows = db.prepare(`SELECT s.id FROM scrims s JOIN scrim_signups g ON g.scrim_id = s.id
+            WHERE s.guild_id = ? AND g.user_id = ? AND g.status = 'yes' AND s.scheduled_at < strftime('%s','now')
+            ORDER BY s.scheduled_at DESC LIMIT ?`).all(guildId, userId, limit);
+        if (!rows.length) return null;
+        const ids = rows.map(r => r.id);
+        const miss = db.prepare(`SELECT COUNT(*) AS n FROM scrim_noshows WHERE user_id = ? AND scrim_id IN (${ids.map(() => '?').join(',')})`).get(userId, ...ids)?.n ?? 0;
+        return { t: ids.length, n: miss };
     } catch { return null; }
 }
 
@@ -398,8 +415,52 @@ async function handleResultModal(interaction, client) {
     const info = db.prepare('INSERT INTO clan_wars (guild_id, opponent, result, score, mode, note, recorded_by, played_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
         .run(scrim.guild_id, scrim.opponent || (scrim.title || 'Scrim'), parsed.result, parsed.score, scrim.mode || null, note, interaction.user.id, scrim.scheduled_at);
     db.prepare('UPDATE scrims SET war_id = ?, status = ? WHERE id = ?').run(info.lastInsertRowid, 'done', scrimId);
-    await interaction.reply({ content: T('result_saved', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+    // Asked here, in private, right after the result: the one moment the captain still remembers who was
+    // missing. A separate command would be a thing to remember, and nobody remembers it.
+    const { yes } = getSignups(db, scrimId);
+    const rows = [];
+    for (const uid of yes.slice(0, 25)) {
+        const m = await interaction.guild?.members.fetch(uid).catch(() => null);
+        rows.push({ label: (m?.displayName || m?.user?.username || uid).slice(0, 80), value: uid });
+    }
+    if (!rows.length) {
+        await interaction.reply({ content: T('result_saved', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
+    } else {
+        const menu = new StringSelectMenuBuilder().setCustomId(`scrim_noshow_${scrimId}`)
+            .setPlaceholder(T('noshow_placeholder', lang).slice(0, 150)).setMinValues(0).setMaxValues(rows.length).addOptions(rows);
+        await interaction.reply({
+            content: `${T('result_saved', lang)}\n\n${T('noshow_ask', lang)}`,
+            components: [new ActionRowBuilder().addComponents(menu)],
+            flags: MessageFlags.Ephemeral,
+        }).catch(() => {});
+    }
     await refreshScrimMessage(client, db.prepare('SELECT * FROM scrims WHERE id = ?').get(scrimId));
+}
+
+// The record stays between the captain and ARCHON. A player marked absent on a card the whole server
+// reads is a punishment nobody asked for, and it is the captain's call to make, not a bot's.
+async function handleNoShowSelect(interaction, client) {
+    const mm = /^scrim_noshow_(\d+)$/.exec(interaction.customId);
+    if (!mm) return;
+    const db = client.db;
+    const lang = pickLang(client, interaction.guildId, interaction.user.id);
+    const scrimId = Number(mm[1]);
+    ensureColumns(db);
+    const picked = interaction.values || [];
+    db.prepare('DELETE FROM scrim_noshows WHERE scrim_id = ?').run(scrimId);
+    const ins = db.prepare('INSERT OR IGNORE INTO scrim_noshows (scrim_id, user_id) VALUES (?, ?)');
+    for (const uid of picked) ins.run(scrimId, uid);
+    if (!picked.length) return interaction.update({ content: T('noshow_none', lang), components: [] }).catch(() => {});
+
+    const lines = picked.map((uid) => {
+        const r = noShowRecord(db, interaction.guildId, uid);
+        return `-# ${T('noshow_line', lang, { user: `<@${uid}>`, n: r?.n ?? 1, t: r?.t ?? 1 })}`;
+    });
+    return interaction.update({
+        content: `${T('noshow_saved', lang)}\n${lines.join('\n')}`.slice(0, 1900),
+        components: [],
+        allowedMentions: { parse: [] },
+    }).catch(() => {});
 }
 
 // ================= COMMAND =================
@@ -650,5 +711,6 @@ module.exports = {
 
     handleScrimButton,
     handleResultModal,
+    handleNoShowSelect,
     startScrimReminders,
 };

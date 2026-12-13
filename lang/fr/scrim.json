@@ -56,5 +56,10 @@
   "list_full": "complet",
   "list_short": "il manque {n}",
   "list_played": "Joué",
-  "list_recent": "Joués récemment"
+  "list_recent": "Joués récemment",
+  "noshow_ask": "Quelqu'un n'est pas venu ? Sélectionne-le, ou ignore ce message.",
+  "noshow_none": "Personne de marqué.",
+  "noshow_saved": "Noté. Sur les 10 derniers scrims où ils s'étaient inscrits :",
+  "noshow_line": "{user} — absent {n} fois sur {t}",
+  "noshow_placeholder": "Joueurs qui avaient dit « je joue »"
 }

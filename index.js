@@ -3577,6 +3577,12 @@ safeOn(Events.InteractionCreate, async (interaction) => {
         return;
     }
 
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith('scrim_noshow_')) {
+        try { await require('./plugins/scrim.js').handleNoShowSelect(interaction, client); }
+        catch (e) { console.error('[SCRIM] no-show:', e.message); }
+        return;
+    }
+
     if (interaction.isButton() && interaction.customId.startsWith('scrim_')) {
         try {
             const scrimPlugin = require('./plugins/scrim.js');

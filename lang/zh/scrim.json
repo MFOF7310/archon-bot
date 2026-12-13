@@ -56,5 +56,10 @@
   "list_full": "已满",
   "list_short": "还差 {n} 人",
   "list_played": "已完赛",
-  "list_recent": "最近完赛"
+  "list_recent": "最近完赛",
+  "noshow_ask": "有人没来吗？选出来，或者忽略这条消息。",
+  "noshow_none": "没有标记任何人。",
+  "noshow_saved": "已记录。在他们报名的最近 10 场中：",
+  "noshow_line": "{user} — {t} 场缺席 {n} 场",
+  "noshow_placeholder": "说了「我参加」的玩家"
 }
