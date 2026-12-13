@@ -104,20 +104,40 @@ const headNumbered = (l) => /^#{1,3}\s/.test(l) && NUMBERED.test(l.replace(/^#{1
 // Rules written before the draft was fixed are still on file, and nothing rewrites them: a server would
 // have to spend an AI draft and lose the owner's own wording to be rid of a stray "<@&id>". So the card is
 // repaired as it is drawn. The stored text is never touched — only what the member sees.
+// Channel names are matched, not guessed at. Three things defeat a regex here: a name can hold a space
+// ("#\u{1F4E3} \u30FBannounce"), a dot, or an emoji whose invisible variation selector makes \u{1F39F}\uFE0F a different string
+// from \u{1F39F}. And a single greedy pattern swallows the rest of the line, so a second channel on the same line
+// never gets its turn. So the text is walked by hand: at each #, the longest run that matches a real
+// channel wins, and the scan resumes right after it.
 function repair(text, where) {
     const chans = where?.channels?.cache;
-    const byName = chans ? new Map([...chans.values()].filter((c) => c?.name).map((c) => [c.name.toLowerCase(), c.id])) : new Map();
-    return String(text || '')
+    const norm = (v) => String(v).replace(/\uFE0F/g, '').replace(/\s+/g, '').toLowerCase();
+    const byName = new Map();
+    for (const ch of chans?.values?.() || []) if (ch?.name) byName.set(norm(ch.name), ch.id);
+
+    const clean = String(text || '')
         // Mention-shaped but not a mention: Discord shows it to the member exactly as typed, which is how
         // a placeholder ends up looking like a mistake the owner made.
-        .replace(/<[@#][^<>\n]{0,48}>/g, (m) => (/^<(#|@[&!]?)\d{17,20}>$/.test(m) ? m : ''))
-        // "#general-chat" typed by hand or copied out of a draft: a real channel, so it becomes the link
-        // it was meant to be. A "#1" that matches no channel is left exactly as written.
-        .replace(/(^|[\s(])#([^\s,.;:!?)\n]{1,80})/g, (all, lead, name) => {
-            const id = byName.get(name.toLowerCase());
-            return id ? `${lead}<#${id}>` : all;
-        })
-        .replace(/[ \t]{2,}/g, ' ');
+        .replace(/<[@#][^<>\n]{0,48}>/g, (m) => (/^<(#|@[&!]?)\d{17,20}>$/.test(m) ? m : ''));
+    if (!byName.size) return clean.replace(/[ \t]{2,}/g, ' ');
+
+    let out = '', i = 0;
+    while (i < clean.length) {
+        const at = clean.indexOf('#', i);
+        if (at === -1) { out += clean.slice(i); break; }
+        out += clean.slice(i, at);
+        const line = clean.slice(at + 1, at + 81).split('\n')[0];
+        let hit = 0;
+        for (let len = line.length; len > 0; len--) {
+            if (byName.has(norm(line.slice(0, len)))) { hit = len; break; }
+        }
+        if (!hit) { out += '#'; i = at + 1; continue; }
+        // A trailing space inside the matched run belongs to the sentence, not to the channel.
+        const taken = line.slice(0, hit).replace(/\s+$/, '');
+        out += `<#${byName.get(norm(taken))}>`;
+        i = at + 1 + taken.length;
+    }
+    return out.replace(/[ \t]{2,}/g, ' ');
 }
 
 function format(text, where) {
