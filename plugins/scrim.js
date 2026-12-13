@@ -56,6 +56,8 @@ function ensureColumns(db) {
     add('scrims', 'captain_id', 'TEXT');      // whoever opened it, unless it is handed over
     add('scrim_signups', 'remind', 'INTEGER');// asked for a DM before the start, rather than a ping for everyone
     add('scrims', 'war_id', 'INTEGER');       // the clan_wars row this scrim produced, once it has been played
+    add('scrims', 'repeat_days', 'INTEGER');  // 7 or 14; the next one is made when this one is played
+    add('scrims', 'repeat_misses', 'INTEGER');// occurrences in a row that nobody signed up for
     readyDb = db;
 }
 
@@ -128,6 +130,13 @@ function buildScrimCard(scrim, signups, guild, client, disabled = false, lang = 
     if (tail.length) {
         c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
         c.addTextDisplayComponents(new TextDisplayBuilder().setContent(tail.join('\n')));
+    }
+
+    // Said on the card, because a member who sees the same scrim every week should know it is meant to be
+    // every week, and the captain should see that the chain is still running.
+    if (scrim.repeat_days && scrim.status === 'open') {
+        const every = scrim.repeat_days === 14 ? T('repeat_biweekly', lang) : T('repeat_weekly', lang);
+        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${T('repeat_on', lang, { every: every.toLowerCase() })}`));
     }
 
     if (scrim.note) {
@@ -223,6 +232,42 @@ function noShowRecord(db, guildId, userId, limit = 10) {
     } catch { return null; }
 }
 
+// A repeat makes the next occurrence only once the current one is played, rather than filling the channel
+// with eight cards nobody has answered yet. The chain carries the settings, never the signups: each night
+// gets its own answers.
+//
+// Three occurrences in a row with nobody signed up and it stops. An abandoned server would otherwise get a
+// card every week for ever, and a bot that cannot tell it is being ignored is a bot people remove.
+const REPEAT_GIVE_UP = 3;
+async function rollRepeat(client, scrim) {
+    const db = client.db;
+    if (!scrim?.repeat_days) return;
+    const { yes, maybe } = getSignups(db, scrim.id);
+    const empty = yes.length === 0 && maybe.length === 0;
+    const misses = empty ? (scrim.repeat_misses || 0) + 1 : 0;
+    if (misses >= REPEAT_GIVE_UP) {
+        db.prepare('UPDATE scrims SET repeat_days = NULL WHERE id = ?').run(scrim.id);
+        const ch = await client.channels.fetch(scrim.channel_id).catch(() => null);
+        const lang = pickLang(client, scrim.guild_id, null);
+        await ch?.send({ content: T('repeat_stopped', lang), allowedMentions: { parse: [] } }).catch(() => {});
+        console.log(`[SCRIM] repeat stopped for guild ${scrim.guild_id}: ${REPEAT_GIVE_UP} empty occurrences`);
+        return;
+    }
+    const next = scrim.scheduled_at + scrim.repeat_days * 86400;
+    const info = db.prepare(`INSERT INTO scrims (guild_id, channel_id, created_by, title, note, scheduled_at, slots, mode, opponent, captain_id, repeat_days, repeat_misses, status)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'open')`).run(
+        scrim.guild_id, scrim.channel_id, scrim.created_by, scrim.title, scrim.note, next,
+        scrim.slots, scrim.mode, scrim.opponent, scrim.captain_id, scrim.repeat_days, misses);
+    db.prepare('UPDATE scrims SET repeat_days = NULL WHERE id = ?').run(scrim.id);   // the chain moves on
+    const fresh = db.prepare('SELECT * FROM scrims WHERE id = ?').get(info.lastInsertRowid);
+    const guild = await client.guilds.fetch(scrim.guild_id).catch(() => null);
+    const ch = await client.channels.fetch(scrim.channel_id).catch(() => null);
+    if (!ch || !guild) return;
+    const card = buildScrimCard(fresh, { yes: [], maybe: [], no: [], remind: [] }, guild, client, false, pickLang(client, scrim.guild_id, null));
+    const msg = await ch.send(card).catch(() => null);
+    if (msg) db.prepare('UPDATE scrims SET message_id = ? WHERE id = ?').run(msg.id, fresh.id);
+}
+
 // ================= REFRESH =================
 async function refreshScrimMessage(client, scrim) {
     if (!scrim.message_id) return;
@@ -288,6 +333,7 @@ function startScrimReminders(client) {
             for (const scrim of ended) {
                 db.prepare("UPDATE scrims SET status = 'done' WHERE id = ?").run(scrim.id);
                 await refreshScrimMessage(client, { ...scrim, status: 'done' });
+                await rollRepeat(client, scrim).catch((e) => console.error('[SCRIM] repeat:', e.message));
             }
         } catch (_) {}
     }, 60000);
@@ -480,6 +526,8 @@ module.exports = {
             addStringOption(o => o.setName('opponent').setDescription('Team you are facing')).
             addIntegerOption(o => o.setName('slots').setDescription('Players per team (5 for CODM multiplayer)').setMinValue(1).setMaxValue(20)).
             addStringOption(o => o.setName('mode').setDescription('Hardpoint, Search and Destroy, Domination...')).
+            addStringOption(o => o.setName('repeat').setDescription('Make the next one automatically once this is played')
+                .addChoices({ name: 'Every week', value: '7' }, { name: 'Every two weeks', value: '14' }, { name: 'Does not repeat', value: '0' })).
             addStringOption(o => o.setName('note').setDescription('Lobby code, house rules...'))).
         addSubcommand(s => s.setName('edit').setDescription('Change a scrim without losing the signups').
             addIntegerOption(o => o.setName('id').setDescription('Which scrim').setRequired(true).setAutocomplete(true)).
@@ -489,6 +537,8 @@ module.exports = {
             addStringOption(o => o.setName('opponent').setDescription('Team you are facing')).
             addIntegerOption(o => o.setName('slots').setDescription('Players per team').setMinValue(1).setMaxValue(20)).
             addStringOption(o => o.setName('mode').setDescription('Hardpoint, Search and Destroy, Domination...')).
+            addStringOption(o => o.setName('repeat').setDescription('Make the next one automatically once this is played')
+                .addChoices({ name: 'Every week', value: '7' }, { name: 'Every two weeks', value: '14' }, { name: 'Does not repeat', value: '0' })).
             addStringOption(o => o.setName('note').setDescription('Lobby code, house rules...'))).
         addSubcommand(s => s.setName('list').setDescription('Show upcoming scrims')).
         addSubcommand(s => s.setName('cancel').setDescription('Cancel a scrim').
@@ -585,6 +635,8 @@ module.exports = {
                 interaction.options.getString('opponent') || null,
                 interaction.user.id
             );
+            const rep = Number(interaction.options.getString('repeat') || 0);
+            if (rep > 0) db.prepare('UPDATE scrims SET repeat_days = ?, repeat_misses = 0 WHERE id = ?').run(rep, info.lastInsertRowid);
             const scrim = db.prepare('SELECT * FROM scrims WHERE id = ?').get(info.lastInsertRowid);
             const card = buildScrimCard(scrim, { yes: [], maybe: [], no: [], remind: [] }, interaction.guild, client, false, lang);
             const msg = await interaction.editReply(card);
@@ -615,6 +667,8 @@ module.exports = {
             put('mode', o.getString('mode'));
             put('note', o.getString('note'));
             put('slots', o.getInteger('slots'));
+            const rep = o.getString('repeat');
+            if (rep !== null && rep !== undefined) { sets.push('repeat_days = ?', 'repeat_misses = ?'); vals.push(Number(rep) > 0 ? Number(rep) : null, 0); }
 
             // A date on its own keeps the hour already set, and an hour on its own keeps the day: changing
             // one should not force the person to retype the other.
@@ -690,7 +744,8 @@ module.exports = {
             const id = interaction.options.getInteger('id');
             const scrim = db.prepare('SELECT * FROM scrims WHERE id = ? AND guild_id = ?').get(id, gid);
             if (!scrim) return interaction.reply({ content: `No scrim #${id} on this server.`, flags: MessageFlags.Ephemeral });
-            db.prepare("UPDATE scrims SET status = 'cancelled' WHERE id = ?").run(id);
+            // Cancelling stops the chain too: nobody cancels a match expecting it back next week.
+            db.prepare("UPDATE scrims SET status = 'cancelled', repeat_days = NULL WHERE id = ?").run(id);
             await refreshScrimMessage(client, { ...scrim, status: 'cancelled' });
 
             const { yes } = getSignups(db, id);

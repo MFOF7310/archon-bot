@@ -61,5 +61,11 @@
   "noshow_none": "没有标记任何人。",
   "noshow_saved": "已记录。在他们报名的最近 10 场中：",
   "noshow_line": "{user} — {t} 场缺席 {n} 场",
-  "noshow_placeholder": "说了「我参加」的玩家"
+  "noshow_placeholder": "说了「我参加」的玩家",
+  "repeat_weekly": "每周",
+  "repeat_biweekly": "每两周",
+  "repeat_none": "不重复",
+  "repeat_on": "{every}重复。这场打完后，下一场会出现在这里。",
+  "repeat_stopped": "连续三次没有人报名，我已停止重复。想恢复时再开一场新的。",
+  "repeat_label": "重复"
 }

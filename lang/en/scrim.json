@@ -61,5 +61,11 @@
   "noshow_none": "Nobody marked.",
   "noshow_saved": "Noted. Over the last 10 scrims they signed up for:",
   "noshow_line": "{user} — missed {n} of {t}",
-  "noshow_placeholder": "Players who said they were in"
+  "noshow_placeholder": "Players who said they were in",
+  "repeat_weekly": "Every week",
+  "repeat_biweekly": "Every two weeks",
+  "repeat_none": "Does not repeat",
+  "repeat_on": "Repeats {every}. The next one appears here once this is played.",
+  "repeat_stopped": "Nobody signed up three times running, so I stopped repeating this one. Open a new scrim when you want it back.",
+  "repeat_label": "Repeats"
 }

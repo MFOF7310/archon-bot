@@ -61,5 +61,11 @@
   "noshow_none": "Personne de marqué.",
   "noshow_saved": "Noté. Sur les 10 derniers scrims où ils s'étaient inscrits :",
   "noshow_line": "{user} — absent {n} fois sur {t}",
-  "noshow_placeholder": "Joueurs qui avaient dit « je joue »"
+  "noshow_placeholder": "Joueurs qui avaient dit « je joue »",
+  "repeat_weekly": "Chaque semaine",
+  "repeat_biweekly": "Toutes les deux semaines",
+  "repeat_none": "Ne se répète pas",
+  "repeat_on": "Se répète {every}. Le suivant apparaîtra ici une fois celui-ci joué.",
+  "repeat_stopped": "Personne ne s'est inscrit trois fois de suite, j'ai donc arrêté la répétition. Ouvre un nouveau scrim quand tu veux la reprendre.",
+  "repeat_label": "Répétition"
 }
