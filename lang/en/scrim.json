@@ -51,5 +51,10 @@
   "drew": "Draw",
   "head_to_head": "Against {team}: {w}W · {l}L · {d}D in {n} match(es)",
   "result_exists": "This scrim already has a result. Use /war delete to remove it first.",
-  "result_who": "Only the person who opened this scrim, or an admin, can record the result."
+  "result_who": "Only the person who opened this scrim, or an admin, can record the result.",
+  "list_none": "Nothing scheduled. Open one with /scrim create.",
+  "list_full": "full",
+  "list_short": "{n} short",
+  "list_played": "Played",
+  "list_recent": "Recently played"
 }

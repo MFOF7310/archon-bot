@@ -580,21 +580,42 @@ module.exports = {
         // LIST
         if (sub === 'list') {
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            ensureColumns(db);
             const now = Math.floor(Date.now() / 1000);
             const rows = db.prepare(`SELECT * FROM scrims WHERE guild_id = ? AND status = 'open' AND scheduled_at > ? ORDER BY scheduled_at ASC LIMIT 10`).all(gid, now);
-            if (!rows.length) return interaction.editReply({ content: 'No scrims scheduled.' });
+            // The last few results belong here too: "what is coming up" and "how did the last ones go" are
+            // the same question asked a week apart, and the second had nowhere to be seen.
+            const past = db.prepare(`SELECT s.*, w.result, w.score FROM scrims s LEFT JOIN clan_wars w ON w.id = s.war_id
+                WHERE s.guild_id = ? AND s.war_id IS NOT NULL ORDER BY s.scheduled_at DESC LIMIT 3`).all(gid);
+            if (!rows.length && !past.length) return interaction.editReply({ content: T('list_none', lang) });
             try {
                 const lines = rows.map(s => {
                     const { yes } = getSignups(db, s.id);
-                    const jumpLink = s.message_id ? `[Jump ➔](https://discord.com/channels/${gid}/${s.channel_id}/${s.message_id})` : '';
-                    return `> **#${s.id}** — ${s.title || 'Scrim'} ${jumpLink}\n> <t:${s.scheduled_at}:F> · <t:${s.scheduled_at}:R> · ${yes.length} joining`;
+                    const slots = Math.max(1, s.slots || 5);
+                    const taken = Math.min(yes.length, slots);
+                    const short = slots - taken;
+                    // A bare "3 joining" never said whether the team was ready. This is the whole reason
+                    // someone runs /scrim list: who still needs players.
+                    const state = short > 0 ? T('list_short', lang, { n: short }) : T('list_full', lang);
+                    const head = `**#${s.id}** · ${s.title || 'Scrim'}${s.opponent ? ` ${T('vs', lang)} ${s.opponent}` : ''}`;
+                    const jump = s.message_id ? ` · [↗](https://discord.com/channels/${gid}/${s.channel_id}/${s.message_id})` : '';
+                    return `${head}${jump}\n-# <t:${s.scheduled_at}:F> · <t:${s.scheduled_at}:R>\n-# ${taken}/${slots} · ${state}${s.mode ? ` · ${s.mode}` : ''}`;
                 });
                 const gamerEm = resolveEmoji('gamer', interaction.guild) || '🎮';
                 const lc = new ContainerBuilder().setAccentColor(0x3498db);
                 lc.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${gamerEm} ${T('upcoming_scrims', lang)}`));
-                lc.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-                lc.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n\n')));
-                lc.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ARCHON CG-223`));
+                if (lines.length) {
+                    lc.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+                    lc.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n\n').slice(0, 3500)));
+                }
+                if (past.length) {
+                    lc.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+                    const done = past.map(s => {
+                        const label = s.result === 'win' ? T('won', lang) : s.result === 'loss' ? T('lost', lang) : T('drew', lang);
+                        return `-# ${label}${s.score ? ` ${s.score}` : ''} ${s.opponent ? `${T('vs', lang)} ${s.opponent}` : `· ${s.title || 'Scrim'}`} · <t:${s.scheduled_at}:R>`;
+                    });
+                    lc.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${T('list_recent', lang)}**\n${done.join('\n')}`));
+                }
                 return await interaction.editReply({ components: [lc], flags: MessageFlags.IsComponentsV2 });
             } catch (err) {
                 console.error('[SCRIM LIST ERROR]', err);

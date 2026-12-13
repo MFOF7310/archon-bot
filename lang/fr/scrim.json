@@ -51,5 +51,10 @@
   "drew": "Match nul",
   "head_to_head": "Face à {team} : {w}V · {l}D · {d}N en {n} rencontre(s)",
   "result_exists": "Ce scrim a déjà un résultat. Utilise /war delete pour le retirer d'abord.",
-  "result_who": "Seul celui qui a ouvert ce scrim, ou un admin, peut enregistrer le résultat."
+  "result_who": "Seul celui qui a ouvert ce scrim, ou un admin, peut enregistrer le résultat.",
+  "list_none": "Rien de prévu. Ouvre-en un avec /scrim create.",
+  "list_full": "complet",
+  "list_short": "il manque {n}",
+  "list_played": "Joué",
+  "list_recent": "Joués récemment"
 }

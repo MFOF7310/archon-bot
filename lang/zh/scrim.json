@@ -51,5 +51,10 @@
   "drew": "平",
   "head_to_head": "对阵 {team}：{w}胜 · {l}负 · {d}平，共 {n} 场",
   "result_exists": "这场 scrim 已有结果。请先用 /war delete 删除。",
-  "result_who": "只有发起这场 scrim 的人或管理员才能记录结果。"
+  "result_who": "只有发起这场 scrim 的人或管理员才能记录结果。",
+  "list_none": "暂无安排。用 /scrim create 开一场。",
+  "list_full": "已满",
+  "list_short": "还差 {n} 人",
+  "list_played": "已完赛",
+  "list_recent": "最近完赛"
 }
