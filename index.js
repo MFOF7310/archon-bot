@@ -6439,7 +6439,13 @@ apiApp.post('/api/vote', (req, res) => {
             if (!gid) gid = await votesync.resolveHomeGuild(user, client);
             if (!gid) return console.warn(`[VOTE] no home server for ${user} — skipped`);
             const r = await votesync.processVote(user, gid, client, { source: 'webhook', weekend: isWeekend });
-            if (!r.success) console.warn(`[VOTE] ${user}@${gid}: ${r.error}`);
+            // COOLDOWN is not a failure: the auto-vote fires every 12 h and ARCHON refuses to credit the
+            // same vote twice. Writing it with console.warn sent it to the error log, where a working
+            // guard looked like a recurring fault every single day.
+            if (!r.success) {
+                const expected = r.error === 'COOLDOWN';
+                (expected ? console.log : console.warn)(`[VOTE] ${user}@${gid}: ${r.error}`);
+            }
         })().catch(e => console.error('[VOTE] processVote:', e.message));
         res.json({ success: true });
     } catch (err) {
