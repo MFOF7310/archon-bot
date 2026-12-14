@@ -13,6 +13,7 @@
   "levelRequirement": "🔒 你需要达到 **{level}** 级才能购买（你当前 {current} 级）。",
   "insufficientFunds": "💸 你的积分不够！这需要 **{price}**，但你只有 **{balance}**。",
   "purchaseComplete": "购买完成！",
+  "purchaseFailed": "❌ 购买未能完成，没有扣除任何积分。请稍后再试。",
   "pricePaid": "支付价格",
   "bonusReceived": "获得奖励",
   "streakProtectionLine": "连续签到护盾已添加到你的背包",

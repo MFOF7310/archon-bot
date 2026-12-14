@@ -170,16 +170,30 @@ module.exports = {
         const newXP = (fd?.xp || 0) + bonusXP;
         const newLevel = Math.floor(0.1 * Math.sqrt(newXP)) + 1;
 
+        // The item lands in the inventory first. It used to be the other way round: the credits were taken, then the
+        // inventory write failed on the old primary key, and the member paid for nothing.
+        try {
+            const ex = db.prepare('SELECT quantity FROM user_inventory WHERE user_id = ? AND guild_id = ? AND item_id = ?').get(userId, guildId, selectedId);
+            if (ex) db.prepare('UPDATE user_inventory SET quantity = quantity + 1, active = 1 WHERE user_id = ? AND guild_id = ? AND item_id = ?').run(userId, guildId, selectedId);
+            else db.prepare('INSERT INTO user_inventory (user_id, guild_id, item_id, quantity, active) VALUES (?, ?, ?, 1, 1)').run(userId, guildId, selectedId);
+        } catch (e) {
+            console.error('[SHOP] inventory write:', e.message);
+            await i.editReply(redraw()).catch(() => {});
+            return i.followUp({ content: t('shop.purchaseFailed', lang), flags: 64 }).catch(() => {});
+        }
+
         // One safe change: the price, the bonuses and the protection land together, in memory and in the database
         // (the old direct write was put back by the next automatic save: the item was free)
         if (!pay(client, db, userId, guildId, selectedItem, newLevel)) {
+            // nothing was charged, so the item goes back rather than being kept for free
+            try {
+                const back = db.prepare('SELECT quantity FROM user_inventory WHERE user_id = ? AND guild_id = ? AND item_id = ?').get(userId, guildId, selectedId);
+                if (back && back.quantity > 1) db.prepare('UPDATE user_inventory SET quantity = quantity - 1 WHERE user_id = ? AND guild_id = ? AND item_id = ?').run(userId, guildId, selectedId);
+                else db.prepare('DELETE FROM user_inventory WHERE user_id = ? AND guild_id = ? AND item_id = ?').run(userId, guildId, selectedId);
+            } catch (e) { console.error('[SHOP] undo:', e.message); }
             await i.editReply(redraw()).catch(() => {});
             return i.followUp({ content: t('shop.insufficientFunds', lang, { price: selectedItem.price.toLocaleString(), balance: curBal.toLocaleString() }), flags: 64 }).catch(() => {});
         }
-
-        const ex = db.prepare('SELECT quantity FROM user_inventory WHERE user_id = ? AND guild_id = ? AND item_id = ?').get(userId, guildId, selectedId);
-        if (ex) db.prepare('UPDATE user_inventory SET quantity = quantity + 1, active = 1 WHERE user_id = ? AND guild_id = ? AND item_id = ?').run(userId, guildId, selectedId);
-        else db.prepare('INSERT INTO user_inventory (user_id, guild_id, item_id, quantity, active) VALUES (?, ?, ?, 1, 1)').run(userId, guildId, selectedId);
 
         // A badge is worn at once when none is worn yet; otherwise the card offers to wear it. It shows on the /profile card.
         let wearing = false;

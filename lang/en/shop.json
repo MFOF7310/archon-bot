@@ -13,6 +13,7 @@
   "levelRequirement": "🔒 You need to be level **{level}** to buy this (you are level {current}).",
   "insufficientFunds": "💸 You don't have enough credits! This costs **{price}**, but you only have **{balance}**.",
   "purchaseComplete": "Purchase Complete!",
+  "purchaseFailed": "❌ The purchase didn't go through, and nothing was taken from you. Try again in a moment.",
   "pricePaid": "Price paid",
   "bonusReceived": "Bonus received",
   "streakProtectionLine": "Streak shield added to your inventory",

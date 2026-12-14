@@ -490,10 +490,10 @@ const requiredTables = {
     )`,
 
     user_inventory: `CREATE TABLE IF NOT EXISTS user_inventory (
-        user_id TEXT, item_id TEXT, quantity INTEGER DEFAULT 1, 
+        user_id TEXT, guild_id TEXT DEFAULT 'GLOBAL', item_id TEXT, quantity INTEGER DEFAULT 1, 
         purchased_at INTEGER DEFAULT (strftime('%s', 'now')), 
         expires_at INTEGER, active INTEGER DEFAULT 1, 
-        PRIMARY KEY (user_id, item_id)
+        PRIMARY KEY (user_id, guild_id, item_id)
     )`,
     
     // ✅ FIXED
@@ -813,6 +813,43 @@ try {
     }
 } catch (err) {
     console.log(`${yellow}[MIGRATION]${reset} lydia_conversations check: ${err.message}`);
+}
+
+// ================= MIGRATE: user_inventory, the guild belongs in the primary key =================
+// The table was keyed on (user_id, item_id) alone, from before it had a guild_id column. Every query in the
+// bot reads it per server, so a member who already owned an item on one server could not buy it on another:
+// the SELECT found nothing for this server, the INSERT hit the old key, and the purchase threw — after the
+// credits had been taken. Rebuilt with the guild in the key. The old rows are copied to user_inventory_backup
+// first, and the whole rebuild runs in one transaction, so a failure leaves the table as it was.
+console.log(`${cyan}[MIGRATION]${reset} Checking user_inventory key...`);
+try {
+    const invCols = db.prepare('PRAGMA table_info(user_inventory)').all();
+    const hasGuild = invCols.some((c) => c.name === 'guild_id');
+    const guildInKey = invCols.some((c) => c.name === 'guild_id' && c.pk > 0);
+    if (hasGuild && !guildInKey) {
+        db.transaction(() => {
+            db.exec(`DROP TABLE IF EXISTS user_inventory_backup;
+                CREATE TABLE user_inventory_backup AS SELECT * FROM user_inventory;
+                CREATE TABLE user_inventory_new (
+                    user_id TEXT, guild_id TEXT DEFAULT 'GLOBAL', item_id TEXT,
+                    quantity INTEGER DEFAULT 1,
+                    purchased_at INTEGER DEFAULT (strftime('%s', 'now')),
+                    expires_at INTEGER, active INTEGER DEFAULT 1,
+                    PRIMARY KEY (user_id, guild_id, item_id)
+                );
+                INSERT INTO user_inventory_new (user_id, guild_id, item_id, quantity, purchased_at, expires_at, active)
+                    SELECT user_id, COALESCE(guild_id, 'GLOBAL'), item_id, quantity, purchased_at, expires_at, active
+                    FROM user_inventory;
+                DROP TABLE user_inventory;
+                ALTER TABLE user_inventory_new RENAME TO user_inventory;`);
+        })();
+        const n = db.prepare('SELECT COUNT(*) AS n FROM user_inventory').get().n;
+        console.log(`${green}[MIGRATION]${reset} user_inventory rebuilt with the guild in the key — ${n} rows kept, copy in user_inventory_backup`);
+    } else {
+        console.log(`${green}[MIGRATION]${reset} user_inventory key already carries the guild`);
+    }
+} catch (err) {
+    console.log(`${yellow}[MIGRATION]${reset} user_inventory key: ${err.message}`);
 }
 
 // ================= MIGRATE: tell a checkout session from a subscription id =================

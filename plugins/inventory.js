@@ -172,22 +172,37 @@ async function handleBuy(message, args, client, db, lang, guildId) {
     const newCredits = bal - item.price + (item.effect?.credits || 0);
     const newXP = (fd?.xp || 0) + (item.effect?.xp || 0);
     const newLevel = Math.floor(0.1 * Math.sqrt(newXP)) + 1;
+    // The item lands in the inventory first. It used to be the other way round: the credits were taken, then the
+    // inventory write failed on the old primary key, and the member paid for nothing.
+    try {
+        const owned = db.prepare('SELECT quantity FROM user_inventory WHERE user_id = ? AND guild_id = ? AND item_id = ?').get(userId, guildId, itemId);
+        if (owned) db.prepare('UPDATE user_inventory SET quantity = quantity + 1, active = 1 WHERE user_id = ? AND guild_id = ? AND item_id = ?').run(userId, guildId, itemId);
+        else db.prepare('INSERT INTO user_inventory (user_id, guild_id, item_id, quantity, active) VALUES (?, ?, ?, 1, 1)').run(userId, guildId, itemId);
+    } catch (e) {
+        console.error('[BUY] inventory write:', e.message);
+        return message.reply(t('shop.purchaseFailed', lang)).catch(() => {});
+    }
+    // Nothing was charged yet, so anything that fails from here gives the item back instead of keeping the money
+    const undo = () => { try { takeOne(db, userId, guildId, itemId); } catch (e) { console.error('[BUY] undo:', e.message); } };
+
     // One safe change for the price, the bonuses and the protection (a direct write was put back by the next automatic save)
     if (client.changeUser) {
         const paid = client.changeUser(userId, guildId, {
             add: { credits: (item.effect?.credits || 0) - item.price, xp: item.effect?.xp || 0, streak_protections: item.effect?.streak_protection ? 1 : 0 },
             set: { level: newLevel },
         });
-        if (!paid.ok) return message.reply(t('shop.insufficientFunds', lang, { price: item.price.toLocaleString(), balance: bal.toLocaleString() })).catch(() => {});
+        if (!paid.ok) { undo(); return message.reply(t('shop.insufficientFunds', lang, { price: item.price.toLocaleString(), balance: bal.toLocaleString() })).catch(() => {}); }
     } else {
-        db.prepare('UPDATE users SET credits = ?, xp = ?, level = ? WHERE id = ? AND guild_id = ?').run(newCredits, newXP, newLevel, userId, guildId);
-        if (item.effect?.streak_protection) {
-            db.prepare('UPDATE users SET streak_protections = COALESCE(streak_protections, 0) + 1 WHERE id = ? AND guild_id = ?').run(userId, guildId);
+        try {
+            db.prepare('UPDATE users SET credits = ?, xp = ?, level = ? WHERE id = ? AND guild_id = ?').run(newCredits, newXP, newLevel, userId, guildId);
+            if (item.effect?.streak_protection) {
+                db.prepare('UPDATE users SET streak_protections = COALESCE(streak_protections, 0) + 1 WHERE id = ? AND guild_id = ?').run(userId, guildId);
+            }
+        } catch (e) {
+            console.error('[BUY] charge:', e.message); undo();
+            return message.reply(t('shop.purchaseFailed', lang)).catch(() => {});
         }
     }
-    const owned = db.prepare('SELECT quantity FROM user_inventory WHERE user_id = ? AND guild_id = ? AND item_id = ?').get(userId, guildId, itemId);
-    if (owned) db.prepare('UPDATE user_inventory SET quantity = quantity + 1, active = 1 WHERE user_id = ? AND guild_id = ? AND item_id = ?').run(userId, guildId, itemId);
-    else db.prepare('INSERT INTO user_inventory (user_id, guild_id, item_id, quantity, active) VALUES (?, ?, ?, 1, 1)').run(userId, guildId, itemId);
 
     const name = item[lang]?.name || item.en?.name || itemId;
     const c = new ContainerBuilder().setAccentColor(0x2ecc71)
