@@ -164,17 +164,23 @@ async function handleLydiaMessage(message, client, database) {
   try {
     const botName = (getBotName(message) || 'Archon').toLowerCase();
     const userName = message.member?.displayName || message.author?.username || 'Unknown';
-    const content = (message.content || '').toLowerCase();
+    // Trimmed, like the gate further up. That one works on the trimmed text and this one did not, so a message
+    // opening with a space passed the first and failed here: no answer, and the cooldowns had already been set
+    // against the member, which blocked their next question too.
+    const raw = (message.content || '').trim();
+    const content = raw.toLowerCase();
 
-
-    const addressed = content.startsWith(botName.toLowerCase()) || message.mentions?.has(client.user);
+    const addressed = content.startsWith(botName) || message.mentions?.has(client.user);
     if (!addressed) { messageProcessingLocks.delete(key); return; }
 
-    let userPrompt = message.content || '';
-    if (content.startsWith(botName.toLowerCase())) {
-      userPrompt = (message.content || '').slice(botName.length).trim();
+    let userPrompt = raw;
+    if (content.startsWith(botName)) {
+      // "Archon, what time is it?" → the comma belongs to the way she was called, not to the question.
+      // Only , and : are dropped: "Archon?" is a whole question on its own and keeps its mark.
+      const afterName = raw.slice(botName.length);
+      userPrompt = afterName.replace(/^\s*[,:]+\s*/, '').trim() || afterName.trim();
     } else {
-      userPrompt = (message.content || '').replace(new RegExp(`<@!?${client.user.id}>`), '').trim();
+      userPrompt = raw.replace(new RegExp(`<@!?${client.user.id}>`), '').trim();
     }
 
     const theme = detectTheme(userPrompt || 'hello');
