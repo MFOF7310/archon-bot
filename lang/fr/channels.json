@@ -63,6 +63,7 @@
   "btn_clear": "Retirer",
   "btn_dashboard": "Dashboard",
   "saved": "{label} est maintenant {channel}.",
+  "public_warning": "-# ⚠️ Ce salon est visible par tous les membres : les journaux y seront publics.",
   "cleared": "{label} retiré.",
   "save_failed": "Ce changement n'a pas pu être enregistré. Réessaie dans un instant.",
   "not_yours": "Seule la personne qui a ouvert ce panneau peut l'utiliser.",

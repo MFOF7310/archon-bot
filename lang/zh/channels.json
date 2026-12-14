@@ -63,6 +63,7 @@
   "btn_clear": "移除",
   "btn_dashboard": "控制面板",
   "saved": "{label} 现在是 {channel}。",
+  "public_warning": "-# ⚠️ 所有成员都能看到这个频道，发送到这里的日志将是公开的。",
   "cleared": "已移除 {label}。",
   "save_failed": "无法保存这项更改，请稍后再试。",
   "not_yours": "只有打开此面板的人才能使用它。",

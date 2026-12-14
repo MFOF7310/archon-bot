@@ -63,6 +63,7 @@
   "btn_clear": "Remove",
   "btn_dashboard": "Dashboard",
   "saved": "{label} is now {channel}.",
+  "public_warning": "-# ⚠️ Every member can see this channel, so the logs posted there will be public.",
   "cleared": "{label} removed.",
   "save_failed": "That change couldn't be saved. Try again in a moment.",
   "not_yours": "Only the person who opened this panel can use it.",

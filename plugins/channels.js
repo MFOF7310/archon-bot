@@ -193,7 +193,18 @@ function applyOne(client, guild, key, channelId, lang, actorId) {
     try { client.settings?.delete?.(guild.id); } catch { /* the settings cache reloads on next read */ }
     if (!ok) return { problem: L('save_failed', lang) };
     console.log(`[CHANNELS] guild=${guild.id} by=${actorId} ${slot.col}=${channelId || 'none'}`);
-    return { notice: channelId ? L('saved', lang, { label: L(`label_${key}`, lang), channel: `<#${channelId}>` }) : L('cleared', lang, { label: L(`label_${key}`, lang) }) };
+    // A moderation log pointed at a channel every member reads turns a staff record into a public feed, and the
+    // owner finds out from their members. Said once, here, at the only moment the choice is being made. Nothing is
+    // blocked: a server is free to want its logs public.
+    let warn = '';
+    if (channelId && ['log_channel', 'mod_log_channel'].includes(slot.col)) {
+        try {
+            const ch = guild.channels.cache.get(String(channelId));
+            const everyone = guild.roles.everyone;
+            if (ch && everyone && ch.permissionsFor(everyone)?.has(PermissionFlagsBits.ViewChannel)) warn = `\n${L('public_warning', lang)}`;
+        } catch { /* a channel whose permissions cannot be read gets no warning rather than a wrong one */ }
+    }
+    return { notice: channelId ? L('saved', lang, { label: L(`label_${key}`, lang), channel: `<#${channelId}>` }) + warn : L('cleared', lang, { label: L(`label_${key}`, lang) }) };
 }
 
 const typeChoices = (o) => o.setName('type').setDescription('Which channel').setRequired(true)

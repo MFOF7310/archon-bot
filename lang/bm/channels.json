@@ -17,5 +17,6 @@
   "removed_footer": "Baara set walisa i ka dɔ kura labɛn.",
   "already_removed": "Nin salo ma labɛn, fɛn tɛ yen ka bɔ.",
   "usage_set": "Baara: `.channels set <sugu> #salo`",
-  "admin_only": "Admin yamaruya de ka kan."
+  "admin_only": "Admin yamaruya de ka kan.",
+  "public_warning": "-# ⚠️ Ce salon est visible par tous les membres : les journaux y seront publics."
 }
