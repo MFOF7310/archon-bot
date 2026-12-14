@@ -865,20 +865,49 @@ try {
         console.log(`${green}[MIGRATION]${reset} Added premium_sessions.kind (checkout / subscription)`);
     }
 } catch (err) { console.log(`${yellow}[MIGRATION]${reset} premium_sessions.kind: ${err.message}`); }
-// Recording deleted and edited messages stops being the default (lib/server-log.js). A server already
-// running on that default never chose it, but it may well be relying on it, and silently switching it off
-// is its own kind of surprise — so every server with a log channel and no explicit choice keeps exactly
-// what it had, written down this time. Only servers from here on get the new default and the question.
+// Recording deleted and edited messages arrived with the Server log in 3.5.0 and switched itself on wherever
+// a log channel existed. No owner ever chose it, and having their members' corrections quoted back at them
+// reads as surveillance rather than moderation. It is now off everywhere.
+//
+// What stood here before kept it on for servers that already had a log channel, on the grounds that a feature
+// going quiet by itself is also a surprise. That was the wrong trade: those servers were also marked as asked,
+// so the card offering the choice never reached them and their owners had no idea where the switch was. Worse,
+// the rule ran at every boot against an empty log_events, so a server that merely set a log channel had message
+// logging turned on again at the next restart — the new default never held for anyone.
+//
+// This sweep runs exactly once, on the boot that creates the column. Existing servers lose the two message
+// kinds and keep the rest, and are marked as asked so no card goes out to them unprompted. Servers that join
+// afterwards are untouched: they start with the new default and get the card the first time it matters. An
+// owner who wants message logging back turns it on in /channels → Server log.
 try {
     db.prepare('ALTER TABLE server_settings ADD COLUMN log_msgs_asked INTEGER').run();
 } catch (_) { /* already there */ }
-try {
-    for (const c of ['log_events', 'log_ignore']) { try { db.prepare(`ALTER TABLE server_settings ADD COLUMN ${c} TEXT`).run(); } catch (_) {} }
-    const old = JSON.stringify(['msg_delete', 'msg_edit', 'mod_manual']);
-    const r = db.prepare(`UPDATE server_settings SET log_events = ?, log_msgs_asked = 1
-        WHERE (log_events IS NULL OR log_events = '') AND log_channel IS NOT NULL AND log_channel != ''`).run(old);
-    if (r.changes) console.log(`${green}[MIGRATION]${reset} Kept message logging on for ${r.changes} server(s) already using it`);
-} catch (err) { console.log(`${yellow}[MIGRATION]${reset} log_events default: ${err.message}`); }
+for (const c of ['log_events', 'log_ignore']) { try { db.prepare(`ALTER TABLE server_settings ADD COLUMN ${c} TEXT`).run(); } catch (_) {} }
+let sweepMsgLogs = false;
+try { db.prepare('ALTER TABLE server_settings ADD COLUMN log_msgs_cleared INTEGER').run(); sweepMsgLogs = true; } catch (_) { /* swept already */ }
+if (sweepMsgLogs) {
+    try {
+        const MSG_KINDS = ['msg_delete', 'msg_edit'];
+        const rows = db.prepare('SELECT guild_id, log_events FROM server_settings').all();
+        const strip = db.prepare('UPDATE server_settings SET log_events = ?, log_msgs_asked = 1, log_msgs_cleared = 1 WHERE guild_id = ?');
+        const mark = db.prepare('UPDATE server_settings SET log_msgs_asked = 1, log_msgs_cleared = 1 WHERE guild_id = ?');
+        let off = 0;
+        db.transaction(() => {
+            for (const r of rows) {
+                let kinds = null;
+                try { kinds = JSON.parse(r.log_events || 'null'); } catch (_) { kinds = null; }
+                if (Array.isArray(kinds) && kinds.some((k) => MSG_KINDS.includes(k))) {
+                    const kept = kinds.filter((k) => !MSG_KINDS.includes(k));
+                    strip.run(JSON.stringify(kept.length ? kept : ['mod_manual']), r.guild_id);
+                    off++;
+                } else {
+                    mark.run(r.guild_id);
+                }
+            }
+        })();
+        console.log(`${green}[MIGRATION]${reset} Message logging turned off on ${off} server(s) · ${rows.length} marked, no card goes out`);
+    } catch (err) { console.log(`${yellow}[MIGRATION]${reset} message logging sweep: ${err.message}`); }
+}
 
 // Only a subscription ARCHON paused itself may be resumed on return. A customer who paused their own
 // from the Dodo portal, and whose server ARCHON then left and rejoined, would otherwise be put back on
