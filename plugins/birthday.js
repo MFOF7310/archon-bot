@@ -397,7 +397,12 @@ async function checkAndAnnounceBirthdays(client) {
             const member = await guild.members.fetch(userId).catch(() => null);
             if (!member) continue;
             const ss = client.getServerSettings?.(guildId) || {};
-            const configured = ss.daily_channel || ss.dailyChannel || ss.birthday_channel || ss.level_channel || null;
+            // The level channel first: the dashboard's health view already names it as where a birthday belongs.
+            // The daily bonus channel used to come first, so the card landed wherever /claim posts, and the health
+            // view pointed the owner at a channel the announcement never used. It stays as a fallback.
+            // (ss.birthday_channel sat in this chain too. No such setting exists anywhere in the bot or the
+            //  dashboard, so it never matched a thing — removed rather than left to look like a feature.)
+            const configured = ss.levelChannel || ss.level_channel || ss.daily_channel || ss.dailyChannel || null;
             const channel = configured ? guild.channels.cache.get(String(configured)) : guild.systemChannel;
             if (!channel) continue;
             const lang = langOf(client, guildId, null, null);

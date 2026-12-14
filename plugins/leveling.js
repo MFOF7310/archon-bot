@@ -497,17 +497,9 @@ async function handleLevelUp(member, newLevel, xpCurrent, xpNeeded, client, db, 
     await safeSend('levelup-milestone', ch, { ...toV2({ content: text, embeds: [embed], files: [new AttachmentBuilder(png, { name: 'levelup.png' })] }), allowedMentions: mentions }, { guild: member.guild, channelId: ch.id, quiet: !chId });
 }
 
-async function handleWelcome(member, client, db) {
-    const ss = client.getServerSettings?.(member.guild.id) || {};
-    return; // Welcome handled by welcome.js — disabled here to prevent duplicate
-    const customTheme = db ? getThemeDB(db, member.guild.id) : null;
-    const png = await renderWelcomeBanner(member, member.guild.memberCount, customTheme || {});
-    const embed = new EmbedBuilder().setColor(0x5865f2).setDescription((ss.welcomeMessage || 'Welcome to **{server}**, {user}!').replace('{user}', member.toString()).replace('{server}', member.guild.name).replace('{count}', String(member.guild.memberCount))).setImage('attachment://welcome.png').setFooter({ text: `Member #${member.guild.memberCount} • ARCHON CG-223` }).setTimestamp();
-    const chId = ss.welcomeChannel || ss.welcome_channel;
-    const ch = chId ? member.guild.channels.cache.get(chId) : member.guild.systemChannel;
-    if (!ch) return;
-    await ch.send(toV2({ embeds: [embed], files: [new AttachmentBuilder(png, { name: 'welcome.png' })] })).catch(() => { });
-}
+// The welcome card belongs to welcome.js. The function that stood here was switched off the day welcome.js took
+// it over — an early return, with its body left underneath, including a card sent to the system channel. Nothing
+// ran, but reading the file suggested a second welcome message existed somewhere.
 
 // The numbers on a rank card: XP still waiting in the write queue is saved first (the card used to lag up to 30 s),
 // and the level comes from the XP like /profile (games add XP without saving the level, so the saved level could lag)
@@ -1063,8 +1055,7 @@ module.exports = {
 
     // ================= EVENT HOOKS (called by index.js) =================
     async onMemberAdd(member, client, db) {
-        setupDB(db);
-        await handleWelcome(member, client, db);
+        setupDB(db);   // the tables a new member's rows need; the welcome card itself is welcome.js's business
     },
     async onLevelUp(member, newLevel, xpCurrent, xpNeeded, client, db, opts) {
         setupDB(db);
