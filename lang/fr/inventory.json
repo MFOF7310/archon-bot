@@ -21,6 +21,7 @@
   "itemsLabel": "Articles",
   "noItemsPurchased": "Ton sac est vide ! Va faire un tour dans la boutique.",
   "notOwnedSell": "Tu ne possèdes pas cet objet dans ton inventaire.",
+  "marketClosed": "🔒 La revente est fermée sur ce serveur. Tes objets restent dans ton inventaire.",
   "soldFor": "Vendu pour",
   "marketLabel": "📈 Marché :",
   "availableItems": "🛒 **Articles Disponibles**",

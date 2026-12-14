@@ -7,8 +7,11 @@ const { t } = require('../lib/i18n');
 
 // Translations: lang/{en,fr,bm,zh,ar}/inventory.json
 
-function getMarketState(guildId) { try { const mm = require('./market-manager'); return mm.getMarketState(guildId); } catch (e) { return { trend: 'STEADY', multiplier: 1.0 }; } }
-function getTrend() { try { const mm = require('./market-manager'); const ms = mm.getMarketState(); return mm.TRENDS[ms.trend] || mm.TRENDS.STEADY; } catch (e) { return { emoji: em('ic_chart', '📊'), name: 'Steady', color: '#f1c40f', multiplier: [0.98, 1.08] }; } }
+// The Market switch of the dashboard: it closes the resale, so members keep their items but cannot turn them
+// back into credits. Buying is the shop, and the whole economy has its own switch. Open unless it was turned off.
+// (Two functions used to sit here reading a plugins/market-manager.js that does not exist and that nothing called:
+//  a market with moving prices that was never built. Removed rather than left to suggest it works.)
+const marketOpen = (client, gid) => { try { return client.getServerSettings?.(gid)?.marketEnabled !== false; } catch { return true; } };
 
 module.exports = {
     // Its own name: it used to be called "shop" like plugins/shop.js, so whichever file loaded last took the
@@ -44,6 +47,7 @@ module.exports = {
         let choices = [];
 
         if (sub === 'sell') {
+            if (!marketOpen(client, guildId)) return interaction.respond([]).catch(() => {});
             let rows = [];
             // CORRECTION : On ajoute 'quantity' dans le SELECT
             try { rows = db.prepare('SELECT item_id, quantity FROM user_inventory WHERE user_id = ? AND guild_id = ? AND active = 1 AND quantity > 0').all(userId, guildId); } catch(e) {}
@@ -230,6 +234,7 @@ function giveCredits(client, db, userId, guildId, amount) {
 
 // ================= SELL (.sell <item-id>) — half the price back =================
 async function handleSell(message, args, client, db, lang, guildId, guildName) {
+    if (!marketOpen(client, guildId)) return message.reply(t('inventory.marketClosed', lang)).catch(() => {});
     const userId = message.author.id;
     const itemId = String(args[0] || '').trim().toLowerCase();
 
@@ -292,6 +297,7 @@ async function handleSell(message, args, client, db, lang, guildId, guildName) {
                 await i.deferUpdate();
                 
                 if (!selectedItem) return;
+                if (!marketOpen(client, guildId)) return i.editReply({ content: t('inventory.marketClosed', lang), components: [] }).catch(() => {});
                 // The item leaves the inventory first, and only a sale that really removed one is paid.
                 // (It used to pay first and never check: picking the same item again in the menu paid again, for nothing.)
                 if (!takeOne(db, userId, guildId, selectedId)) {
