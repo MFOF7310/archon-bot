@@ -13,6 +13,16 @@ const components = require('../lib/components');
 
 const IDLE_MS = 10 * 60 * 1000;   // the shop's buttons stay usable 10 minutes after the last click
 
+// A server can send the shop to one channel (Economy → Shop channel in the dashboard), the way the daily bonus
+// already works. Returns that channel's id when the command was run somewhere else, null when it is free to run
+// here — which is the case whenever no channel was chosen.
+const channelOnly = (client, gid, channel, key) => {
+    try {
+        const id = client.getServerSettings?.(gid)?.[key];
+        return (id && channel?.id && String(channel.id) !== String(id)) ? String(id) : null;
+    } catch { return null; }
+};
+
 // Items this member owns on this server (purchases are per server)
 function owned(db, userId, guildId) {
     return new Set(db.prepare('SELECT item_id FROM user_inventory WHERE user_id = ? AND guild_id = ? AND active = 1').all(userId, guildId).map((x) => x.item_id));
@@ -113,13 +123,22 @@ module.exports = {
     // ================= PREFIX COMMAND =================
     run: async (client, message, args, db) => {
         const lang = pickLang(client, message.guild?.id || 'DM', message);
+        const only = channelOnly(client, message.guild?.id || 'DM', message.channel, 'shopChannel');
+        if (only) return message.reply({ content: t('shop.channelOnly', lang, { channel: `<#${only}>` }) }).catch(() => {});
         await message.reply(module.exports.open(client, db, message.author, message.guild, lang)).catch(() => null);
     },
 
     // ================= SLASH COMMAND =================
     // opts.private: the shop opens for this member only (the Shop button of /credit)
     execute: async (interaction, client, opts) => {
-        await interaction.deferReply(opts && opts.private === true ? { flags: 64 } : {});
+        const privately = !!(opts && opts.private === true);
+        // the Shop button of /credit opens it for that member alone, so it is not posting in the channel
+        if (!privately) {
+            const lang0 = pickLang(client, interaction.guild?.id || 'DM', interaction);
+            const only = channelOnly(client, interaction.guild?.id || 'DM', interaction.channel, 'shopChannel');
+            if (only) return interaction.reply({ content: t('shop.channelOnly', lang0, { channel: `<#${only}>` }), flags: 64 }).catch(() => {});
+        }
+        await interaction.deferReply(privately ? { flags: 64 } : {});
         const lang = pickLang(client, interaction.guild?.id || 'DM', interaction);
         await interaction.editReply(module.exports.open(client, client.db, interaction.user, interaction.guild, lang)).catch(() => null);
     },

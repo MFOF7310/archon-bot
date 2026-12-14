@@ -22,6 +22,7 @@
   "noItemsPurchased": "你的背包是空的！去商店买点好东西吧。",
   "notOwnedSell": "你的背包里没有这个物品。",
   "marketClosed": "🔒 本服务器已关闭物品回收。你的物品仍保留在背包中。",
+  "marketChannelOnly": "💱 物品回收只能在 {channel} 进行。",
   "soldFor": "售出价格",
   "marketLabel": "📈 市场:",
   "availableItems": "🛒 **可购物品**",

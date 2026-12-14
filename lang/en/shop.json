@@ -14,6 +14,7 @@
   "insufficientFunds": "💸 You don't have enough credits! This costs **{price}**, but you only have **{balance}**.",
   "purchaseComplete": "Purchase Complete!",
   "purchaseFailed": "❌ The purchase didn't go through, and nothing was taken from you. Try again in a moment.",
+  "channelOnly": "🛒 The shop is used in {channel}.",
   "pricePaid": "Price paid",
   "bonusReceived": "Bonus received",
   "streakProtectionLine": "Streak shield added to your inventory",

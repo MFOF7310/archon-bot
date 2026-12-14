@@ -13,6 +13,16 @@ const { t } = require('../lib/i18n');
 //  a market with moving prices that was never built. Removed rather than left to suggest it works.)
 const marketOpen = (client, gid) => { try { return client.getServerSettings?.(gid)?.marketEnabled !== false; } catch { return true; } };
 
+// A server can send buying to its Shop channel and reselling to its Market channel (Economy, in the dashboard),
+// the way the daily bonus already works. Returns that channel's id when the command was run somewhere else, and
+// null when it is free to run here — which is the case whenever no channel was chosen.
+const channelOnly = (client, gid, channel, key) => {
+    try {
+        const id = client.getServerSettings?.(gid)?.[key];
+        return (id && channel?.id && String(channel.id) !== String(id)) ? String(id) : null;
+    } catch { return null; }
+};
+
 module.exports = {
     // Its own name: it used to be called "shop" like plugins/shop.js, so whichever file loaded last took the
     // command, and .buy / .inventory pointed at functions that did not exist
@@ -159,6 +169,8 @@ async function handleBuy(message, args, client, db, lang, guildId) {
     const userId = message.author.id;
     const itemId = String(args[0] || '').trim().toLowerCase();
     if (!itemId) return message.reply(t('inventory.usage', lang)).catch(() => {});
+    const shopOnly = channelOnly(client, guildId, message.channel, 'shopChannel');
+    if (shopOnly) return message.reply(t('shop.channelOnly', lang, { channel: `<#${shopOnly}>` })).catch(() => {});
     const item = (client.shopItems || []).find((x) => x.id === itemId);
     if (!item) return message.reply(t('inventory.itemNotFound', lang) || 'Item not found.').catch(() => {});
 
@@ -235,6 +247,8 @@ function giveCredits(client, db, userId, guildId, amount) {
 // ================= SELL (.sell <item-id>) — half the price back =================
 async function handleSell(message, args, client, db, lang, guildId, guildName) {
     if (!marketOpen(client, guildId)) return message.reply(t('inventory.marketClosed', lang)).catch(() => {});
+    const sellOnly = channelOnly(client, guildId, message.channel, 'marketChannel');
+    if (sellOnly) return message.reply(t('inventory.marketChannelOnly', lang, { channel: `<#${sellOnly}>` })).catch(() => {});
     const userId = message.author.id;
     const itemId = String(args[0] || '').trim().toLowerCase();
 

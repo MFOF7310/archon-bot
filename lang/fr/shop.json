@@ -14,6 +14,7 @@
   "insufficientFunds": "💸 Tu n'as pas assez de crédits ! Ça coûte **{price}**, et tu n'as que **{balance}**.",
   "purchaseComplete": "Achat effectué !",
   "purchaseFailed": "❌ L'achat n'a pas pu se faire, et rien ne t'a été prélevé. Réessaie dans un instant.",
+  "channelOnly": "🛒 La boutique s'utilise dans {channel}.",
   "pricePaid": "Prix payé",
   "bonusReceived": "Bonus reçu",
   "streakProtectionLine": "Bouclier de série ajouté à ton inventaire",

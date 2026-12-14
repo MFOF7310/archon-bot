@@ -14,6 +14,7 @@
   "insufficientFunds": "💸 ليس لديك نقاط كافية! هذا يكلف **{price}**، لكن لديك فقط **{balance}**.",
   "purchaseComplete": "اكتمل الشراء!",
   "purchaseFailed": "❌ لم تتم عملية الشراء، ولم يُخصم منك شيء. حاول مرة أخرى بعد قليل.",
+  "channelOnly": "🛒 يُستخدم المتجر في {channel}.",
   "pricePaid": "السعر المدفوع",
   "bonusReceived": "المكافأة المستلمة",
   "streakProtectionLine": "تمت إضافة درع التتابع إلى حقيبتك",

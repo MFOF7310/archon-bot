@@ -22,6 +22,7 @@
   "noItemsPurchased": "Your bag is empty! Head to the shop to grab some goodies.",
   "notOwnedSell": "You don't have this item in your inventory.",
   "marketClosed": "🔒 Reselling is closed on this server. Your items stay in your inventory.",
+  "marketChannelOnly": "💱 Reselling happens in {channel}.",
   "soldFor": "Sold for",
   "marketLabel": "📈 Market:",
   "availableItems": "🛒 **Available Items**",

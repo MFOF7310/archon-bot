@@ -14,6 +14,7 @@
   "insufficientFunds": "💸 I ka waari tɛ a bɔ! A da hakɛ bɛ **{price}** la, ka faara a kan, i ka waari bugunnen ye **{balance}** dɔrɔn de ye koyi.",
   "purchaseComplete": "Sanni ɲɛnabɔra!",
   "purchaseFailed": "❌ L'achat n'a pas pu se faire, et rien ne t'a été prélevé. Réessaie dans un instant.",
+  "channelOnly": "🛒 La boutique s'utilise dans {channel}.",
   "pricePaid": "Min sarala",
   "bonusReceived": "Nafa min sɔrɔla",
   "streakProtectionLine": "Tangalan farala i ka fɛnw kan",
