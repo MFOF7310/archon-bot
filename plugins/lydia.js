@@ -263,13 +263,6 @@ async function handleLydiaMessage(message, client, database) {
 
     const serverPrefix = client.getServerSettings?.(message.guild.id)?.prefix || process.env.PREFIX || '.';
 
-    const systemPrompt = buildSystemPrompt(botName, userName, message.guild, isOwner, theme, serverPrefix, lang, client.commands?.size || 0, message.content, client.commands, !!(message.guild?.id && isPremium(database, message.guild.id)),
-      // the same totals as the restart card (plugins loaded, slash commands), so Archon never quotes a different number
-      client.moduleStats ? { ...client.moduleStats, total: client.commands?.size || client.moduleStats.total, slash: client._slashCount || client.moduleStats.slash } : null);
-
-    let fullSystem = memories.length > 0
-      ? `${systemPrompt}\n\n[Your memories about this user]:\n${memories.map(m => `\u2022 ${m.memory_key}: ${m.memory_value}`).join('\n')}`
-      : systemPrompt;
     let history = [];
     try {
       const rawHistory = database.prepare(`
@@ -292,6 +285,22 @@ async function handleLydiaMessage(message, client, database) {
     } catch (e) {
       console.log(`${C.yellow}[HISTORY ERR]${C.reset} ${e.message}`);
     }
+
+    // The commands whose signatures go into the prompt are matched against the last few turns, not only this
+    // message. Picked per message, a command named a moment ago fell out of the prompt as soon as the follow-up
+    // question did not repeat its name — and the rule that forbids guessing a signature then made ARCHON take
+    // back an answer that was right. Her own previous reply carries the command she suggested, so matching on it
+    // keeps the signature in view for as long as the subject lasts. setupTalk and rulesTalk below already read
+    // history.slice(-4) for the same reason.
+    const cmdMatchText = [...history.slice(-4).map((h) => String(h.content || '')), message.content || ''].join(' ');
+
+    const systemPrompt = buildSystemPrompt(botName, userName, message.guild, isOwner, theme, serverPrefix, lang, client.commands?.size || 0, cmdMatchText, client.commands, !!(message.guild?.id && isPremium(database, message.guild.id)),
+      // the same totals as the restart card (plugins loaded, slash commands), so Archon never quotes a different number
+      client.moduleStats ? { ...client.moduleStats, total: client.commands?.size || client.moduleStats.total, slash: client._slashCount || client.moduleStats.slash } : null);
+
+    let fullSystem = memories.length > 0
+      ? `${systemPrompt}\n\n[Your memories about this user]:\n${memories.map(m => `\u2022 ${m.memory_key}: ${m.memory_value}`).join('\n')}`
+      : systemPrompt;
 
     try {
       database.prepare(`
