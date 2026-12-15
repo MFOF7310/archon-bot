@@ -3913,6 +3913,10 @@ function purgeGuildData(gid) {
 // of a click is credited to the newest click not yet used. It's an estimate, but a good one at ARCHON's size.
 const ensureArrivals = () => {
     db.prepare('CREATE TABLE IF NOT EXISTS invite_clicks (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT, at INTEGER, used INTEGER DEFAULT 0)').run();
+    // The token the site puts in Discord's `state` parameter, handed back to us after the add so an arrival can name
+    // the exact click it came from. Added here rather than in the CREATE above, for tables made before it existed.
+    try { db.prepare('ALTER TABLE invite_clicks ADD COLUMN token TEXT').run(); } catch (_) {}
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_invite_clicks_token ON invite_clicks (token)').run();
     db.prepare('CREATE TABLE IF NOT EXISTS guild_arrivals (guild_id TEXT PRIMARY KEY, name TEXT, icon TEXT, members INTEGER, joined_at INTEGER, src TEXT)').run();
 };
 function recordArrival(guild) {
@@ -5003,11 +5007,38 @@ apiApp.post('/api/admin/invite-click', requireAdmin, (req, res) => {
     try {
         const src = String(req.body?.src || '').toLowerCase();
         if (!/^[a-z0-9-]{1,20}$/.test(src)) return res.status(400).json({ ok: false });
+        const token = String(req.body?.token || '');
+        if (token && !/^[A-Za-z0-9_-]{8,64}$/.test(token)) return res.status(400).json({ ok: false });
         ensureArrivals();
-        db.prepare('INSERT INTO invite_clicks (src, at) VALUES (?, ?)').run(src, Date.now());
+        db.prepare('INSERT INTO invite_clicks (src, at, token) VALUES (?, ?, ?)').run(src, Date.now(), token || null);
         db.prepare('DELETE FROM invite_clicks WHERE at < ?').run(Date.now() - 180 * 86400000);
         res.json({ ok: true });
     } catch (err) { res.status(500).json({ ok: false }); }
+});
+// The site reports which click a new server actually came from: Discord hands our token back in `state` once the
+// bot is added. This corrects the 30-minute window, which credits the newest unused click and so can hand one
+// visitor's link to another visitor's server.
+apiApp.post('/api/admin/arrival-source', requireAdmin, (req, res) => {
+    try {
+        const guildId = String(req.body?.guildId || '');
+        const token = String(req.body?.token || '');
+        if (!/^\d{15,25}$/.test(guildId) || !/^[A-Za-z0-9_-]{8,64}$/.test(token)) return res.status(400).json({ ok: false });
+        ensureArrivals();
+        // Three conditions, because a token is all it takes to rewrite where a server came from: it must exist and be
+        // less than a day old, it is cleared once spent, and the server must have arrived in the last two hours.
+        const click = db.prepare('SELECT id, src FROM invite_clicks WHERE token = ? AND at > ?').get(token, Date.now() - 86400000);
+        if (!click) return res.json({ ok: false, why: 'token unknown, spent or expired' });
+        const arrival = db.prepare('SELECT joined_at, src FROM guild_arrivals WHERE guild_id = ?').get(guildId);
+        if (!arrival || Number(arrival.joined_at) < Date.now() - 2 * 3600000) return res.json({ ok: false, why: 'no recent arrival for that server' });
+        db.prepare('UPDATE guild_arrivals SET src = ? WHERE guild_id = ?').run(click.src, guildId);
+        db.prepare('UPDATE invite_clicks SET used = 1, token = NULL WHERE id = ?').run(click.id);
+        const guessed = arrival.src && arrival.src !== click.src ? ` (the window had said ${arrival.src})` : '';
+        console.log(`[ARRIVAL] ${guildId} credited to ${click.src} by its own click${guessed}`);
+        res.json({ ok: true, src: click.src });
+    } catch (err) {
+        console.error('[API /api/admin/arrival-source]', err.message);
+        res.status(500).json({ ok: false });
+    }
 });
 // Clicks and new servers per source over the last N days, plus the latest arrivals
 apiApp.get('/api/admin/arrivals', requireAdmin, (req, res) => {
