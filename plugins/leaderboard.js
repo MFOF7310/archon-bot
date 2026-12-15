@@ -70,10 +70,12 @@ function buildV2Card(data, guildName, tKey, lang, context) {
     const container = new ContainerBuilder()
         .setAccentColor(0x00f0ff)
         .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(`## ${titleEmoji} ${guildName} ${t('leaderboard.title', lang)}`)
+            // The server's name alone: adding the word "leaderboard" pushed the heading onto a third line on a
+            // phone, and the trophy with the sort line below already says what the card is.
+            new TextDisplayBuilder().setContent(`## ${titleEmoji} ${guildName}`)
         )
         .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(`*${t('leaderboard.sortedBy', lang, { type: typeLabel })}*`)
+            new TextDisplayBuilder().setContent(`-# ${t('leaderboard.sortedBy', lang, { type: typeLabel })}`)
         )
         .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
 
@@ -111,7 +113,7 @@ function buildV2Card(data, guildName, tKey, lang, context) {
         container.addSectionComponents(
             new SectionBuilder()
                 .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-                    `### ${medal} **${plain(entry.username, 24)}**\n\`${bar(value, top)}\` **${metricText(value, tKey)}**\n-# ${rankName} · ${t('leaderboard.levelShort', lang, { level })}${coins}`
+                    `### ${medal} **${plain(entry.username, 24)}**\n${bar(value, top)} **${metricText(value, tKey)}**\n-# ${rankName} · ${t('leaderboard.levelShort', lang, { level })}${coins}`
                 ))
                 .setThumbnailAccessory(new ThumbnailBuilder().setURL(avatarUrl))
         );
