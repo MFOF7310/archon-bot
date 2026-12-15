@@ -1,10 +1,12 @@
 const { SlashCommandBuilder, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } = require('discord.js');
 const { resolveEmoji } = require('../lib/emoji-resolver');
 const { t } = require('../lib/i18n');
+const { rankForLevel } = require('../lib/games/progress');
+const { icon } = require('../lib/ui/icons');
 
 function calculateLevel(xp) { return Math.floor(0.1 * Math.sqrt(xp || 0)) + 1; }
 
-function getRank(level) { return require('../lib/games/progress').rankForLevel(level); }   // the one rank ladder
+function getRank(level) { return rankForLevel(level); }   // the one rank ladder
 
 function getSortType(raw, lang) {
     const valid = ['xp','credits','messages','msg','streak','daily','wins','games','voice','vocal','vc'];
@@ -67,6 +69,12 @@ function metricText(value, tKey) {
 // either takes the width the figure needs, or shrinks until filled and empty look alike, which is what
 // happened — three rows at 100%, 62% and 10% came out identical. The figures carry the gap on their own.
 
+// Discord serves six default avatars, picked from the account's own id. BigInt because a snowflake is a
+// 64-bit number: read as a JS number it loses its lowest digits, which are exactly the ones this uses.
+function defaultAvatarIndex(id) {
+    try { return Number((BigInt(id) >> 22n) % 6n); } catch { return 0; }
+}
+
 // Names come from Discord: backticks would break out of the code block the lower rows are drawn in
 const plain = (name, max) => {
     const clean = String(name || 'Unknown').replace(/[`\r\n]/g, '').trim() || 'Unknown';
@@ -101,11 +109,13 @@ function buildV2Card(data, guildName, tKey, lang, context) {
 
         let medal = `**${i + 1}.**`;
         if (i === 0) medal = resolveEmoji('crown', context) || '🥇';
-        if (i === 1) medal = require('../lib/ui/icons').icon('medal', context);    // silver ic_medal, else 🥈
-        if (i === 2) medal = require('../lib/ui/icons').icon('medal2', context);   // bronze ic_medal_2, else 🥉
+        if (i === 1) medal = icon('medal', context);    // silver ic_medal, else 🥈
+        if (i === 2) medal = icon('medal2', context);   // bronze ic_medal_2, else 🥉
 
         // Better Avatar Fetching (Cache first, then CDN)
-        let avatarUrl = `https://cdn.discordapp.com/embed/avatars/${parseInt(entry.id || '0') % 5}.png`;
+        // A snowflake is past what a JS number holds exactly, so parseInt landed on an arbitrary remainder.
+        // Discord's own formula for an account with no custom avatar is (id >> 22) % 6, on the whole id.
+        let avatarUrl = `https://cdn.discordapp.com/embed/avatars/${defaultAvatarIndex(entry.id)}.png`;
         const cachedUser = context?.client?.users?.cache?.get(entry.id);
         if (cachedUser) {
             avatarUrl = cachedUser.displayAvatarURL({ extension: 'png', size: 128 });
