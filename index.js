@@ -679,6 +679,9 @@ const performanceIndexes = [
     "CREATE INDEX IF NOT EXISTS idx_reminders_execute ON reminders(execute_at)",
     "CREATE INDEX IF NOT EXISTS idx_warnings_active ON warnings(active, guild_id)",
     "CREATE INDEX IF NOT EXISTS idx_users_guild ON users(guild_id)",
+    // The leaderboard sorts a guild's players by one of these two columns on nearly every call
+    "CREATE INDEX IF NOT EXISTS idx_users_guild_xp ON users(guild_id, xp DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_users_guild_credits ON users(guild_id, credits DESC)",
     "CREATE INDEX IF NOT EXISTS idx_transfers_timestamp ON transfers(timestamp)",
     "CREATE INDEX IF NOT EXISTS idx_investments_user ON investments(user_id, claimed)",
     "CREATE INDEX IF NOT EXISTS idx_lydia_guild ON lydia_conversations(guild_id)"

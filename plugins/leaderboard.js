@@ -20,21 +20,36 @@ function getSortType(raw, lang) {
     return { orderCol, tKey };
 }
 
-async function getLeaderboardData(db, guildId, orderCol, userId) {
+async function getLeaderboardData(db, guildId, orderCol, userId, lang) {
+    // One filter for the three queries below. The voice board leaves out players who never spoke, so the rank
+    // and the total have to leave them out too: otherwise a player reads "#4 / 250" on a board where only ten
+    // of those 250 ever joined a channel.
+    const filter = orderCol === 'voice_minutes' ? ' AND voice_minutes > 0' : '';
+
     const entries = db.prepare(
         `SELECT id, username, avatar, xp, credits, level, total_messages, streak_days, games_won, voice_minutes
-         FROM users WHERE guild_id = ?${orderCol === 'voice_minutes' ? ' AND voice_minutes > 0' : ''} ORDER BY ${orderCol} DESC LIMIT 10`
+         FROM users WHERE guild_id = ?${filter} ORDER BY ${orderCol} DESC LIMIT 10`
     ).all(guildId);
 
     if (!entries.length) return null;
 
     const stats = db.prepare(
-        'SELECT COUNT(*) as count, AVG(level) as avg_level FROM users WHERE guild_id = ?'
+        `SELECT COUNT(*) as count, AVG(level) as avg_level FROM users WHERE guild_id = ?${filter}`
     ).get(guildId);
 
-    const allIds = db.prepare(`SELECT id FROM users WHERE guild_id = ? ORDER BY ${orderCol} DESC`).all(guildId).map(r => r.id);
-    const uIdx = allIds.indexOf(userId);
-    const userRank = uIdx !== -1 ? `#${uIdx+1} / ${allIds.length}` : 'Not Ranked';
+    // The reader's rank as a count, not as a list: how many players of this board stand above their figure.
+    // The old version read every id of the server, sorted, then searched the array in JS for one number.
+    const me = db.prepare(
+        `SELECT ${orderCol} AS v FROM users WHERE guild_id = ? AND id = ?${filter}`
+    ).get(guildId, userId);
+
+    let userRank = t('leaderboard.notRanked', lang);
+    if (me) {
+        const ahead = db.prepare(
+            `SELECT COUNT(*) as c FROM users WHERE guild_id = ?${filter} AND ${orderCol} > ?`
+        ).get(guildId, me.v).c;
+        userRank = `#${ahead + 1} / ${stats.count}`;   // players on the same figure share a rank
+    }
 
     return { entries, stats, userRank, viewerId: userId };
 }
@@ -167,7 +182,7 @@ module.exports = {
             const { orderCol, tKey } = getSortType((args[0] || 'xp').toLowerCase(), lang);
             const guildName = message.guild.name?.toUpperCase() || 'ARCHON CG-223';
 
-            const data = await getLeaderboardData(db, message.guild.id, orderCol, message.author.id);
+            const data = await getLeaderboardData(db, message.guild.id, orderCol, message.author.id, lang);
             
             if (!data) return message.reply(t('leaderboard.empty', lang)).catch(() => {});
 
@@ -186,7 +201,7 @@ module.exports = {
             const { orderCol, tKey } = getSortType((interaction.options.getString('type') || 'xp').toLowerCase(), lang);
             const guildName = interaction.guild?.name?.toUpperCase() || 'ARCHON CG-223';
 
-            const data = await getLeaderboardData(client.db, interaction.guild?.id, orderCol, interaction.user.id);
+            const data = await getLeaderboardData(client.db, interaction.guild?.id, orderCol, interaction.user.id, lang);
             
             if (!data) return interaction.reply({ content: t('leaderboard.empty', lang), flags: MessageFlags.Ephemeral });
 
@@ -206,6 +221,6 @@ module.exports = {
 // The same card for other plugins (the Leaderboard button of /credit): null when the server has nobody ranked yet
 module.exports.cardFor = async (client, guild, userId, type, lang, context) => {
     const { orderCol, tKey } = getSortType(type, lang);
-    const data = await getLeaderboardData(client.db, guild.id, orderCol, userId);
+    const data = await getLeaderboardData(client.db, guild.id, orderCol, userId, lang);
     return data ? buildV2Card(data, guild.name?.toUpperCase() || 'ARCHON CG-223', tKey, lang, context) : null;
 };

@@ -17,6 +17,7 @@
     "architect": "Bannajira"
   },
   "levelShort": "niv. {level}",
+  "notRanked": "Jɔyɔrɔ tɛ a bolo folɔ",
   "footer": "👤 **I tɔgɔ:** {rank} • 📊 **Baarakɛlaw:** {count} • **Niveau cɛmancɛ:** {avg}",
   "empty": "Mɔgɔ si tɛ yen fɔlɔ. I ka baro daminɛ walima tulon kɛ fɔ i ka na se 1st la!",
   "error": "N ma se ka kɛlɛ ta in dilan sisan. I ka a lajɛ kokura."
