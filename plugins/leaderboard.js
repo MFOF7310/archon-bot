@@ -48,13 +48,9 @@ function metricText(value, tKey) {
     return value.toLocaleString();
 }
 
-// Ten cells against the leader: a board is about the gap, and a column of numbers does not show one.
-// Box-drawing characters rather than block shapes: they are narrower, so the row still fits beside the avatar.
-// Anyone above zero keeps at least one cell, so a row is never blank.
-function bar(value, top) {
-    const full = top > 0 ? Math.max(value > 0 ? 1 : 0, Math.round((value / top) * 10)) : 0;
-    return '━'.repeat(full) + '─'.repeat(10 - full);   // heavy over light: one rule, thicker where it is filled
-}
+// A bar was tried here, in blocks and then in rules. Discord has no way to draw one: a row of characters
+// either takes the width the figure needs, or shrinks until filled and empty look alike, which is what
+// happened — three rows at 100%, 62% and 10% came out identical. The figures carry the gap on their own.
 
 // Names come from Discord: backticks would break out of the code block the lower rows are drawn in
 const plain = (name, max) => {
@@ -83,8 +79,6 @@ function buildV2Card(data, guildName, tKey, lang, context) {
     // Only the top three carry an avatar. Ten identical rows gave the eye nothing to rank, and each one cost
     // three components (section + text + thumbnail): with ten players the card sat at about 34 of Discord's 40,
     // which is why the spacers between rows had to go. The podium plus one block for the rest costs about 15.
-    const top = metricOf(entries[0], tKey);
-
     for (let i = 0; i < Math.min(3, entries.length); i++) {
         const entry = entries[i];
         const level = calculateLevel(entry.xp);   // from XP, like /profile (the saved level can lag)
@@ -114,7 +108,7 @@ function buildV2Card(data, guildName, tKey, lang, context) {
         container.addSectionComponents(
             new SectionBuilder()
                 .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-                    `### ${medal} **${plain(entry.username, 24)}**\n${bar(value, top)} **${metricText(value, tKey)}**\n-# ${rankName} · ${t('leaderboard.levelShort', lang, { level })}${coins}`
+                    `### ${medal} **${plain(entry.username, 24)}**\n**${metricText(value, tKey)}** · ${rankName} · ${t('leaderboard.levelShort', lang, { level })}${coins}`
                 ))
                 .setThumbnailAccessory(new ThumbnailBuilder().setURL(avatarUrl))
         );
