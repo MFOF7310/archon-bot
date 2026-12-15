@@ -12,7 +12,8 @@
 //   .leaveserver <id>           → shows which server that is and asks
 //   .leaveserver <id> confirm   → leaves it
 // The home server and anything in GHOST_KEEP are refused, same as /ghostclean.
-// Leaving fires GuildDelete, so the departure is recorded by the handler there like any other.
+// Leaving fires GuildDelete, and the exit is marked beforehand so that handler files it as "left" rather than
+// as a removal — nobody kicked ARCHON here.
 // ═══════════════════════════════════════════════════════
 const isOwner = (id) => id === process.env.OWNER_ID;
 
@@ -53,11 +54,15 @@ module.exports = {
             return say(`Leave **${guild.name}** — ${members} members, id \`${id}\`?\n\nIf that is the right one, send:\n\`.leaveserver ${id} confirm\``);
         }
 
+        // Without this the GuildDelete handler has no way to tell a deliberate exit from a kick, and files the
+        // departure as "removed" — which reads on the Departures page as a server that rejected ARCHON.
+        (client.ghostLeaving ||= new Set()).add(id);
         try {
             await guild.leave();
             console.log(`[LEAVESERVER] left ${guild.name} (${id}) at the owner's request`);
             await say(`Done. ARCHON has left **${guild.name}**.\n\nIt can be invited back by anyone there who has Manage Server, so if you want it kept out, revoke the authorization from that server's Integrations page — which its own owner has to do.`);
         } catch (e) {
+            client.ghostLeaving.delete(id);   // it is still there, so the mark must not outlive the attempt
             console.error('[LEAVESERVER]', e.message);
             await say(`Could not leave **${guild.name}**: ${e.message}`);
         }
