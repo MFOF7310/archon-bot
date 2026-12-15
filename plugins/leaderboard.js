@@ -108,7 +108,7 @@ function buildV2Card(data, guildName, tKey, lang, context) {
         container.addSectionComponents(
             new SectionBuilder()
                 .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-                    `### ${medal} **${plain(entry.username, 24)}**\n**${metricText(value, tKey)}** · ${rankName} · ${t('leaderboard.levelShort', lang, { level })}${coins}`
+                    `### ${medal} **${plain(entry.username, 24)}**\n**${metricText(value, tKey)}**\n-# ${rankName} · ${t('leaderboard.levelShort', lang, { level })}${coins}`
                 ))
                 .setThumbnailAccessory(new ThumbnailBuilder().setURL(avatarUrl))
         );
