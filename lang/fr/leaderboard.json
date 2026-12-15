@@ -16,9 +16,8 @@
     "commander": "Commandant",
     "architect": "Architecte"
   },
-  "stats": "{rank} • Niveau **{level}** • XP **{xp}** • {coins} **{credits}**",
+  "levelShort": "niv. {level}",
   "footer": "👤 **Ton Rang:** {rank} • 📊 **Total Agents:** {count} • **Niveau Moyen:** {avg}",
   "empty": "Personne n'est encore sur le tableau. Commence à discuter ou à jouer pour prendre la 1ère place !",
-  "error": "Je n'ai pas pu générer le classement. Réessaie dans un instant.",
-  "voiceTime": "**{h} h {m} min** en vocal"
+  "error": "Je n'ai pas pu générer le classement. Réessaie dans un instant."
 }

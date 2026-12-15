@@ -36,11 +36,33 @@ async function getLeaderboardData(db, guildId, orderCol, userId) {
     const uIdx = allIds.indexOf(userId);
     const userRank = uIdx !== -1 ? `#${uIdx+1} / ${allIds.length}` : 'Not Ranked';
 
-    return { entries, stats, userRank };
+    return { entries, stats, userRank, viewerId: userId };
 }
 
+// The number the board is sorted by, and how it reads on a row. Showing XP on a voice board would rank
+// players by one figure and show them another.
+const METRIC_FIELD = { xp: 'xp', credits: 'credits', messages: 'total_messages', streak: 'streak_days', wins: 'games_won', voice: 'voice_minutes' };
+function metricOf(entry, tKey) { return Number(entry?.[METRIC_FIELD[tKey] || 'xp']) || 0; }
+function metricText(value, tKey) {
+    if (tKey === 'voice') return `${Math.floor(value / 60)}h${String(value % 60).padStart(2, '0')}`;
+    return value.toLocaleString();
+}
+
+// Ten cells against the leader: a board is about the gap, and a column of numbers does not show one.
+// Anyone above zero keeps at least one cell, so a row is never blank.
+function bar(value, top) {
+    const full = top > 0 ? Math.max(value > 0 ? 1 : 0, Math.round((value / top) * 10)) : 0;
+    return '▰'.repeat(full) + '▱'.repeat(10 - full);
+}
+
+// Names come from Discord: backticks would break out of the code block the lower rows are drawn in
+const plain = (name, max) => {
+    const clean = String(name || 'Unknown').replace(/[`\r\n]/g, '').trim() || 'Unknown';
+    return clean.length > max ? `${clean.slice(0, max - 1)}\u2026` : clean;
+};
+
 function buildV2Card(data, guildName, tKey, lang, context) {
-    const { entries, stats, userRank } = data;
+    const { entries, stats, userRank, viewerId } = data;
     
     const typeLabel = t(`leaderboard.types.${tKey}`, lang);
     const titleEmoji = resolveEmoji('trophy', context) || '🏆';
@@ -55,13 +77,16 @@ function buildV2Card(data, guildName, tKey, lang, context) {
         )
         .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
 
-    for (let i = 0; i < entries.length; i++) {
+    // Only the top three carry an avatar. Ten identical rows gave the eye nothing to rank, and each one cost
+    // three components (section + text + thumbnail): with ten players the card sat at about 34 of Discord's 40,
+    // which is why the spacers between rows had to go. The podium plus one block for the rest costs about 15.
+    const top = metricOf(entries[0], tKey);
+
+    for (let i = 0; i < Math.min(3, entries.length); i++) {
         const entry = entries[i];
         const level = calculateLevel(entry.xp);   // from XP, like /profile (the saved level can lag)
-        const rank = getRank(level);
-        const rankName = t(`gameui.ranks.${rank.key}`, lang);
-        
-        // Custom Emojis for Top 3
+        const rankName = t(`gameui.ranks.${getRank(level).key}`, lang);
+
         let medal = `**${i + 1}.**`;
         if (i === 0) medal = resolveEmoji('crown', context) || '🥇';
         if (i === 1) medal = require('../lib/ui/icons').icon('medal', context);    // silver ic_medal, else 🥈
@@ -76,33 +101,34 @@ function buildV2Card(data, guildName, tKey, lang, context) {
             avatarUrl = `https://cdn.discordapp.com/avatars/${entry.id}/${entry.avatar}.png?size=128`;
         }
 
-        const credStr = (entry.credits || 0) >= 1000
-            ? `${((entry.credits||0)/1000).toFixed(1)}k`
-            : String(entry.credits || 0);
-
-        const coinsEmoji = resolveEmoji('coins', context) || '🪙';
-        
-        const statLine = t('leaderboard.stats', lang, {
-            rank: rankName,
-            level: level,
-            xp: (entry.xp||0).toLocaleString(),
-            coins: coinsEmoji,
-            credits: credStr
-        });
-
-        // the voice board shows the time spent in voice
-        const mins = Number(entry.voice_minutes) || 0;
-        const voiceLine = tKey === 'voice' ? `\n${require('../lib/ui/icons').icon('voice', context)} ${t('leaderboard.voiceTime', lang, { h: Math.floor(mins / 60), m: mins % 60 })}` : '';
-        // Fixed Spacing: Use standard line break instead of -#
-        const text = `### ${medal} **${entry.username || 'Unknown'}**\n${statLine}${voiceLine}`;
+        const value = metricOf(entry, tKey);
+        const credits = Number(entry.credits) || 0;
+        // the credits only earn their place when the player has any: nine zeroes in a column say nothing
+        const coins = (tKey !== 'credits' && credits > 0)
+            ? ` · ${resolveEmoji('coins', context) || '🪙'} ${credits >= 1000 ? `${(credits / 1000).toFixed(1)}k` : credits}`
+            : '';
 
         container.addSectionComponents(
             new SectionBuilder()
-                .addTextDisplayComponents(new TextDisplayBuilder().setContent(text))
+                .addTextDisplayComponents(new TextDisplayBuilder().setContent(
+                    `### ${medal} **${plain(entry.username, 24)}**\n\`${bar(value, top)}\` **${metricText(value, tKey)}**\n-# ${rankName} · ${t('leaderboard.levelShort', lang, { level })}${coins}`
+                ))
                 .setThumbnailAccessory(new ThumbnailBuilder().setURL(avatarUrl))
         );
-        // No spacer between rows: Discord allows 40 components per message, and with 10 players
-        // (3 each: section + text + avatar) plus the spacers the card reached 45 and was refused.
+    }
+
+    // Places four and down: one code block, so the columns line up on a phone and on a desktop alike.
+    // The reader's own row is marked with an arrow, since bold does nothing inside a code block.
+    if (entries.length > 3) {
+        const rest = entries.slice(3).map((entry, k) => {
+            const n = String(k + 4).padStart(2, ' ');
+            const mark = String(entry.id) === String(viewerId) ? '›' : ' ';
+            const value = metricText(metricOf(entry, tKey), tKey);
+            return `${mark}${n}. ${plain(entry.username, 18).padEnd(19, ' ')}${value.padStart(7, ' ')}`;
+        }).join('\n');
+
+        container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+        container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`\`\`\`\n${rest}\n\`\`\``));
     }
 
     container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));

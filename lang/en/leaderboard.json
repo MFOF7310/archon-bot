@@ -16,9 +16,8 @@
     "commander": "Commander",
     "architect": "Architect"
   },
-  "stats": "{rank} • Level **{level}** • XP **{xp}** • {coins} **{credits}**",
+  "levelShort": "lv. {level}",
   "footer": "👤 **Your Rank:** {rank} • 📊 **Total Agents:** {count} • **Avg Level:** {avg}",
   "empty": "Nobody is on the board yet. Start chatting or playing games to claim the #1 spot!",
-  "error": "I couldn't generate the leaderboard right now. Try again in a moment.",
-  "voiceTime": "**{h} h {m} min** in voice"
+  "error": "I couldn't generate the leaderboard right now. Try again in a moment."
 }
