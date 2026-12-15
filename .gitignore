@@ -146,3 +146,6 @@ tools/upload-emoji.js
 
 # backups left by scripts/emojis-tidy.js
 config/*.bak
+
+# toute base SQLite, quel que soit son nom
+*.db
