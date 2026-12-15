@@ -89,6 +89,8 @@
   "panel_not_yours": "Only the person who opened this panel can use it.",
   "ai_title": "AI assistant",
   "ai_active": "I can help! ARCHON AI answers in:\n\n{channels}\n\nGo there and mention me with your message, like {bot} hello.",
+  "ai_here": "I can help! Mention me right here with your message, like {bot} hello.",
+  "ai_here_more": "I can help! Mention me right here with your message, like {bot} hello.\n\nI also answer in:\n\n{channels}",
   "ai_none": "I can help, but ARCHON AI isn't turned on in any channel yet.\n\nAsk a moderator to turn it on.",
   "panel_custom": "Custom message",
   "panel_custom_dashboard": "Custom message · changed on the dashboard{when}",
