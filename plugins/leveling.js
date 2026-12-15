@@ -89,7 +89,27 @@ async function renderLevelBanner(user, level, xpCurrent, xpNeeded, theme = {}, l
     grad.addColorStop(1, t.bg2);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, CW, CH);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+
+    // Avatar and text sit on the left half, so only that half needs darkening. A flat veil over the whole card dimmed
+    // the theme just as much on the right, where there is nothing to read, and every theme came out muted the same way.
+    const scrim = ctx.createLinearGradient(0, 0, CW * 0.78, 0);
+    scrim.addColorStop(0, 'rgba(0,0,0,0.46)');
+    scrim.addColorStop(0.55, 'rgba(0,0,0,0.30)');
+    // Not down to nothing: the percentage and the signature sit out here, and a bright bg2 (Sunset, Forest) leaves
+    // them unreadable without a floor. Still ten points lighter than the flat veil this replaced.
+    scrim.addColorStop(1, 'rgba(0,0,0,0.12)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 0, CW, CH);
+
+    const ar = 60 * SCALE;
+    const ax = 55 * SCALE;
+    const ay = CH / 2 + 10 * SCALE;
+
+    // A pool of the accent under the avatar, which gives the flat gradient somewhere to come from
+    const halo = ctx.createRadialGradient(ax + ar, ay, 0, ax + ar, ay, ar * 3.4);
+    halo.addColorStop(0, alpha(t.accent, '2E'));
+    halo.addColorStop(1, alpha(t.accent, '00'));
+    ctx.fillStyle = halo;
     ctx.fillRect(0, 0, CW, CH);
 
     // Diagonal lines
@@ -113,9 +133,6 @@ async function renderLevelBanner(user, level, xpCurrent, xpNeeded, theme = {}, l
 
     // Avatar
     const av = await getAvatar(user, 256);
-    const ar = 60 * SCALE;
-    const ax = 55 * SCALE;
-    const ay = CH / 2 + 10 * SCALE;
 
     if (av) {
         // Outer glow
@@ -179,7 +196,7 @@ async function renderLevelBanner(user, level, xpCurrent, xpNeeded, theme = {}, l
     const fillW = Math.max(barW * prog, 6 * SCALE);
     const pGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
     pGrad.addColorStop(0, t.accent);
-    pGrad.addColorStop(1, t.bg1);
+    pGrad.addColorStop(1, barEnd(t.accent));
     ctx.save();
     ctx.shadowColor = t.accent;
     ctx.shadowBlur = 8 * SCALE;
@@ -220,7 +237,25 @@ async function renderRankCard(user, rank, level, totalXP, theme = {}, lang = 'en
     grad.addColorStop(1, t.bg2);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, CW, CH);
-    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+
+    // Same treatment as the level banner: darken only the side that carries the avatar and the text.
+    const scrim = ctx.createLinearGradient(0, 0, CW * 0.78, 0);
+    scrim.addColorStop(0, 'rgba(0,0,0,0.44)');
+    scrim.addColorStop(0.55, 'rgba(0,0,0,0.28)');
+    // Not down to nothing: the percentage and the signature sit out here, and a bright bg2 (Sunset, Forest) leaves
+    // them unreadable without a floor. Still ten points lighter than the flat veil this replaced.
+    scrim.addColorStop(1, 'rgba(0,0,0,0.12)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 0, CW, CH);
+
+    const ar = 55 * SCALE;
+    const ax = 50 * SCALE;
+    const ay = CH / 2;
+
+    const halo = ctx.createRadialGradient(ax + ar, ay, 0, ax + ar, ay, ar * 3.4);
+    halo.addColorStop(0, alpha(t.accent, '2E'));
+    halo.addColorStop(1, alpha(t.accent, '00'));
+    ctx.fillStyle = halo;
     ctx.fillRect(0, 0, CW, CH);
 
     // Diagonal lines
@@ -232,9 +267,6 @@ async function renderRankCard(user, rank, level, totalXP, theme = {}, lang = 'en
 
     // Avatar
     const av = await getAvatar(user, 256);
-    const ar = 55 * SCALE;
-    const ax = 50 * SCALE;
-    const ay = CH / 2;
 
     if (av) {
         ctx.save();
@@ -303,7 +335,7 @@ async function renderRankCard(user, rank, level, totalXP, theme = {}, lang = 'en
     const fw = Math.max(bw * prog, 6 * SCALE);
     const pg = ctx.createLinearGradient(bx, 0, bx + bw, 0);
     pg.addColorStop(0, t.accent);
-    pg.addColorStop(1, t.bg1);
+    pg.addColorStop(1, barEnd(t.accent));
     ctx.save();
     ctx.shadowColor = t.accent;
     ctx.shadowBlur = 8 * SCALE;
@@ -393,6 +425,13 @@ async function renderWelcomeBanner(member, count, theme = {}) {
 
     return c.encode('png');
 }
+
+// #RRGGBB plus two hex digits of alpha. A theme colour that is not a plain six-digit hex would otherwise make an
+// unparseable colour string, and canvas paints nothing at all rather than complaining.
+function alpha(hex, aa) { return /^#[0-9a-f]{6}$/i.test(String(hex)) ? `${hex}${aa}` : String(hex); }
+// Where the progress bar ends. It used to end on bg1, a background colour by definition, so the fill faded into the
+// backdrop and the bar read as shorter than it was. A paler accent keeps it one object from end to end.
+function barEnd(accent) { return Colors.mix(accent, '#FFFFFF', 0.55); }
 
 function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -714,12 +753,17 @@ function levelTheme(row) {
 const shownLevel = (row) => getTheme(12, levelTheme(row));
 
 // true when the accent is hard to read on the background (contrast under 3:1)
+// What the accent is actually read against. The scrim is strongest at the left edge and gone by three quarters
+// across, so the name and the level number sit on roughly a quarter-darkened background rather than the flat 22 %
+// the card used to apply everywhere. Kept as one function so the contrast warning and the "fix it for me" button
+// never drift apart from the renderers.
+function textBackdrop(t) { return Colors.mix(Colors.mix(t.bg1, t.bg2, 0.5), '#000000', 0.26); }
+
 function lowContrast(mode, row) {
     if (mode === 'welcome') { const a = Colors.normHex(row?.welcome_accent); return a ? Colors.contrast(a, WELCOME_BG) < 3 : false; }
     if (!Object.keys(levelTheme(row)).length) return false;   // ARCHON's own tier colours are left alone
     const t = shownLevel(row);
-    const bg = Colors.mix(Colors.mix(t.bg1, t.bg2, 0.5), '#000000', 0.22);   // the banner darkens its background by 22 %
-    return Colors.contrast(t.accent, bg) < 3;
+    return Colors.contrast(t.accent, textBackdrop(t)) < 3;
 }
 
 function colourSelect(id, keys, current, lang, extra = []) {
@@ -870,7 +914,7 @@ async function handleTheme(ix, client, lang) {
         if (mode === 'welcome') saveColours(db, ix.guildId, { welcomeAccent: Colors.bestAccent(WELCOME_BG, [row.welcome_accent].filter(Boolean)) });
         else {
             const t = shownLevel(row);
-            saveColours(db, ix.guildId, { levelAccent: Colors.bestAccent(Colors.mix(Colors.mix(t.bg1, t.bg2, 0.5), '#000000', 0.22), [t.accent]) });
+            saveColours(db, ix.guildId, { levelAccent: Colors.bestAccent(textBackdrop(t), [t.accent]) });
         }
         return redraw(mode);
     }
