@@ -3,6 +3,7 @@ const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } cat
 const { t } = require('../lib/i18n');
 const { toV2 } = require('../lib/v2convert');   // classic embeds -> Components V2 cards
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
+require('../lib/fonts');   // Oswald for the card chrome, registered once for every plugin
 
 const W = 850, H = 260;
 
@@ -121,7 +122,7 @@ async function renderLevelBanner(user, level, xpCurrent, xpNeeded, theme = {}, l
 
     // Rank badge: the member's rank, the same name as on /profile and the level reward role
     const rankLabel = require('../lib/games/progress').rankName(level, lang).toLocaleUpperCase(lang);
-    ctx.font = `bold ${11 * SCALE}px "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
+    ctx.font = `bold ${11 * SCALE}px "Oswald", "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
     const badgeW = Math.max(110 * SCALE, ctx.measureText(rankLabel).width + 24 * SCALE);
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     roundRect(ctx, 20 * SCALE, 18 * SCALE, badgeW, 28 * SCALE, 6 * SCALE);
@@ -165,7 +166,7 @@ async function renderLevelBanner(user, level, xpCurrent, xpNeeded, theme = {}, l
 
     // Level number
     ctx.fillStyle = '#ffffff';
-    ctx.font = `bold ${52 * SCALE}px "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
+    ctx.font = `bold ${52 * SCALE}px "Oswald", "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(L('cardLevelBig', lang, { level }), tx, CH / 2 - 22 * SCALE);
@@ -184,7 +185,7 @@ async function renderLevelBanner(user, level, xpCurrent, xpNeeded, theme = {}, l
 
     // Branding
     ctx.fillStyle = 'rgba(255,255,255,0.2)';
-    ctx.font = `${10 * SCALE}px "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
+    ctx.font = `${10 * SCALE}px "Oswald", "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
     ctx.textAlign = 'right';
     ctx.fillText('ARCHON CG-223', CW - 25 * SCALE, 30 * SCALE);
 
@@ -205,7 +206,7 @@ async function renderLevelBanner(user, level, xpCurrent, xpNeeded, theme = {}, l
     ctx.fill();
     ctx.restore();
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.font = `bold ${10 * SCALE}px "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
+    ctx.font = `bold ${10 * SCALE}px "Oswald", "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
     ctx.textAlign = 'left';
     ctx.fillText(`${Math.round(prog * 100)}%`, barX + barW + 10 * SCALE, barY + 8 * SCALE);
 
@@ -297,7 +298,7 @@ async function renderRankCard(user, rank, level, totalXP, theme = {}, lang = 'en
     roundRect(ctx, 20 * SCALE, 15 * SCALE, 85 * SCALE, 28 * SCALE, 6 * SCALE);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = `bold ${11 * SCALE}px "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
+    ctx.font = `bold ${11 * SCALE}px "Oswald", "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(L('cardRank', lang, { rank }), 62 * SCALE, 29 * SCALE);
@@ -314,7 +315,7 @@ async function renderRankCard(user, rank, level, totalXP, theme = {}, lang = 'en
 
     // Level
     ctx.fillStyle = t.accent;
-    ctx.font = `bold ${20 * SCALE}px "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
+    ctx.font = `bold ${20 * SCALE}px "Oswald", "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
     ctx.fillText(`${L('cardLevelSmall', lang, { level })} · ${require('../lib/games/progress').rankName(level, lang)}`, tx, CH / 2 - 5 * SCALE);
 
     // XP
@@ -344,14 +345,14 @@ async function renderRankCard(user, rank, level, totalXP, theme = {}, lang = 'en
     ctx.fill();
     ctx.restore();
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.font = `bold ${10 * SCALE}px "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
+    ctx.font = `bold ${10 * SCALE}px "Oswald", "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
     ctx.textAlign = 'left';
     ctx.fillText(`${Math.round(prog * 100)}%`, bx + bw + 10 * SCALE, by + 8 * SCALE);
 
     // Branding
     ctx.fillStyle = 'rgba(255,255,255,0.15)';
     ctx.textAlign = 'right';
-    ctx.font = `${10 * SCALE}px "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
+    ctx.font = `${10 * SCALE}px "Oswald", "Liberation Sans", "Noto Sans Arabic", "Noto Sans CJK SC", Arial, sans-serif`;
     ctx.fillText('ARCHON CG-223', CW - 20 * SCALE, 25 * SCALE);
 
     return c.encode('png');

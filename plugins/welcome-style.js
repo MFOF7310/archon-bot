@@ -7,13 +7,10 @@ const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const EMOJIS = (() => { try { return require('../config/emojis'); } catch { return {}; } })();
 const { t } = require('../lib/i18n');
-const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
+const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const fs = require('fs');
 const path = require('path');
-try {
-    GlobalFonts.registerFromPath(path.join(__dirname, '..', 'assets', 'fonts', 'ChakraPetch-Bold.ttf'), 'Chakra Petch');
-    console.log('[WELCOME] Chakra Petch font registered ✅');
-} catch (e) { console.error('[WELCOME] font register failed:', e.message); }
+require('../lib/fonts');   // registers Chakra Petch and Oswald, whichever plugin is loaded first
 
 // ── Dynamic background loader — auto-detects any image in data/assets/ named welcome-* ──
 let _cachedBg = null;
