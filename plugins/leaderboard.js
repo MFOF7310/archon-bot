@@ -49,10 +49,11 @@ function metricText(value, tKey) {
 }
 
 // Ten cells against the leader: a board is about the gap, and a column of numbers does not show one.
+// Box-drawing characters rather than block shapes: they are narrower, so the row still fits beside the avatar.
 // Anyone above zero keeps at least one cell, so a row is never blank.
 function bar(value, top) {
     const full = top > 0 ? Math.max(value > 0 ? 1 : 0, Math.round((value / top) * 10)) : 0;
-    return '▰'.repeat(full) + '▱'.repeat(10 - full);
+    return '━'.repeat(full) + '─'.repeat(10 - full);   // heavy over light: one rule, thicker where it is filled
 }
 
 // Names come from Discord: backticks would break out of the code block the lower rows are drawn in
