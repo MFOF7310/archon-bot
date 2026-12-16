@@ -5878,8 +5878,11 @@ apiApp.get('/api/general/:guildId', requireAdmin, async (req, res) => {
         const row = db.prepare('SELECT * FROM server_settings WHERE guild_id = ?').get(g.id) || {};
         const settings = {};
         for (const [k, col] of Object.entries(GENERAL_FIELDS)) settings[k] = row[col] ? String(row[col]) : null;
-        // An auto-role saved by the old .settings command lives in auto_role_id: show it, the bot applies it
-        if (!settings.joinRoleId && row.auto_role_id) settings.joinRoleId = String(row.auto_role_id);
+        // The arrival role has lived in three columns over time: join_role_id today, auto_role_id for the old
+        // .settings command, member_role for /setup. lib/joinrole.js reads all three and hands the role out, so a
+        // page that knew only two showed "none" for a role the bot was giving to every new member.
+        const legacyJoin = row.auto_role_id || row.member_role;
+        if (!settings.joinRoleId && legacyJoin) settings.joinRoleId = String(legacyJoin);
         // canSend: ARCHON can post there. staffOnly: @everyone can't see it (logs belong there)
         const channels = [...g.channels.cache.values()].filter(isTextChan)
             .sort((x, y) => x.rawPosition - y.rawPosition)
