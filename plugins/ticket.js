@@ -392,7 +392,13 @@ async function welcomeMsg(ch, u, cat, n, lang='en', isPremium=false, s=null, iss
     const staffPing = s?.ticketStaffRole ? `<@&${s.ticketStaffRole}>` : '';
     
     const acRaw = s?.ticketAutoCloseHours, ac = (acRaw !== undefined && acRaw !== null && acRaw !== '') ? Number(acRaw) : 0;
-    const opened = `<t:${Math.floor(Date.now() / 1000) - 5}:R>`;   // 5 s back, so a phone a little behind never reads "in 1 seconds"
+    // The real second, with nothing taken off it. Five seconds used to be subtracted so a phone whose clock ran a
+    // little behind never read "in 1 seconds" — harmless on a live card, where the line only ever says "a few
+    // seconds ago". But the HTML transcript prints every <t:…> as a clock time, so those five seconds became a
+    // visible minute of disagreement with the header above, which reads the ticket's true createdAt. A saved
+    // document that moderation may rely on matters more than a rare wording glitch, which the offset only half
+    // fixed anyway: a clock ten seconds behind read "in 1 seconds" regardless.
+    const opened = `<t:${Math.floor(Date.now() / 1000)}:R>`;
     const foot = ac > 0 ? t('ticket.welcome_foot_ac', lang, { time: opened, hours: ac }) : t('ticket.welcome_foot', lang, { time: opened });
     const quote = issueDesc ? String(issueDesc).trim().split('\n').slice(0, 12).map((l) => `> ${l}`).join('\n') : null;
     const view = _v2.card(isPremium ? 0xf1c40f : 0x3498db, [
