@@ -5744,6 +5744,10 @@ apiApp.get('/api/overview-health/:guildId', requireAdmin, (req, res) => {
         const chan = id => (id ? guild.channels.cache.get(String(id)) : null);
         const checks = [];
         const add = (ok, label, fix, section = null) => checks.push({ ok: !!ok, label, fix: ok ? null : fix, section: ok ? null : section });
+        // Same shape, second group. A check above reports something broken; these report something never set up, which
+        // is not a fault and must not be shown as one — twenty of the servers that reached the dashboard configured
+        // nothing at all, and a page of fifteen panels gives them nowhere obvious to start.
+        const hint = (ok, label, fix, section = null) => checks.push({ kind: 'setup', ok: !!ok, label, fix: ok ? null : fix, section: ok ? null : section });
 
         add(require('./lib/modlog.js').resolveModLog(guild, db), 'Mod-log channel set', 'Pick a mod-log channel in General settings.', 'general');
         add(me?.permissions.has(P.Flags.ManageRoles), 'Bot can manage roles', 'Give the bot the Manage Roles permission.');
@@ -5758,6 +5762,18 @@ apiApp.get('/api/overview-health/:guildId', requireAdmin, (req, res) => {
                     'Voice rooms are on: give the bot Manage Channels and Move Members on their category.');
             }
         } catch {} // table is created with the first /tempvoice setup
+
+        // Only places and roles ARCHON has not been told about — never a feature switch. "Automod is off" is a choice
+        // somebody made, and listing it would nag a server that meant it; "no welcome channel" is simply a blank.
+        hint(s.welcome_channel, 'Welcome channel chosen', 'Pick where new members are greeted.', 'welcome');
+        hint(s.general_channel, 'Main chat chosen', 'Tell ARCHON which channel members talk in, so it can point newcomers there.', 'general');
+        hint(s.rules_channel, 'Rules channel chosen', 'Pick the channel holding your rules.', 'general');
+        hint(s.log_channel, 'Log channel chosen', 'Pick where ARCHON writes what it does.', 'general');
+        hint(s.auto_role_id || s.member_role, 'Role given on arrival chosen', 'Pick a role every new member receives.', 'general');
+        // ARCHON AI already answers "AutoMod: off (turn it on with /automod)" when a member asks what is left to set
+        // up, so leaving it out here would have the bot and its dashboard saying different things about the same
+        // server. It sits in this group rather than above it: running without AutoMod is a choice, not a fault.
+        hint(Number(s.automod_enabled) === 1, 'AutoMod turned on', 'Turn on AutoMod to filter spam and links.', 'moderation');
 
         const premium = !!isPremium(db, gid);
         const verifyOn = !!s.verify_enabled;
