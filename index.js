@@ -5625,14 +5625,30 @@ apiApp.get('/api/verify/:guildId/pending', requireAdmin, async (req, res) => {
             rows = db.prepare('SELECT user_id, kick_at, attempts FROM verify_pending WHERE guild_id = ? ORDER BY kick_at = 0, kick_at LIMIT 25').all(gid);
         } catch {} // table is created with the first captcha
         const members = [];
+        let stale = 0;
         for (const r of rows) {
-            const m = a.guild.members.cache.get(r.user_id) || await a.guild.members.fetch(r.user_id).catch(() => null);
-            if (!m) continue; // left the server; the leave handler cleans the row
+            let m = a.guild.members.cache.get(r.user_id);
+            // Two different failures hide behind "no member": they left, or Discord simply did not answer. Only the
+            // first means the row is dead. Code 10007 is Discord's own "Unknown Member"; anything else (a rate limit,
+            // a hiccup) must leave the row alone, or somebody still waiting on their captcha would be dropped.
+            if (!m) m = await a.guild.members.fetch(r.user_id).catch((err) => (err?.code === 10007 ? 'gone' : null));
+            if (m === 'gone') {
+                // onMemberLeave clears this row, but it only runs if ARCHON was up when they left. Discord does not
+                // replay the events missed during a restart, so the row would be counted for ever while the list
+                // below stayed empty — a page saying "1 waiting" and "nobody is waiting" in the same breath.
+                try { db.prepare('DELETE FROM verify_pending WHERE guild_id = ? AND user_id = ?').run(gid, r.user_id); stale++; } catch {}
+                continue;
+            }
+            if (!m) continue;   // Discord did not answer for this one; try again on the next refresh
             members.push({
                 id: m.id, name: m.displayName, avatar: m.user.displayAvatarURL({ size: 64, extension: 'png' }),
                 kickAt: r.kick_at > 0 ? r.kick_at : null, attempts: Number(r.attempts) || 0,
                 joinedAt: m.joinedTimestamp || null
             });
+        }
+        if (stale) {
+            total -= stale;
+            console.log(`[VERIFY-API] ${stale} stale pending row(s) cleared in ${gid} (members gone while offline)`);
         }
         res.json({ total, members });
     } catch (e) {
