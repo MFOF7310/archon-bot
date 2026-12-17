@@ -242,18 +242,39 @@ function similarity(a, b) {
     return l ? (l - d) / l : 1;
 }
 
+// A category the model invents must never become a violation type. ruleName() only translates what _RULE_TYPES holds
+// and hands anything else back raw, so "insult" reached members as that English word in all five languages, and never
+// matched the types the appeal card hides behind a spoiler. The model's own word is kept, in the reason, where it is
+// free text anyway. Scams land on promotional spam, which already exists and is already translated.
+const AI_TYPES = {
+    insult: 'toxic content', hate: 'toxic content', harassment: 'toxic content',
+    scam: 'promotional spam', spam: 'promotional spam',
+};
+const AI_PROMPT = 'Judge the user message for a Discord server. Flag it if it is toxic (insult, hate, harassment) or a '
+    + 'scam (free nitro or gift bait, crypto or investment pitch, paid-task recruitment, asking to be DMed for an offer). '
+    + 'Do not flag criticism, swearing aimed at nobody, or someone quoting abuse they received. '
+    + 'Return ONLY: {"toxic":true/false,"reason":"brief","type":"insult|hate|harassment|scam|none"}';
+
 async function checkToxicity(text) {
     if (!process.env.OPENROUTER_API_KEY || text.length < 8) return null;
     try {
         const r = await axios.post('https://openrouter.ai/api/v1/chat/completions', {
             model: 'openai/gpt-4o-mini',
-            messages: [{ role: 'system', content: 'Analyze for toxicity. Return ONLY: {"toxic":true/false,"reason":"brief","type":"insult|hate|harassment|spam|none"}' }, { role: 'user', content: text }],
+            // Cut at 500 characters: the verdict never needed the tail of a wall of text, and the bill follows the length
+            messages: [{ role: 'system', content: AI_PROMPT }, { role: 'user', content: String(text).slice(0, 500) }],
             temperature: 0, max_tokens: 60
         }, { headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' }, timeout: 5000 });
         const c = r.data?.choices?.[0]?.message?.content;
         // An answer that isn't clean JSON counts as toxic only if it clearly says so (any "true" in it used to be enough)
-        if (c) { try { return JSON.parse(c.replace(/```json|```/g, '').trim()); } catch { return /"toxic"\s*:\s*true/i.test(c) ? { toxic: true, type: 'toxic content' } : null; } }
-    } catch (e) { /* silent */ }
+        let out = null;
+        if (c) { try { out = JSON.parse(c.replace(/```json|```/g, '').trim()); } catch { out = /"toxic"\s*:\s*true/i.test(c) ? { toxic: true, type: 'toxic content' } : null; } }
+        if (out?.toxic) {
+            const said = String(out.type || '').toLowerCase();
+            out.type = AI_TYPES[said] || 'toxic content';
+            if (said && said !== 'none') out.reason = `${said}: ${out.reason || 'AI detected'}`.slice(0, 200);
+        }
+        return out;
+    } catch (e) { console.log(`[AUTOMOD AI] ${e.message}`); }   // was silent: a dead key or an outage looked like a quiet server
     return null;
 }
 
