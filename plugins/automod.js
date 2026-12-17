@@ -945,7 +945,7 @@ function _note(color, title, desc) {
 
 // Sends one appeal to the server owner (DM, then log channel, then the /automod appeals queue).
 // Used by the DM text ("appeal Server | words") and by the Appeal button on the strike card.
-async function submitAppeal(client, user, targetGuild, reason, lang) {
+async function submitAppeal(client, user, targetGuild, reason, lang, kind = '') {
     loadState(client.db);
     const _tU = (k, v) => require('../lib/i18n').t('automod.' + k, lang, v);
     const _gl = (() => { try { return require('../lib/botPerms').langOf({ guild: targetGuild, client }); } catch { return lang; } })();
@@ -981,7 +981,9 @@ async function submitAppeal(client, user, targetGuild, reason, lang) {
         const _dur = (ms) => ms >= 86400000 ? _tn('days', Math.round(ms / 86400000)) : _tn('hours', Math.round(ms / 3600000));
         const _v2 = require('../lib/games/v2');
         const strikes = Math.min(amStrikes(client.db, targetGuild.id, user.id) || 1, 4);
+        // The motive comes first and in _tS, the server's language: the owner reads it in their own, whatever the member wrote in.
         const facts = [
+            kind ? _tS('appeal_kind_' + kind) : null,
             violationType === 'unknown' ? null : ruleName({ type: violationType }, _tS),
             entry?.lastViolationTime ? violationTime : null,
             entry?.lastAction ? (entry.lastAction === 'ban' ? _tS('strikeActBan') : _tS('tb_timedOut', { duration: _dur(entry.lastDuration) })) : null,
@@ -1016,7 +1018,7 @@ async function submitAppeal(client, user, targetGuild, reason, lang) {
         appealTribunal.set(appealId, {
             guildId: targetGuild.id, userId: user.id, ownerId: owner?.id || targetGuild.ownerId || null,
             status: 'pending', messageId: sent?.id || null, channelId: sent?.channel?.id || null,
-            expiresAt: now + 7 * 86400000, reason, deliveryMethod, userTag: user.tag, evidence, violationType,
+            expiresAt: now + 7 * 86400000, reason, kind, deliveryMethod, userTag: user.tag, evidence, violationType,
         });
         appealCooldowns.set(cdKey, now);
 
@@ -1097,8 +1099,9 @@ async function handleAppealModal(interaction, client) {
     const guild = client.guilds.cache.get(guildId);
     await interaction.deferReply().catch(() => {});
     const reason = String(interaction.fields.getTextInputValue('appeal_reason') || '').trim().slice(0, 500) || '—';
+    const kind = appealKindOf(interaction);
     const started = Date.now();
-    const payload = guild ? await submitAppeal(client, interaction.user, guild, reason, lang) : _note(C.RED, _t0('appeal_failedTitle'), _t0('appeal_failedDesc'));
+    const payload = guild ? await submitAppeal(client, interaction.user, guild, reason, lang, kind) : _note(C.RED, _t0('appeal_failedTitle'), _t0('appeal_failedDesc'));
     await interaction.editReply(payload).catch(() => {});
     // sent (the cooldown was just set): the strike card's Appeal button greys out, so it can't be pressed twice
     if ((appealCooldowns.get(`${userId}:${guildId}`) || 0) >= started && interaction.message) await greyAppealButton(interaction.message, lang);
@@ -1137,22 +1140,41 @@ function appealBlocked(client, user, guildId) {
     return null;
 }
 
-// The form itself, in the member's language
+// The motives offered by the radio. Stored as these fixed values, so an appeal written in Bambara still reaches a
+// French owner as a motive they can read and sort on. Adding one here means adding its appeal_kind_<value> string.
+const APPEAL_KINDS = ['notme', 'mistake', 'unaware', 'other'];
+
+// The radio's answer. Modal fields other than text inputs are young in discord.js, so both shapes it may return are
+// accepted and a missing value is not fatal: the appeal still goes through, only without its motive line.
+function appealKindOf(interaction) {
+    try {
+        const f = interaction.fields.getField('appeal_kind');
+        const v = Array.isArray(f?.values) ? f.values[0] : (f?.value ?? f);
+        return APPEAL_KINDS.includes(String(v)) ? String(v) : '';
+    } catch { return ''; }
+}
+
+// The form itself, in the member's language. Each field sits in a Label, which is what carries the wording now:
+// the old ActionRow nesting is gone and TextInput no longer labels itself.
 function appealModal(userId, guildId, user) {
-    const { ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
+    const { ModalBuilder, TextInputBuilder, TextInputStyle, LabelBuilder, RadioGroupBuilder, RadioGroupOptionBuilder } = require('discord.js');
     const lang = userLang(user);
     const t = (k) => require('../lib/i18n').t('automod.' + k, lang);
+    const kinds = new RadioGroupBuilder().setCustomId('appeal_kind').setRequired(true)
+        .addOptions(APPEAL_KINDS.map((v) => new RadioGroupOptionBuilder().setLabel(t('appeal_kind_' + v).slice(0, 100)).setValue(v)));
     return new ModalBuilder()
         .setCustomId(`appeal_modal_${userId}_${guildId}`)
         .setTitle(t('appeal_modalTitle').slice(0, 45))
-        .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder()
-            .setCustomId('appeal_reason')
-            .setLabel(t('appeal_modalLabel').slice(0, 45))
-            .setStyle(TextInputStyle.Paragraph)
-            .setRequired(true)
-            .setMinLength(10)
-            .setMaxLength(500)
-            .setPlaceholder(t('appeal_modalPlaceholder').slice(0, 100))));
+        .addComponents(
+            new LabelBuilder().setLabel(t('appeal_kindLabel').slice(0, 45)).setRadioGroupComponent(kinds),
+            new LabelBuilder().setLabel(t('appeal_modalLabel').slice(0, 45)).setTextInputComponent(new TextInputBuilder()
+                .setCustomId('appeal_reason')
+                .setStyle(TextInputStyle.Paragraph)
+                .setRequired(true)
+                .setMinLength(10)
+                .setMaxLength(500)
+                .setPlaceholder(t('appeal_modalPlaceholder').slice(0, 100))),
+        );
 }
 
 // ═══════════════════════════════════════════════════════
