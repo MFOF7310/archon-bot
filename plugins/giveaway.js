@@ -1,7 +1,7 @@
 const { resolveEmoji } = require('../lib/emoji-resolver');
 const i18n = require('../lib/i18n');
 const { pickLang } = require('../lib/pick-lang');
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionsBitField, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, SeparatorBuilder, SeparatorSpacingSize, ChannelSelectMenuBuilder, ChannelType, ThumbnailBuilder, LabelBuilder, CheckboxBuilder } = require('discord.js');
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionsBitField, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, SeparatorBuilder, SeparatorSpacingSize, ChannelSelectMenuBuilder, ChannelType, ThumbnailBuilder, LabelBuilder } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const { toV2 } = require('../lib/v2convert');   // classic embeds -> Components V2 cards
 
@@ -559,6 +559,12 @@ module.exports = {
                 if (session.minLevel === 0 && !session.boosterBonus) reqText += t('gxNone');
                 
                 c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockReqs')}**\n${reqText.trim()}`));
+                // A yes or no belongs on the card, not in the form: one click, state visible in the button's own colour.
+                // It also buys back the sixth slot, since Discord takes at most five components in a modal.
+                c.addActionRowComponents(new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('gw_toggle_booster').setLabel(t('gxBoosters').replace(/[.。]$/, ''))
+                        .setStyle(session.boosterBonus ? ButtonStyle.Primary : ButtonStyle.Secondary)
+                ));
                 c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
 
                 // Disclaimer & Launch
@@ -612,6 +618,11 @@ module.exports = {
                     // cost seven round trips; the channel needed an ephemeral menu of its own on top. Everything now
                     // arrives in one submit. The booster question is a real checkbox: it was a text field whose answer
                     // was matched against a hand-written list of words, and anything outside that list quietly meant no.
+                    if (i.customId === 'gw_toggle_booster') {
+                        session.boosterBonus = !session.boosterBonus;
+                        return await i.update(buildDashboard());
+                    }
+
                     if (i.customId === 'gw_edit_all') {
                         const credits = session.prizeType === 'credits';
                         const line = (id, value, ph, max) => {
@@ -640,8 +651,6 @@ module.exports = {
                                         .setRequired(false).setMinValues(0).setMaxValues(1)),
                                 new LabelBuilder().setLabel(t('gxMinLevel').slice(0, 45))
                                     .setTextInputComponent(line('level', session.minLevel)),
-                                new LabelBuilder().setLabel(t('gxBoosterQ').slice(0, 45))
-                                    .setCheckboxComponent(new CheckboxBuilder().setCustomId('booster').setDefault(!!session.boosterBonus)),
                             );
                         // Discord names the offending field inside errors.data, which console.error flattens to [Object];
                         // printed whole here, because a rejected form otherwise only ever says "Invalid Form Body".
@@ -656,7 +665,6 @@ module.exports = {
                         // Fields that are not text inputs are young in discord.js, so both shapes it may hand back are read.
                         const field = (id) => { try { return res.fields.getField(id); } catch { return null; } };
                         const one = (f) => (Array.isArray(f?.values) ? f.values[0] : (f?.value ?? null));
-                        const yes = (f) => { const v = one(f); return v === true || v === 'true' || v === 1 || v === '1'; };
 
                         const prize = res.fields.getTextInputValue('prize');
                         const dur = res.fields.getTextInputValue('dur');
@@ -680,7 +688,6 @@ module.exports = {
                         if (!isNaN(win) && win >= 1 && win <= 20) session.winners = win; else refused.push(t('gxBadWinners'));
                         // No message of its own for the level, so the field's own wording is shown as the one not taken
                         if (!isNaN(lvl) && lvl >= 0) session.minLevel = lvl; else refused.push(t('gxMinLevel'));
-                        session.boosterBonus = yes(field('booster'));
                         const chan = one(field('chan'));
                         if (chan) session.channelId = String(chan);
 
