@@ -634,7 +634,10 @@ module.exports = {
                                         .setCustomId('chan')
                                         .setPlaceholder(t('gxPickChannel'))
                                         .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
-                                        .setMinValues(0).setMaxValues(1)),
+                                        // A select inside a modal is required unless told otherwise, and Discord rejects the
+                                        // whole form when something required allows zero values. Optional is what we want:
+                                        // a menu left untouched keeps the channel already on the card.
+                                        .setRequired(false).setMinValues(0).setMaxValues(1)),
                                 new LabelBuilder().setLabel(t('gxMinLevel').slice(0, 45))
                                     .setTextInputComponent(line('level', session.minLevel)),
                                 new LabelBuilder().setLabel(t('gxBoosterQ').slice(0, 45))
