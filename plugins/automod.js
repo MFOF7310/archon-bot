@@ -988,6 +988,13 @@ async function submitAppeal(client, user, targetGuild, reason, lang, kind = '') 
             entry?.lastViolationTime ? violationTime : null,
             entry?.lastAction ? (entry.lastAction === 'ban' ? _tS('strikeActBan') : _tS('tb_timedOut', { duration: _dur(entry.lastDuration) })) : null,
         ].filter(Boolean).join(' · ');
+        // A quoted message the owner never asked to read: a slur, or a scam link they could tap by reflex in their own
+        // DMs. Those two kinds go to a container of their own, marked as a spoiler, so reading them is a deliberate
+        // click. Every other kind stays inside the card, where it is needed to judge the appeal without an extra tap.
+        const HIDDEN_TYPES = ['toxic content', 'malicious link'];
+        const hideEvidence = HIDDEN_TYPES.includes(violationType);
+        const quoted = entry?.lastMessageContent ? `\`\`\`${evidence.replace(/`/g, "'").substring(0, 600)}\`\`\`` : null;
+
         const tribunal = (mention) => {
             const items = [];
             if (mention) items.push({ text: mention });
@@ -995,10 +1002,18 @@ async function submitAppeal(client, user, targetGuild, reason, lang, kind = '') 
             items.push({ rule: true });
             items.push({ text: String(reason).split('\n').slice(0, 6).map((l) => `> ${l}`).join('\n') });
             if (facts) items.push({ text: `-# ${facts}` });
-            if (entry?.lastMessageContent) items.push({ text: `\`\`\`${evidence.replace(/`/g, "'").substring(0, 600)}\`\`\`` });
+            if (quoted && !hideEvidence) items.push({ text: quoted });
             items.push({ row });
             items.push({ text: `-# ${_tS('tb_expires', { when: `<t:${Math.floor((now + 7 * 86400000) / 1000)}:R>` })}` });
-            return { ..._v2.card(C.BLURPLE, items), allowedMentions: { users: owner ? [owner.id] : [] } };
+            const payload = { ..._v2.card(C.BLURPLE, items), allowedMentions: { users: owner ? [owner.id] : [] } };
+            if (quoted && hideEvidence) {
+                const { ContainerBuilder, TextDisplayBuilder } = require('discord.js');
+                payload.components = payload.components.concat(
+                    new ContainerBuilder().setAccentColor(C.BLURPLE).setSpoiler(true)
+                        .addTextDisplayComponents(new TextDisplayBuilder().setContent(quoted))
+                );
+            }
+            return payload;
         };
 
         let sent = null, deliveryMethod = 'queued';
