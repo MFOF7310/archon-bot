@@ -1,7 +1,7 @@
 const { resolveEmoji } = require('../lib/emoji-resolver');
 const i18n = require('../lib/i18n');
 const { pickLang } = require('../lib/pick-lang');
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionsBitField, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, SeparatorBuilder, SeparatorSpacingSize, ChannelSelectMenuBuilder, ChannelType, ThumbnailBuilder } = require('discord.js');
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionsBitField, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, SeparatorBuilder, SeparatorSpacingSize, ChannelSelectMenuBuilder, ChannelType, ThumbnailBuilder, LabelBuilder, CheckboxBuilder } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const { toV2 } = require('../lib/v2convert');   // classic embeds -> Components V2 cards
 
@@ -534,42 +534,22 @@ module.exports = {
                 // Amount / Prize Name
                 if (session.prizeType === 'credits') {
                     const each = session.winners > 0 ? Math.floor(session.amount / session.winners) : 0;
-                    c.addSectionComponents(
-                        new SectionBuilder()
-                            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockAmount')}**\n${t('gxAmountEach', { n: session.amount.toLocaleString(), each: each.toLocaleString() })}`))
-                            .setButtonAccessory(new ButtonBuilder().setCustomId('gw_set_amount').setLabel(t('gxEdit')).setStyle(ButtonStyle.Secondary))
-                    );
+                    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockAmount')}**\n${t('gxAmountEach', { n: session.amount.toLocaleString(), each: each.toLocaleString() })}`));
                 } else {
-                    c.addSectionComponents(
-                        new SectionBuilder()
-                            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockCustom')}**\n${session.prizeName || t('gxNotSet')}`))
-                            .setButtonAccessory(new ButtonBuilder().setCustomId('gw_set_custom_name').setLabel(t('gxEdit')).setStyle(ButtonStyle.Secondary))
-                    );
+                    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockCustom')}**\n${session.prizeName || t('gxNotSet')}`));
                 }
                 c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
 
                 // Duration
-                c.addSectionComponents(
-                    new SectionBuilder()
-                        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockDuration')}**\n${session.durationStr}`))
-                        .setButtonAccessory(new ButtonBuilder().setCustomId('gw_set_dur').setLabel(t('gxEdit')).setStyle(ButtonStyle.Secondary))
-                );
+                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockDuration')}**\n${session.durationStr}`));
                 c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
 
                 // Winners
-                c.addSectionComponents(
-                    new SectionBuilder()
-                        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockWinners')}**\n${session.winners}`))
-                        .setButtonAccessory(new ButtonBuilder().setCustomId('gw_set_win').setLabel(t('gxEdit')).setStyle(ButtonStyle.Secondary))
-                );
+                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockWinners')}**\n${session.winners}`));
                 c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
 
                 // Channel
-                c.addSectionComponents(
-                    new SectionBuilder()
-                        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockChannel')}**\n<#${session.channelId}>`))
-                        .setButtonAccessory(new ButtonBuilder().setCustomId('gw_set_channel').setLabel(t('gxEdit')).setStyle(ButtonStyle.Secondary))
-                );
+                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockChannel')}**\n<#${session.channelId}>`));
                 c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
 
                 // Requirements
@@ -578,11 +558,7 @@ module.exports = {
                 if (session.boosterBonus) reqText += t('gxBoosters');
                 if (session.minLevel === 0 && !session.boosterBonus) reqText += t('gxNone');
                 
-                c.addSectionComponents(
-                    new SectionBuilder()
-                        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockReqs')}**\n${reqText.trim()}`))
-                        .setButtonAccessory(new ButtonBuilder().setCustomId('gw_set_reqs').setLabel(t('gxEdit')).setStyle(ButtonStyle.Secondary))
-                );
+                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockReqs')}**\n${reqText.trim()}`));
                 c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
 
                 // Disclaimer & Launch
@@ -591,6 +567,7 @@ module.exports = {
                 }
                 
                 const rowLaunch = new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('gw_edit_all').setLabel(t('gxEdit')).setStyle(ButtonStyle.Primary),
                     new ButtonBuilder().setCustomId('gw_launch').setLabel(t('gxLaunch')).setStyle(ButtonStyle.Success),
                     new ButtonBuilder().setCustomId('gw_cancel_setup').setLabel(t('gxCancel')).setStyle(ButtonStyle.Secondary)
                 );
@@ -631,97 +608,77 @@ module.exports = {
                         return await i.update(buildDashboard());
                     }
 
-                    if (i.customId === 'gw_set_channel') {
-                        const channelSelect = new ChannelSelectMenuBuilder()
-                            .setCustomId('gw_channel_select')
-                            .setPlaceholder(t('gxPickChannel'))
-                            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement);
-
-                        await i.reply({ components: [new ActionRowBuilder().addComponents(channelSelect)], flags: 64 });
-
-                        const res = await i.channel.awaitMessageComponent({
-                            filter: x => x.user.id === interaction.user.id && x.customId === 'gw_channel_select',
-                            time: 60000
-                        }).catch(() => null);
-
-                        if (res) {
-                            session.channelId = res.values[0];
-                            await res.update({ content: em('ic_ok', '✅') + ' ' + t('gxChannelOk'), components: [] });
-                            await interaction.editReply(buildDashboard()).catch(() => {});   // private card: msg.edit() can't reach it
-                        }
-                        return;
-                    }
-
-                    if (i.customId === 'gw_set_amount') {
-                        const modal = new ModalBuilder().setCustomId(`modal_amount_${i.id}`).setTitle(t('mockAmount').slice(0, 45))
-                            .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('val').setLabel(t('mockAmount').slice(0, 45)).setPlaceholder('50000').setStyle(TextInputStyle.Short).setRequired(true)));
-                        await i.showModal(modal);
-                        const res = await i.awaitModalSubmit({ time: 60000, filter: m => m.user.id === interaction.user.id && m.customId.endsWith(`_${i.id}`) }).catch(() => null);
-                        if (res) {
-                            const val = parseInt(res.fields.getTextInputValue('val'));
-                            if (isNaN(val) || val < 100) { await res.reply({ content: em('ic_off', '❌') + ' ' + t('gxBadAmount'), flags: 64 }); return; }
-                            session.amount = val;
-                            await res.update(buildDashboard());
-                        }
-                        return;
-                    }
-                    
-                    if (i.customId === 'gw_set_custom_name') {
-                        const modal = new ModalBuilder().setCustomId(`modal_name_${i.id}`).setTitle(t('mockCustom').slice(0, 45))
-                            .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('val').setLabel(t('mockCustom').slice(0, 45)).setMaxLength(100).setStyle(TextInputStyle.Short).setRequired(true)));
-                        await i.showModal(modal);
-                        const res = await i.awaitModalSubmit({ time: 60000, filter: m => m.user.id === interaction.user.id && m.customId.endsWith(`_${i.id}`) }).catch(() => null);
-                        if (res) {
-                            session.prizeName = res.fields.getTextInputValue('val');
-                            await res.update(buildDashboard());
-                        }
-                        return;
-                    }
-
-                    if (i.customId === 'gw_set_dur') {
-                        const modal = new ModalBuilder().setCustomId(`modal_dur_${i.id}`).setTitle(t('mockDuration').slice(0, 45))
-                            .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('val').setLabel(t('mockDuration').slice(0, 45)).setPlaceholder('2h · 30m · 1d').setStyle(TextInputStyle.Short).setRequired(true)));
-                        await i.showModal(modal);
-                        const res = await i.awaitModalSubmit({ time: 60000, filter: m => m.user.id === interaction.user.id && m.customId.endsWith(`_${i.id}`) }).catch(() => null);
-                        if (res) {
-                            const val = res.fields.getTextInputValue('val');
-                            const ms = parseDuration(val);
-                            if (!ms) { await res.reply({ content: em('ic_off', '❌') + ' ' + t('gxBadTime'), flags: 64 }); return; }
-                            session.durationStr = val;
-                            session.durationMs = ms;
-                            await res.update(buildDashboard());
-                        }
-                        return;
-                    }
-
-                    if (i.customId === 'gw_set_win') {
-                        const modal = new ModalBuilder().setCustomId(`modal_win_${i.id}`).setTitle(t('mockWinners').slice(0, 45))
-                            .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('val').setLabel(t('mockWinners').slice(0, 45)).setPlaceholder('1-20').setStyle(TextInputStyle.Short).setRequired(true)));
-                        await i.showModal(modal);
-                        const res = await i.awaitModalSubmit({ time: 60000, filter: m => m.user.id === interaction.user.id && m.customId.endsWith(`_${i.id}`) }).catch(() => null);
-                        if (res) {
-                            const val = parseInt(res.fields.getTextInputValue('val'));
-                            if (isNaN(val) || val < 1 || val > 20) { await res.reply({ content: em('ic_off', '❌') + ' ' + t('gxBadWinners'), flags: 64 }); return; }
-                            session.winners = val;
-                            await res.update(buildDashboard());
-                        }
-                        return;
-                    }
-                    
-                    if (i.customId === 'gw_set_reqs') {
-                        const modal = new ModalBuilder().setCustomId(`modal_reqs_${i.id}`).setTitle(t('mockReqs').slice(0, 45))
+                    // One form for the lot. Each field used to own a button and its own modal, so setting a giveaway up
+                    // cost seven round trips; the channel needed an ephemeral menu of its own on top. Everything now
+                    // arrives in one submit. The booster question is a real checkbox: it was a text field whose answer
+                    // was matched against a hand-written list of words, and anything outside that list quietly meant no.
+                    if (i.customId === 'gw_edit_all') {
+                        const credits = session.prizeType === 'credits';
+                        const line = (id, value, ph, max) => {
+                            const ti = new TextInputBuilder().setCustomId(id).setStyle(TextInputStyle.Short).setRequired(true);
+                            if (value !== null && value !== undefined && value !== '') ti.setValue(String(value));
+                            if (ph) ti.setPlaceholder(ph);
+                            if (max) ti.setMaxLength(max);
+                            return ti;
+                        };
+                        const modal = new ModalBuilder().setCustomId(`modal_gw_${i.id}`).setTitle(t('mockSetupTitle').slice(0, 45))
                             .addComponents(
-                                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('level').setLabel(t('gxMinLevel').slice(0, 45)).setValue(String(session.minLevel)).setStyle(TextInputStyle.Short).setRequired(true)),
-                                new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('booster').setLabel(t('gxBoosterQ').slice(0, 45)).setValue(session.boosterBonus ? t('gxYes') : t('gxNo')).setStyle(TextInputStyle.Short).setRequired(true))
+                                new LabelBuilder().setLabel((credits ? t('mockAmount') : t('mockCustom')).slice(0, 45))
+                                    .setTextInputComponent(credits ? line('prize', session.amount, '50000') : line('prize', session.prizeName, null, 100)),
+                                new LabelBuilder().setLabel(t('mockDuration').slice(0, 45))
+                                    .setTextInputComponent(line('dur', session.durationStr, '2h · 30m · 1d')),
+                                new LabelBuilder().setLabel(t('mockWinners').slice(0, 45))
+                                    .setTextInputComponent(line('win', session.winners, '1-20')),
+                                new LabelBuilder().setLabel(t('mockChannel').slice(0, 45))
+                                    .setChannelSelectMenuComponent(new ChannelSelectMenuBuilder()
+                                        .setCustomId('chan')
+                                        .setPlaceholder(t('gxPickChannel'))
+                                        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+                                        .setMinValues(0).setMaxValues(1)),
+                                new LabelBuilder().setLabel(t('gxMinLevel').slice(0, 45))
+                                    .setTextInputComponent(line('level', session.minLevel)),
+                                new LabelBuilder().setLabel(t('gxBoosterQ').slice(0, 45))
+                                    .setCheckboxComponent(new CheckboxBuilder().setCustomId('booster').setDefault(!!session.boosterBonus)),
                             );
                         await i.showModal(modal);
-                        const res = await i.awaitModalSubmit({ time: 60000, filter: m => m.user.id === interaction.user.id && m.customId.endsWith(`_${i.id}`) }).catch(() => null);
-                        if (res) {
-                            const lvl = parseInt(res.fields.getTextInputValue('level'));
-                            if (!isNaN(lvl) && lvl >= 0) session.minLevel = lvl;
-                            const bst = res.fields.getTextInputValue('booster').toLowerCase();
-                            session.boosterBonus = ['yes', 'y', 'true', 'oui', 'o', '是', 'نعم', '1'].includes(bst.trim());
-                            await res.update(buildDashboard());
+                        const res = await i.awaitModalSubmit({ time: 300000, filter: m => m.user.id === interaction.user.id && m.customId.endsWith(`_${i.id}`) }).catch(() => null);
+                        if (!res) return;
+
+                        // Fields that are not text inputs are young in discord.js, so both shapes it may hand back are read.
+                        const field = (id) => { try { return res.fields.getField(id); } catch { return null; } };
+                        const one = (f) => (Array.isArray(f?.values) ? f.values[0] : (f?.value ?? null));
+                        const yes = (f) => { const v = one(f); return v === true || v === 'true' || v === 1 || v === '1'; };
+
+                        const prize = res.fields.getTextInputValue('prize');
+                        const dur = res.fields.getTextInputValue('dur');
+                        const win = parseInt(res.fields.getTextInputValue('win'));
+                        const lvl = parseInt(res.fields.getTextInputValue('level'));
+                        const ms = parseDuration(dur);
+
+                        // Every field that passes is kept and only the failing ones are named. Refusing the whole form would
+                        // throw away everything else just typed, because Discord hands nothing back when the modal reopens.
+                        // A half-filled card costs nothing here: it is a draft, and nothing is published before Launch.
+                        const refused = [];
+                        if (credits) {
+                            const amount = parseInt(prize);
+                            if (!isNaN(amount) && amount >= 100) session.amount = amount; else refused.push(t('gxBadAmount'));
+                        } else if (String(prize).trim()) {
+                            session.prizeName = String(prize).trim();
+                        } else {
+                            refused.push(t('gxBadAmount'));
+                        }
+                        if (ms) { session.durationStr = dur; session.durationMs = ms; } else refused.push(t('gxBadTime'));
+                        if (!isNaN(win) && win >= 1 && win <= 20) session.winners = win; else refused.push(t('gxBadWinners'));
+                        // No message of its own for the level, so the field's own wording is shown as the one not taken
+                        if (!isNaN(lvl) && lvl >= 0) session.minLevel = lvl; else refused.push(t('gxMinLevel'));
+                        session.boosterBonus = yes(field('booster'));
+                        const chan = one(field('chan'));
+                        if (chan) session.channelId = String(chan);
+
+                        await res.update(buildDashboard());
+                        if (refused.length) {
+                            const mark = em('ic_off', '❌') + ' ';
+                            await res.followUp({ content: mark + refused.join('\n' + mark), flags: 64 }).catch(() => {});
                         }
                         return;
                     }
