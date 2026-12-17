@@ -62,9 +62,12 @@ function getTheme(level, custom) {
 }
 
 // The name members see (server nickname, then display name), like /profile. Canvas can't draw colour emojis: removed.
+// NFKC first: names written with a "fancy text" generator use the mathematical alphanumeric block (U+1D400+), which no
+// font in our stack carries, so the card drew a row of empty boxes. NFKC maps those back to plain letters and leaves
+// accents such as the i of Livai composed. It also rewrites Arabic presentation forms into ordinary Arabic.
 function shownName(user, member) {
     const raw = member?.displayName || user.globalName || user.username;
-    const clean = String(raw || '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s{2,}/g, ' ').trim();
+    const clean = String(raw || '').normalize('NFKC').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s{2,}/g, ' ').trim();
     return clean || user.username;
 }
 
