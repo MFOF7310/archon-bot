@@ -632,6 +632,21 @@ module.exports = {
                             if (max) ti.setMaxLength(max);
                             return ti;
                         };
+                        // A select inside a modal is required unless told otherwise, and Discord rejects the whole form
+                        // when something required allows zero values. Optional is what we want, and the menu opens on the
+                        // channel already on the card instead of an empty prompt; clearing it keeps that channel as well.
+                        // The default is only set for a channel the menu itself accepts: run from a thread, the card's
+                        // channel is of a type absent from the list and Discord would turn the form down.
+                        const chanMenu = () => {
+                            const m = new ChannelSelectMenuBuilder()
+                                .setCustomId('chan')
+                                .setPlaceholder(t('gxPickChannel'))
+                                .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+                                .setRequired(false).setMinValues(0).setMaxValues(1);
+                            const here = guild.channels.cache.get(session.channelId);
+                            if (here && (here.type === ChannelType.GuildText || here.type === ChannelType.GuildAnnouncement)) m.setDefaultChannels(session.channelId);
+                            return m;
+                        };
                         const modal = new ModalBuilder().setCustomId(`modal_gw_${i.id}`).setTitle(t('mockSetupTitle').slice(0, 45))
                             .addComponents(
                                 new LabelBuilder().setLabel((credits ? t('mockAmount') : t('mockCustom')).slice(0, 45))
@@ -641,14 +656,7 @@ module.exports = {
                                 new LabelBuilder().setLabel(t('mockWinners').slice(0, 45))
                                     .setTextInputComponent(line('win', session.winners, '1-20')),
                                 new LabelBuilder().setLabel(t('mockChannel').slice(0, 45))
-                                    .setChannelSelectMenuComponent(new ChannelSelectMenuBuilder()
-                                        .setCustomId('chan')
-                                        .setPlaceholder(t('gxPickChannel'))
-                                        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
-                                        // A select inside a modal is required unless told otherwise, and Discord rejects the
-                                        // whole form when something required allows zero values. Optional is what we want:
-                                        // a menu left untouched keeps the channel already on the card.
-                                        .setRequired(false).setMinValues(0).setMaxValues(1)),
+                                    .setChannelSelectMenuComponent(chanMenu()),
                                 new LabelBuilder().setLabel(t('gxMinLevel').slice(0, 45))
                                     .setTextInputComponent(line('level', session.minLevel)),
                             );
