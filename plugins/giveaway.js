@@ -640,7 +640,13 @@ module.exports = {
                                 new LabelBuilder().setLabel(t('gxBoosterQ').slice(0, 45))
                                     .setCheckboxComponent(new CheckboxBuilder().setCustomId('booster').setDefault(!!session.boosterBonus)),
                             );
-                        await i.showModal(modal);
+                        // Discord names the offending field inside errors.data, which console.error flattens to [Object];
+                        // printed whole here, because a rejected form otherwise only ever says "Invalid Form Body".
+                        try { await i.showModal(modal); }
+                        catch (e) {
+                            console.error('[GIVEAWAY] modal refused by Discord:', JSON.stringify(e?.rawError?.errors ?? e?.rawError ?? e?.message, null, 2));
+                            throw e;
+                        }
                         const res = await i.awaitModalSubmit({ time: 300000, filter: m => m.user.id === interaction.user.id && m.customId.endsWith(`_${i.id}`) }).catch(() => null);
                         if (!res) return;
 
