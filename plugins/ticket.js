@@ -100,14 +100,17 @@ const counters = new Map();
 const active = new Map();
 const timers = new Map();
 
-const CATS = [
-    { emoji: em('ic_info', '❓'), label:'Support', value:'support', desc:'General help & questions' },
-    { emoji: em('ic_flag', '🚩'), label:'Report', value:'report', desc:'Report users or appeal' },
-    { emoji:'💰', label:'Billing', value:'billing', desc:'Payments & shop issues' },
+// Shown only to a server that configured none of its own, so these three are ARCHON's words and follow the server's
+// language like every other string on the panel. A category an admin wrote is never touched: those words are theirs.
+// value never follows the language either, because it is written on every ticket already opened under it.
+const CATS = (lang = 'en') => [
+    { emoji: em('ic_info', '❓'), label: t('ticket.cat_support', lang), value: 'support', desc: t('ticket.cat_support_desc', lang) },
+    { emoji: em('ic_flag', '🚩'), label: t('ticket.cat_report', lang), value: 'report', desc: t('ticket.cat_report_desc', lang) },
+    { emoji: '💰', label: t('ticket.cat_billing', lang), value: 'billing', desc: t('ticket.cat_billing_desc', lang) },
 ];
 
 // "icon:ic_bug" (picked on the dashboard) becomes the icon's current emoji here, for the panel, the ticket card and the logs
-const getCats = (s) => (s?.ticketCategoriesConfig?.length ? s.ticketCategoriesConfig : CATS)
+const getCats = (s, lang = 'en') => (s?.ticketCategoriesConfig?.length ? s.ticketCategoriesConfig : CATS(lang))
     .map((c) => ({ ...c, emoji: require('../lib/ticket-icons').resolve(c.emoji) }));
 const isStaff = (m, s) => m && (m.guild?.ownerId === m.id || m.permissions?.has(PermissionFlagsBits.ManageMessages) || (s?.ticketStaffRole && m.roles?.cache?.has(s.ticketStaffRole)));
 const countUserTix = (gid, uid) => { let c=0; for(const[,t]of active)if(t.guildId===gid&&t.creatorId===uid)c++; return c; };
@@ -283,7 +286,7 @@ async function createCh(g, uid, uname, cat, s, client) {
 }
 
 function panelCard(s, gn, lang='en', actionRow = null, client = null, gid = null) {
-    const cats = getCats(s) || [];
+    const cats = getCats(s, lang) || [];
     // Up to 8 categories: one row each, its description beside it and its own Open button (one tap, no menu),
     // with a live line (tickets in progress, ARCHON AI answering first). More than 8: the classic menu below.
     if (cats.length && cats.length <= 8) {
@@ -333,7 +336,7 @@ function panelCard(s, gn, lang='en', actionRow = null, client = null, gid = null
 const EMOJI_OK = /^(<a?:\w{2,32}:\d{15,25}>|[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}][\u{FE0F}\u{200D}\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}]*)$/u;
 function panelMenu(s, lang = 'en') {
     const sel=new StringSelectMenuBuilder().setCustomId('ticket_category_select').setPlaceholder(t('ticket.panel_placeholder', lang));
-    getCats(s).slice(0, 25).forEach(c=>{
+    getCats(s, lang).slice(0, 25).forEach(c=>{
         const o={label:String(c.label||'Support').substring(0,100),value:String(c.value||c.label||'support').substring(0,100)};
         const d=String(c.desc||'').trim(); if(d) o.description=d.substring(0,100);
         const em=String(c.emoji||'').trim(); if(EMOJI_OK.test(em)) o.emoji=em;
@@ -734,7 +737,7 @@ module.exports = {
         if(ix.customId?.startsWith('ticket_cfg_')) { await handleLiveConfig(ix, client, lang); return true; }
 
         if((ix.isStringSelectMenu()&&ix.customId==='ticket_category_select')||(ix.isButton()&&ix.customId.startsWith('ticket_catbtn_'))){
-            const g=ix.guild,u=ix.user,cats=getCats(ss),btnIdx=ix.isButton()?parseInt(ix.customId.slice(14),10):-1,cv=btnIdx>=0?cats[btnIdx]?.value:ix.values[0],cat=cats.find(c=>c.value===cv)||cats[0];
+            const g=ix.guild,u=ix.user,cats=getCats(ss, lang),btnIdx=ix.isButton()?parseInt(ix.customId.slice(14),10):-1,cv=btnIdx>=0?cats[btnIdx]?.value:ix.values[0],cat=cats.find(c=>c.value===cv)||cats[0];
             const lim=ss?.ticketLimitPerUser||1;
             if(countUserTix(g.id,u.id)>=lim)return ix.reply({content:t('ticket.maxT', lang, {limit: lim}), flags: 64}).catch(()=>{});
             if(!ss?.ticketCategory)return ix.reply({content:t('ticket.notSet', lang), flags: 64}).catch(()=>{});
