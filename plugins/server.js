@@ -42,7 +42,7 @@ function infoCard(client, lang, guild) {
     const level = guild.premiumTier || 0;
     const next = BOOST_NEXT[level];
     const boostLine = next
-        ? `\`${ui.progressBar(Math.min(boosts, next), next, 10)}\` ${_('boost_line', { boosts, next, level: level + 1 })}`
+        ? `${ui.progressBar(Math.min(boosts, next), next, 8)} ${_('boost_line', { boosts, next, level: level + 1 })}`
         : _('boost_max', { boosts });
 
     const items = [

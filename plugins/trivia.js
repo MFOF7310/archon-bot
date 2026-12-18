@@ -122,7 +122,7 @@ function menuScreen(s, o = {}) {
     `-# ARCHON · ${title}`,
     `## ${ok(E.catGeneral, '🧠')} ${title}`,
     Q('menuPlayer', { name: ui.clean(s.username), rank: `${rank.emoji} ${T(`ranks.${rank.key}`)}`, level }),
-    ui.progressBar(xp - from, to - from, 12),
+    ui.progressBar(xp - from, to - from, 8),
     `-# ${Q('menuNext', { xp: num(Math.max(0, to - xp)), next: level + 1 })}`,
   ];
   const pick = [
@@ -158,7 +158,7 @@ function questionScreen(s) {
     { rule: true },
     ...q.a.map((ans, i) => ({ section: [`**${ans}**`, ui.button(`trivia_a${i}`, LETTERS[i], null, ui.ButtonStyle.Primary)] })),
     { rule: true },
-    { text: `${statsLine(s, s.index)}   ·   ${join(em('clock'), T('timeLeft'))}: ${ui.countdown(s.deadline)}\n${ui.progressBar(s.index, s.questions.length, Math.min(s.questions.length, 10))}` },
+    { text: `${statsLine(s, s.index)}   ·   ${join(em('clock'), T('timeLeft'))}: ${ui.countdown(s.deadline)}\n${ui.progressBar(s.index, s.questions.length, Math.min(s.questions.length, 8))}` },
   ]);
 }
 
@@ -190,7 +190,7 @@ function resultsScreen(s, hasGames, o = {}) {
   const lines = [
     `## ${headline}`,
     `**${ui.clean(s.username)}** · ${n.cat} · ${n.diff}`, '',
-    `${ui.progressBar(s.correct, total, Math.min(total, 10))}  ${Q('summary', { correct: s.correct, total, accuracy, streak: s.maxStreak })}`, '',
+    `${ui.progressBar(s.correct, total, Math.min(total, 8))}  ${Q('summary', { correct: s.correct, total, accuracy, streak: s.maxStreak })}`, '',
     Q('earned', { reward: ui.rewardText(s.lang, s.paid) }),
   ];
   if (s.levelUp) {
