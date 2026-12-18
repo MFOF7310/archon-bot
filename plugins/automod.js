@@ -723,8 +723,8 @@ async function takeAction(message, violations, client, db) {
         }
     } catch (e) {}
 
-    try { db.prepare(`INSERT INTO moderation_logs (guild_id,user_id,moderator_id,action,reason,timestamp) VALUES (?,?,?,?,?,?)`).run(gid, uid, client.user.id, (outcome === 'ban' || outcome === 'timeout') ? outcome : 'warn', `AutoMod: ${violations[0].reason}`, Math.floor(Date.now() / 1000)); } catch (e) {}   // what really happened, not what was planned
-    try { db.prepare(`INSERT INTO warnings (id,guild_id,user_id,moderator_id,reason,expires_at,active) VALUES (?,?,?,?,?,?,1)`).run(`AM-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`, gid, uid, client.user.id, `AutoMod: ${violations[0].reason}`, Math.floor(Date.now()/1000)+2592000); } catch (e) {}
+    try { db.prepare(`INSERT INTO moderation_logs (guild_id,user_id,moderator_id,action,reason,timestamp) VALUES (?,?,?,?,?,?)`).run(gid, uid, client.user.id, (outcome === 'ban' || outcome === 'timeout') ? outcome : 'warn', `AutoMod: ${violations[0].reason}`, Math.floor(Date.now() / 1000)); } catch (e) { console.log(`[AUTOMOD] moderation log not written: ${e.message}`); }   // what really happened, not what was planned
+    try { db.prepare(`INSERT INTO warnings (id,guild_id,user_id,moderator_id,reason,expires_at,active) VALUES (?,?,?,?,?,?,1)`).run(`AM-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`, gid, uid, client.user.id, `AutoMod: ${violations[0].reason}`, Math.floor(Date.now()/1000)+2592000); } catch (e) { console.log(`[AUTOMOD] strike not recorded, escalation will not advance: ${e.message}`); }
 
     const cc = repeatV ? '[CROSS] ' : '';
     console.log(`[AUTOMOD] ${cc}${action.toUpperCase()} | ${message.author.tag} | ${violations.map(v=>v.type).join(', ')} | Strike ${displayWc}/4`);
@@ -1424,7 +1424,7 @@ async function handleAppealButton(interaction, client) {
         const entry = history.get(k);
         if (entry && entry.warns > 0) { entry.warns = Math.max(0, entry.warns - 1); history.set(k, entry); }
         // An approved appeal removes the latest strike for good
-        try { client.db.prepare("UPDATE warnings SET active = 0 WHERE id = (SELECT id FROM warnings WHERE guild_id = ? AND user_id = ? AND id LIKE 'AM-%' AND active = 1 ORDER BY created_at DESC LIMIT 1)").run(String(vote.guildId), String(vote.userId)); } catch {}
+        try { client.db.prepare("UPDATE warnings SET active = 0 WHERE id = (SELECT id FROM warnings WHERE guild_id = ? AND user_id = ? AND id LIKE 'AM-%' AND active = 1 ORDER BY created_at DESC LIMIT 1)").run(String(vote.guildId), String(vote.userId)); } catch (e) { console.log(`[AUTOMOD] appeal: could not clear the strike: ${e.message}`); }
 
         if (guild) {
             try {
@@ -1469,7 +1469,7 @@ async function handleAppealButton(interaction, client) {
         entry.warns++;
         history.set(k, entry);
         // The "+1 strike" promised to the member was only kept in memory: strikes are read from the database
-        try { client.db.prepare('INSERT INTO warnings (id,guild_id,user_id,moderator_id,reason,expires_at,active) VALUES (?,?,?,?,?,?,1)').run(`AM-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`, String(vote.guildId), String(vote.userId), interaction.user.id, 'AutoMod: frivolous appeal', Math.floor(Date.now()/1000)+2592000); } catch {}
+        try { client.db.prepare('INSERT INTO warnings (id,guild_id,user_id,moderator_id,reason,expires_at,active) VALUES (?,?,?,?,?,?,1)').run(`AM-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`, String(vote.guildId), String(vote.userId), interaction.user.id, 'AutoMod: frivolous appeal', Math.floor(Date.now()/1000)+2592000); } catch (e) { console.log(`[AUTOMOD] appeal: could not record the strike: ${e.message}`); }
         if (targetUser) {
             const _tU = (k, v) => require('../lib/i18n').t('automod.' + k, _L, v);
             await targetUser.send(toV2({ embeds: [new EmbedBuilder()
