@@ -2,6 +2,7 @@
   "title": "+{credits} credits · +{xp} XP",
   "sub": "{name}'s daily bonus",
   "streak": "{n}-day streak",
+  "shieldUsed": "A shield covered your missed day · {n} left",
   "milestoneReached": "{n} days reached!",
   "nextMilestone": "next milestone at {n} days",
   "nextMilestoneRole": "next milestone at {n} days ({role})",

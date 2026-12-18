@@ -2,6 +2,7 @@
   "title": "+{credits} رصيد · +{xp} XP",
   "sub": "المكافأة اليومية لـ {name}",
   "streak": "سلسلة {n} أيام",
+  "shieldUsed": "درع غطّى يومك الفائت · بقي لديك {n}",
   "milestoneReached": "تم بلوغ {n} أيام!",
   "nextMilestone": "المرحلة التالية عند {n} أيام",
   "nextMilestoneRole": "المرحلة التالية عند {n} أيام ({role})",

@@ -2,6 +2,7 @@
   "title": "+{credits} crédits · +{xp} XP",
   "sub": "Bonus du jour de {name}",
   "streak": "Série de {n} jours",
+  "shieldUsed": "Un bouclier a couvert ton jour manqué · il t'en reste {n}",
   "milestoneReached": "palier de {n} jours atteint !",
   "nextMilestone": "prochain palier à {n} jours",
   "nextMilestoneRole": "prochain palier à {n} jours ({role})",

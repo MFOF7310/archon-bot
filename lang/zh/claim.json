@@ -2,6 +2,7 @@
   "title": "+{credits} 积分 · +{xp} XP",
   "sub": "{name} 的每日奖励",
   "streak": "连续 {n} 天",
+  "shieldUsed": "护盾抵消了你漏签的一天 · 还剩 {n} 个",
   "milestoneReached": "已达成 {n} 天！",
   "nextMilestone": "下一个里程碑：{n} 天",
   "nextMilestoneRole": "下一个里程碑：{n} 天（{role}）",

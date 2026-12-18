@@ -125,7 +125,7 @@ function buttons(t, uid, gid, on) {
     );
 }
 
-function successCard(t, { user, name, gid, got, data, settings, on, now }) {
+function successCard(t, { user, name, gid, got, data, settings, on, now, shielded }) {
     const streak = data.streak_days;
     const ms = nextMilestone(streak, settings, gid);
     const reached = MILESTONES.find(([d]) => d === streak);
@@ -135,7 +135,7 @@ function successCard(t, { user, name, gid, got, data, settings, on, now }) {
     const items = [
         { thumbnail: [`## ${t(got.xp ? 'title' : 'titleCredits', { credits: fmt(got.credits), xp: fmt(got.xp) })}\n-# ${t('sub', { name })}`, user.displayAvatarURL({ extension: 'png', size: 128 })] },
         { rule: true },
-        { text: `${line}\n${strip(streak)}` },
+        { text: `${line}\n${strip(streak)}${shielded ? `\n-# ${em('shield', '🛡️')} ${t('shieldUsed', { n: data.streak_protections })}` : ''}` },
         { text: `${t('balance', { credits: fmt(data.credits), level: data.level })}\n-# ${t('next', { when: ts(now + DAY), deadline: ts(now + 2 * DAY, 't') })}` },
         { row: buttons(t, user.id, gid, on) },
     ];
@@ -179,8 +179,14 @@ async function claim(client, { user, member, guild, channel, lang }) {
         const now = Date.now();
         if (last && now - last < DAY) return { private: true, payload: waitCard(t, { data, last }) };
 
-        // Streak: the next day keeps it going, more than 48 h starts over
-        const streak = last && now - last < 2 * DAY ? Number(data.streak_days || 0) + 1 : 1;
+        // Streak: the next day keeps it going, more than 48 h starts over.
+        // A shield covers exactly one missed day, so a gap between 48 and 72 hours. Past that it cannot save anything
+        // and is not spent: nobody burns a 2000-credit item on an absence it was never going to cover. The item was
+        // sold, counted and displayed in four places since it existed, but nothing ever read it or took one away.
+        const shields = Number(data.streak_protections || 0);
+        const gap = last ? now - last : 0;
+        const shielded = Boolean(last) && gap >= 2 * DAY && gap < 3 * DAY && shields > 0;
+        const streak = (last && gap < 2 * DAY) || shielded ? Number(data.streak_days || 0) + 1 : 1;
         // The roles outlive the counter. Missing one day restarts the streak at 1, and that alone should not undo a
         // hundred days of standing; a week of silence should. A first claim ever also lands on 1, and that is not an
         // absence: there is nothing to take back from someone who has never been here.
@@ -198,6 +204,7 @@ async function claim(client, { user, member, guild, channel, lang }) {
         const updated = {
             ...data, username: user.username, xp, credits: Number(data.credits || 0) + got.credits,
             streak_days: streak, last_daily: now, last_reminder: now,
+            streak_protections: shields - (shielded ? 1 : 0),
             total_dailies: Number(data.total_dailies || 0) + 1, highest_streak: Math.max(streak, Number(data.highest_streak || 0)),
             guild_id: gid,
         };
@@ -240,7 +247,7 @@ async function claim(client, { user, member, guild, channel, lang }) {
 
         const on = guild ? remindersOn(db, user.id, gid) : false;
         if (on) schedule(client, db, user.id, gid, channel?.id, lang, now);
-        return { private: false, payload: successCard(t, { user, name, gid, got, data: updated, settings, on, now }) };
+        return { private: false, payload: successCard(t, { user, name, gid, got, data: updated, settings, on, now, shielded }) };
     } finally {
         busy.delete(key);
     }
