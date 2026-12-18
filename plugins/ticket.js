@@ -296,8 +296,15 @@ function panelCard(s, gn, lang='en', actionRow = null, client = null, gid = null
         let open = 0; if (gid) for (const [, tk] of active) if (tk.guildId === gid) open++;
         let ai = false; try { ai = !!gid && require('../lib/ticket-ai').isOn(client, gid); } catch { ai = false; }
         const live = [open ? t('ticket.panel_in_progress', lang, { n: open }) : null, t('ticket.panel_response_short', lang)].filter(Boolean).join(' · ');
+        // trivia, rewards and setup all open on an ARCHON breadcrumb; this branch of the panel was the only card
+        // starting cold on the server's name. The other branch, below, already carried panel_title on its own.
+        // The icon anchors the card the way the welcome and claim ones are anchored; a server without one falls back
+        // to plain text rather than to an empty frame.
+        const _head = `-# ARCHON · ${t('ticket.panel_title', lang)}\n## ${resolveEmoji('ticket', client) || '🎫'} ${gn}\n${_icons.icon('online')} **${_status}** · ${live}`;
+        let _ico = null;
+        try { _ico = (gid && client?.guilds?.cache?.get(gid)?.iconURL({ size: 256, extension: 'png' })) || null; } catch { _ico = null; }
         const items = [
-            { text: `## ${resolveEmoji('ticket', client) || '🎫'} ${gn}\n${_icons.icon('online')} **${_status}** · ${live}` },
+            _ico ? { thumbnail: [_head, _ico] } : { text: _head },
             { text: `-# ${t('ticket.panel_pick', lang)}` },
             { rule: true },
         ];

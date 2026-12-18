@@ -107,6 +107,7 @@
   "cmd_limit": "每个用户的最大工单数",
   "cmd_config": "查看配置",
   "panel_title": "支持",
+  "panel_pick": "选择一个类别：私密频道会立即打开",
   "panel_status": "🟢 开放中",
   "panel_protocol": "工单 v2",
   "panel_desc": "在下方选择一个分类以开启私人支持频道。",
