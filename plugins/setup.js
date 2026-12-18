@@ -106,6 +106,7 @@ const EXPRESS = new Set(['modlog', 'rules', 'general', 'welcome', 'goodbye', 'le
 // screen — an owner opening /setup has something to set up, not to export or erase.
 function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub = false, note = null, noteRow = null, more = false) {
     const { card } = require('../lib/games/v2');
+    const { progressBar } = require('../lib/games/ui');
     const C = (k, v) => T(lang, `check.${k}`, v);
     let res = { items: [], doneCount: 0, total: 0, coreLeft: 0 };
     try { res = require('../lib/setup-checklist').compute(client, guild); } catch (e) { console.error('[SETUP] checklist:', e.message); }
@@ -120,8 +121,7 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
         if (i.found) return `${head}\n-# ${C('found', { channel: `<#${i.found}>`, where: fixLabel(i.panel) })}`;
         return i.level === 'core' ? `${head}\n-# ${C('fixIn', { where: fixLabel(i.panel) })}` : head;
     };
-    const filled = res.total ? Math.round((res.doneCount / res.total) * 10) : 0;
-    const items = [{ text: `-# ARCHON · ${T(lang, 'title')}\n## ${icon('ch_title', guild)} ${C('heading', { server: safeName(guild.name) })}\n${C('progress', { done: res.doneCount, total: res.total })}${res.coreLeft ? ` · ${C(res.coreLeft === 1 ? 'coreLeftOne' : 'coreLeft', { n: res.coreLeft })}` : ` · ${C('coreDone')}`}\n\`${'█'.repeat(filled)}${'░'.repeat(10 - filled)}\`` }];
+    const items = [{ text: `-# ARCHON · ${T(lang, 'title')}\n## ${icon('ch_title', guild)} ${C('heading', { server: safeName(guild.name) })}\n${C('progress', { done: res.doneCount, total: res.total })}${res.coreLeft ? ` · ${C(res.coreLeft === 1 ? 'coreLeftOne' : 'coreLeft', { n: res.coreLeft })}` : ` · ${C('coreDone')}`}\n${progressBar(res.doneCount, res.total, 8)}` }];
     // what the express setup just did (or why it couldn't), right under the progress
     if (note) items.push({ rule: true }, { text: note });
     for (const row of [].concat(noteRow || [])) items.push({ row });   // choices the express setup left to the admin
