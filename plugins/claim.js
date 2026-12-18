@@ -181,6 +181,8 @@ async function claim(client, { user, member, guild, channel, lang }) {
 
         // Streak: the next day keeps it going, more than 48 h starts over
         const streak = last && now - last < 2 * DAY ? Number(data.streak_days || 0) + 1 : 1;
+        // A first claim ever also lands on 1, and that is not a break: there is nothing to take back from it.
+        const broke = Boolean(last) && now - last >= 2 * DAY;
         const bonusXP = streak > 1 ? Math.min(streak * 25, 250) : 25;
         const bonusCredits = streak > 1 ? Math.min(streak * 10, 100) : 10;
         // The dashboard's daily bonus (it used to be ignored: everyone got 100)
@@ -214,6 +216,20 @@ async function claim(client, { user, member, guild, channel, lang }) {
                 const role = roleId && guild.roles.cache.get(String(roleId));
                 if (!role || member.roles.cache.has(role.id)) continue;
                 await require('../lib/reward-roles').give(member, role.id, `Daily streak: ${streak} days (tier ${days})`, 'CLAIM');
+            }
+            // The streak restarted, so the tiers above it no longer describe anything true and they go back. These
+            // roles say what someone is doing, not what they once did; the record of the best run is kept anyway, in
+            // highest_streak. Only tiers the member actually wears are touched, and only after a real break.
+            if (broke) {
+                for (const [days, key, env] of MILESTONES) {
+                    if (streak >= days) continue;
+                    const roleId = fresh[COL[key]] || settings[key] || (gid === process.env.GUILD_ID ? process.env[env] : null);
+                    const role = roleId && guild.roles.cache.get(String(roleId));
+                    if (!role || !member.roles.cache.has(role.id)) continue;
+                    const ok = await member.roles.remove(role, `Daily streak broken: back to ${streak} day(s)`).then(() => true).catch((e) => { console.log(`[CLAIM] cannot take back ${role.id}: ${e.message}`); return false; });
+                    if (ok) console.log(`[CLAIM] ${member.id} loses ${role.id} (tier ${days}, streak back to ${streak})`);
+                    await new Promise((r) => setTimeout(r, 1000));
+                }
             }
             // the daily XP can pass a level: its role comes now, not at the next milestone
             await require('../lib/reward-roles').syncLevelRoles(member, updated.level, db).catch(() => {});
