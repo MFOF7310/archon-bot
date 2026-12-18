@@ -642,7 +642,7 @@ async function takeAction(message, violations, client, db) {
         const _whyKey = 'why_human_' + _slug(violations[0]?.type);
         const _whyHuman = _usable(_t(_whyKey), _whyKey, ruleReason(violations[0], _t));
         const _quote = (message.content || '').trim().slice(0, 300);
-        const _dots = [0, 1, 2, 3].map(i => i < displayWc ? (i === 3 ? (_E2.dot_red || '🔴') : (_E2.dot_yellow || '🟡')) : (_E2.dot_white || '⚪')).join(' ');
+        const _dots = [0, 1, 2, 3].map(i => i < displayWc ? (i === 3 ? (_E2.dot_red || '🔴') : (_E2.dot_yellow || '🟡')) : (_E2.dot_empty || '⚪')).join(' ');
         const _items = [
             { text: `## ${_titleTxt}` },
             { text: _whyHuman },

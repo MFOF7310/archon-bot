@@ -114,7 +114,7 @@ function nextMilestone(streak, settings, guildId) {
 }
 function strip(streak) {
     const filled = streak <= 0 ? 0 : ((streak - 1) % 7) + 1;
-    return Array.from({ length: 7 }, (_, i) => i < filled ? em('dot_yellow', '🟡') : em('dot_white', '⚪')).join(' ');
+    return Array.from({ length: 7 }, (_, i) => i < filled ? em('dot_yellow', '🟡') : em('dot_empty', '⚪')).join(' ');
 }
 
 function buttons(t, uid, gid, on) {

@@ -4,6 +4,7 @@
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags } = require('discord.js');
 const { t } = require('../lib/i18n');
 const { card } = require('../lib/games/v2');
+const { progressBar } = require('../lib/games/ui');
 let EMOJIS = {}; try { EMOJIS = require('../config/emojis'); } catch {}
 const em = (k, fb) => EMOJIS[k] || fb;
 
@@ -26,7 +27,6 @@ function ensureInvestTable(db) {
 
 const L = (lang) => (k, v) => t('invest.' + k, lang, v || {});
 const num = (n, lang) => Number(n || 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US');
-const bar = (pct, cap) => { const f = Math.round(Math.min(1, pct / cap) * 10); return '▰'.repeat(f) + '▱'.repeat(10 - f); };
 
 function balance(client, db, uid, gid) {
     if (client.liveCredits) return client.liveCredits(uid, gid);
@@ -60,7 +60,7 @@ function view(client, db, uid, gid, lang, note = '') {
             const r = calculateReturn(i.amount, i.invested_at);
             total += i.amount; back += r.returnAmount;
             const old = i.invested_at < NEW_RULES_AT;
-            return `**${num(i.amount, lang)}** ${em('coins', '🪙')} · ${_('ago', { h: r.hoursHeld })}\n\`${bar(r.pct, old ? 48 : 10)}\` +${r.pct} %${r.full ? ` · ${_('full')}` : ''}`;
+            return `**${num(i.amount, lang)}** ${em('coins', '🪙')} · ${_('ago', { h: r.hoursHeld })}\n${progressBar(r.pct, old ? 48 : 10, 8)} +${r.pct} %${r.full ? ` · ${_('full')}` : ''}`;
         });
         for (const i of list.slice(6)) { const r = calculateReturn(i.amount, i.invested_at); total += i.amount; back += r.returnAmount; }
         if (list.length > 6) lines.push(`-# ${_('more', { n: list.length - 6 })}`);
