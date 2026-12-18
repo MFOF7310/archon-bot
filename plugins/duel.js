@@ -13,6 +13,7 @@ const {
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const EMOJIS = require('../config/emojis');
 const { t } = require('../lib/i18n');
+const { progressBar } = require('../lib/games/ui');
 
 const C = { green: '\x1b[32m', red: '\x1b[31m', cyan: '\x1b[36m', reset: '\x1b[0m' };
 const FOOTER = 'ARCHON CG-223 • Duel • BAMAKO_223 🇲🇱';
@@ -79,9 +80,12 @@ function toEmoji(value) {
     return m ? { id: m[3], name: m[2], animated: m[1] === 'a' } : { name: value };
 }
 
-function hpBar(current, max, blocks = 10) {
-    const filled = Math.max(0, Math.min(blocks, Math.round((current / max) * blocks)));
-    return '▰'.repeat(filled) + '▱'.repeat(blocks - filled);
+// Green above half, amber down to a fifth, red below. The colour alone says how hurt a fighter is, which is the
+// whole point of a health bar: ten identical blocks made both duellists look the same until the numbers were read.
+function hpBar(current, max, blocks = 8) {
+    const r = max > 0 ? current / max : 0;
+    const set = r > 0.5 ? 'hp_ok' : (r > 0.2 ? 'hp_low' : 'hp_crit');
+    return progressBar(Math.max(0, current), max, blocks, set);
 }
 
 function getDuelRank(elo) {
