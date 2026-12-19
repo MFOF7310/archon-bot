@@ -183,9 +183,12 @@ async function handleLydiaMessage(message, client, database) {
 
     const autoHere = !!client.lydiaAuto?.[message.channel.id];
     const addressed = content.startsWith(botName) || message.mentions?.has(client.user);
+    // Replying to one of her messages counts as a mention for Discord. That is fine for waking her, but it must not
+    // pass for someone actually calling her: in an autonomous channel a reply is just the normal way to go on talking.
+    const calledOut = content.startsWith(botName) || !!message.mentions?.has(client.user, { ignoreRepliedUser: true });
     if (!addressed && !autoHere) { messageProcessingLocks.delete(key); return; }
-    // Autonomous channel, nobody called her: plain chatter never costs an API call.
-    if (!addressed && !looksLikeSupport(raw)) { messageProcessingLocks.delete(key); return; }
+    // Autonomous channel, no explicit call: plain chatter never costs an API call, replies included.
+    if (!calledOut && !looksLikeSupport(raw)) { messageProcessingLocks.delete(key); return; }
 
     let userPrompt = raw;
     if (content.startsWith(botName)) {
@@ -203,7 +206,7 @@ async function handleLydiaMessage(message, client, database) {
 
     // Called directly, she says she is thinking. In an autonomous channel she might end up staying quiet, so she
     // shows nothing until she has something to say: no "thinking" card left behind on a message she ignores.
-    if (addressed) thinkingMsg = await message.reply({
+    if (!autoHere || calledOut) thinkingMsg = await message.reply({
       components: [buildEmbed(null, message, { isThinking: true, theme, lang: uiLang })],
       allowedMentions: { repliedUser: false },
       flags: MessageFlags.IsComponentsV2
@@ -416,15 +419,16 @@ async function handleLydiaMessage(message, client, database) {
         const facts = require('../lib/archon-facts');
         fullSystem += `\n\n${facts.sheet(client.commands ? client.commands.values() : null)}`;
       } catch (e) { console.error('[LYDIA] ARCHON facts:', e.message); }
-      // Nobody called her, so she also decides whether to speak at all. SILENCE is dropped before anything is sent.
-      if (!addressed) {
-        fullSystem += `\n\n[You are watching ARCHON's support channel. Nobody called you, so decide for yourself whether to speak.
-Answer only a question about ARCHON itself: what it does, one of its commands, a setting, Premium, something of ARCHON's that is not working.
+      // The scope holds whether or not she was called. Replying to one of her messages counts as a mention for
+      // Discord, so without this a member could reply to her and then chat about anything at all.
+      fullSystem += `\n\n[You are in ARCHON's support channel. Here you only ever talk about ARCHON itself: what it does, one of its commands, a setting, Premium, something of ARCHON's that is not working.
 Use only the verified facts about ARCHON above. If the answer is not among them, say the staff will confirm rather than guessing.
-Say nothing about anything else: members talking to each other, other bots, other software, general knowledge, personal topics, greetings.
-When you should not answer, reply with exactly SILENCE and nothing else.
-When you do answer: 2 to 4 short sentences, in the language of the member's message, no headers.]`;
-      }
+Nothing else belongs here: members talking to each other, other bots, other software, general knowledge, personal topics, greetings.
+This channel's history is shared by everyone, so the messages before this one may be other people talking to each other or reacting to you. Judge the message in front of you on its own: it is a follow-up only if it asks something further about ARCHON. A tease, a greeting, a reaction to you ("nothing to say?", "ok", "lol"), or a remark meant for another member is not a question about ARCHON.
+When you do answer: 2 to 4 short sentences, in the language of the member's message, no headers.
+${calledOut
+  ? 'This member called you by name, so never leave them without a word. If their message is not about ARCHON, reply in one short sentence that here you only answer questions about ARCHON.'
+  : 'Nobody called you, so you also decide whether to speak at all. When you should not answer, reply with exactly SILENCE and nothing else.'}]`;
     }
 
     const aiResult = await generateAIResponse(fullSystem, finalPrompt, history, imageUrl, theme, message.guild?.id ?? null);
@@ -440,12 +444,15 @@ When you do answer: 2 to 4 short sentences, in the language of the member's mess
 
     let { content: aiReply, model, latency, tokens } = aiResult;
 
-    // She judged the message was not for her. Nothing is posted and nothing is logged against the member.
-    // Anything starting with SILENCE is silence, even when the model adds its reasons: in this channel, quiet wins.
-    if (autoHere && !addressed && /^\s*SILENCE\b/i.test(String(aiReply || ''))) {
-      console.log(`${C.cyan}[LYDIA AUTO]${C.reset} silent in #${message.channel?.name || message.channel.id}`);
-      messageProcessingLocks.delete(key);
-      return;
+    // She judged the message was not for her. Anything starting with SILENCE counts, even when the model adds its
+    // reasons: in this channel, quiet wins. Called directly, she is never left mute — she says what this channel is for.
+    if (autoHere && /^\s*SILENCE\b/i.test(String(aiReply || ''))) {
+      if (!calledOut) {
+        console.log(`${C.cyan}[LYDIA AUTO]${C.reset} silent in #${message.channel?.name || message.channel.id}`);
+        messageProcessingLocks.delete(key);
+        return;
+      }
+      aiReply = t('lydia.auto_scope', lang);
     }
 
     const validation = validateResponse(aiReply, lang);
