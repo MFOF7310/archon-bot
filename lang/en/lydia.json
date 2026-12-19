@@ -162,5 +162,6 @@
   "c_auto_desc": "No need to mention me here: I answer questions about ARCHON and stay quiet for everything else.",
   "auto_on": "I'll answer questions about ARCHON here now, without being mentioned.",
   "auto_off": "I only answer here when someone mentions me again.",
-  "auto_scope": "In this channel I only answer questions about ARCHON. Ask me anything about the bot and I’m here."
+  "auto_scope": "In this channel I only answer questions about ARCHON. Ask me anything about the bot and I’m here.",
+  "auto_failed": "That did not save, so nothing changed. The channel has to be switched on first."
 }

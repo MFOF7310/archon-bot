@@ -632,10 +632,18 @@ function setAuto(client, guild, channelId, on, lang) {
   const L = (k, v) => t('lydia.' + k, lang, v || {});
   if (!client.lydiaAuto) client.lydiaAuto = {};
   if (!!client.lydiaAuto[channelId] === !!on) return null;
-  if (on) client.lydiaAuto[channelId] = true; else delete client.lydiaAuto[channelId];
+  // The database decides, not the card. This used to set the map and report success whatever the write did, so a
+  // write that changed no row still looked like it had worked — until the next restart reloaded the map from the
+  // database and the channel was quietly back to normal, with nothing on screen ever having said so.
+  let saved = false;
   try {
-    client.db?.prepare('UPDATE lydia_agents SET auto_reply = ?, updated_at = ? WHERE channel_id = ?').run(on ? 1 : 0, Date.now(), channelId);
+    const r = client.db?.prepare('UPDATE lydia_agents SET auto_reply = ?, updated_at = ? WHERE channel_id = ?')
+      .run(on ? 1 : 0, Date.now(), channelId);
+    saved = !!r && r.changes > 0;
+    if (!saved) console.error(`[LYDIA] auto_reply: no row for channel ${channelId}, nothing saved`);
   } catch (e) { console.error('[LYDIA] auto_reply write:', e.message); }
+  if (!saved) return { error: L('auto_failed') };
+  if (on) client.lydiaAuto[channelId] = true; else delete client.lydiaAuto[channelId];
   return { ok: L(on ? 'auto_on' : 'auto_off') };
 }
 
@@ -694,7 +702,8 @@ async function handleComponent(ix, client) {
     try { allowed = require('../lib/archon-facts').isSupportServer(ix.guild.id); } catch {}
     if (!allowed || !client.lydiaChannels?.[channelId]) return ix.update(statusCard(client, ix.guild, channelId, ix.user.id, ix.member, lang, null));
     const r = setAuto(client, ix.guild, channelId, !client.lydiaAuto?.[channelId], lang);
-    return ix.update(statusCard(client, ix.guild, channelId, ix.user.id, ix.member, lang, r?.ok ? `${icon('ok', ix)} ${r.ok}` : null));
+    const notice = r?.error ? `${icon('no', ix)} ${r.error}` : r?.ok ? `${icon('ok', ix)} ${r.ok}` : null;
+    return ix.update(statusCard(client, ix.guild, channelId, ix.user.id, ix.member, lang, notice));
   }
   if (act === 'toggle') {
     const no = require('../lib/access').deny(ix.member, 'settings', lang);
@@ -837,6 +846,8 @@ function setupLydia(client, database) {
       for (const ch of database.prepare('SELECT channel_id FROM lydia_agents WHERE is_active = 1 AND auto_reply = 1').all()) {
         client.lydiaAuto[ch.channel_id] = true;
       }
+      const _n = Object.keys(client.lydiaAuto).length;
+      if (_n) console.log(`${C.cyan}[LYDIA]${C.reset} ${_n} autonomous channel(s) loaded`);
     } catch (e) { console.error('[LYDIA] autonomous channels:', e.message); }
 
     // Reminders are delivered by plugins/reminder.js tick() (every 30 s)
