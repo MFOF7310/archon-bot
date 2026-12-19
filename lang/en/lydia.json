@@ -155,5 +155,11 @@
   "n_on": "ARCHON AI is on in this channel.",
   "n_off": "ARCHON AI is off in this channel.",
   "n_limit_channels": "The free plan allows {n} channels ({list}). Turn one off first, or go Premium for unlimited channels.",
-  "server_limit": "This server has used today's {n} free messages. ARCHON AI is back at midnight UTC, or right away with Premium."
+  "server_limit": "This server has used today's {n} free messages. ARCHON AI is back at midnight UTC, or right away with Premium.",
+  "btn_auto_on": "Answer on its own",
+  "btn_auto_off": "Only when mentioned",
+  "c_auto": "Answering on its own in this channel",
+  "c_auto_desc": "No need to mention me here: I answer questions about ARCHON and stay quiet for everything else.",
+  "auto_on": "I'll answer questions about ARCHON here now, without being mentioned.",
+  "auto_off": "I only answer here when someone mentions me again."
 }

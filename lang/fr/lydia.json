@@ -155,5 +155,11 @@
   "n_on": "ARCHON AI est activé dans ce salon.",
   "n_off": "ARCHON AI est désactivé dans ce salon.",
   "n_limit_channels": "L'offre gratuite permet {n} salons ({list}). Désactive-en un d'abord, ou passe au Premium pour des salons illimités.",
-  "server_limit": "Ce serveur a utilisé ses {n} messages gratuits du jour. ARCHON AI revient à minuit UTC, ou tout de suite avec le Premium."
+  "server_limit": "Ce serveur a utilisé ses {n} messages gratuits du jour. ARCHON AI revient à minuit UTC, ou tout de suite avec le Premium.",
+  "btn_auto_on": "Répondre d'elle-même",
+  "btn_auto_off": "Seulement si mentionnée",
+  "c_auto": "Répond d'elle-même dans ce salon",
+  "c_auto_desc": "Pas besoin de me mentionner ici : je réponds aux questions sur ARCHON et je reste silencieuse pour le reste.",
+  "auto_on": "Je réponds maintenant aux questions sur ARCHON ici, sans qu'on me mentionne.",
+  "auto_off": "Je ne réponds plus ici que si on me mentionne."
 }

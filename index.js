@@ -439,6 +439,7 @@ const requiredTables = {
     channel_id TEXT PRIMARY KEY, 
     agent_key TEXT, 
     is_active INTEGER DEFAULT 0, 
+    auto_reply INTEGER DEFAULT 0, 
     updated_at INTEGER DEFAULT 0
 )`,
     

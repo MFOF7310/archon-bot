@@ -27,6 +27,16 @@ const lydiaActions = require('./lydia-actions');
 const { isElevated: _isElevated } = (() => { try { return require('./automod'); } catch { return { isElevated: () => false }; } })();
 
 // Short acknowledgements: "ok", "merci", "thanks", "d'accord", "cool", "👍", "haha"… alone, without a question
+// In an autonomous support channel she hears every message, so this keeps ordinary chatter away from the model:
+// no API call for "lol", "gg" or two members talking to each other. Deliberately generous — the model itself makes
+// the real decision and can still stay quiet. A question mark alone is enough to let a message through.
+const SUPPORT_WORDS = /\b(archon|bot|commande?s?|setup|config(?:uration)?|premium|ticket|captcha|automod|dashboard|niveaux?|level|welcome|bienvenue|invit(?:e|ation)|aide|help|bug|erreurs?|errors?|probl[eè]mes?|problems?|marche|work(?:s|ing)?|comment|pourquoi|why|how)\b/i;
+function looksLikeSupport(text) {
+  const said = String(text || '').trim();
+  if (said.length < 8 || said.length > 1200) return false;
+  return said.includes('?') || SUPPORT_WORDS.test(said);
+}
+
 const SHORT_ACK = /^(?:ok(?:ay|i|ey)?|d'?accord|dac|merci(?: beaucoup| bien)?|thanks?(?: you)?|thx|ty|cool|super|nice|parfait|top|g[eé]nial|great|good|bien|yes|oui|ouais|yep|yup|lol|mdr|ha(?:ha)+|ah+|oh+|wow|bravo|gg|noted|not[eé]|compris|got it|[\p{Extended_Pictographic}\u200d\ufe0f]+)(?:[\s,!.…]+(?:ok|merci|thanks|chef|boss|bro|frr?|[\p{Extended_Pictographic}\u200d\ufe0f]+))*[\s!.…]*$/iu;
 
 
@@ -143,7 +153,8 @@ async function handleLydiaMessage(message, client, database) {
     const _rest = _c.startsWith(_name) ? _c.slice(_name.length) : null;
     const _called = _rest !== null && !/^[\p{L}\p{N}]/u.test(_rest)
       && (/^\s*[,:!?]/.test(_rest) || _rest.trim().split(/\s+/).filter(Boolean).length >= 3);
-    if (!(_called || message.mentions?.has(client.user))) return;
+    // In an autonomous channel she listens to everything; the support gate further down decides whether she speaks.
+    if (!(_called || message.mentions?.has(client.user) || client.lydiaAuto?.[message.channel.id])) return;
   }
 
   // Free plan: she answers in the first CFG.FREE_CHANNELS channels switched on, quietly ignores the others
@@ -170,8 +181,11 @@ async function handleLydiaMessage(message, client, database) {
     const raw = (message.content || '').trim();
     const content = raw.toLowerCase();
 
+    const autoHere = !!client.lydiaAuto?.[message.channel.id];
     const addressed = content.startsWith(botName) || message.mentions?.has(client.user);
-    if (!addressed) { messageProcessingLocks.delete(key); return; }
+    if (!addressed && !autoHere) { messageProcessingLocks.delete(key); return; }
+    // Autonomous channel, nobody called her: plain chatter never costs an API call.
+    if (!addressed && !looksLikeSupport(raw)) { messageProcessingLocks.delete(key); return; }
 
     let userPrompt = raw;
     if (content.startsWith(botName)) {
@@ -187,7 +201,9 @@ async function handleLydiaMessage(message, client, database) {
     // What the person actually typed, before the quoted message is added below (used to spot a short "ok" / "merci")
     const said = userPrompt.trim();
 
-    thinkingMsg = await message.reply({
+    // Called directly, she says she is thinking. In an autonomous channel she might end up staying quiet, so she
+    // shows nothing until she has something to say: no "thinking" card left behind on a message she ignores.
+    if (addressed) thinkingMsg = await message.reply({
       components: [buildEmbed(null, message, { isThinking: true, theme, lang: uiLang })],
       allowedMentions: { repliedUser: false },
       flags: MessageFlags.IsComponentsV2
@@ -390,6 +406,24 @@ async function handleLydiaMessage(message, client, database) {
       fullSystem += `\n\n[This message is only a short acknowledgement. Answer in one short sentence (15 words at most), in the same tone and language. Don't bring back earlier topics, don't explain, don't list anything.]`;
     }
 
+    // Autonomous support channel. She gets the ARCHON fact sheet (lib/archon-facts.js) whether or not she was
+    // called, so a member who does mention her is not answered worse than one who does not.
+    if (autoHere) {
+      try {
+        const facts = require('../lib/archon-facts');
+        fullSystem += `\n\n${facts.sheet(client.commands ? client.commands.values() : null)}`;
+      } catch (e) { console.error('[LYDIA] ARCHON facts:', e.message); }
+      // Nobody called her, so she also decides whether to speak at all. SILENCE is dropped before anything is sent.
+      if (!addressed) {
+        fullSystem += `\n\n[You are watching ARCHON's support channel. Nobody called you, so decide for yourself whether to speak.
+Answer only a question about ARCHON itself: what it does, one of its commands, a setting, Premium, something of ARCHON's that is not working.
+Use only the verified facts about ARCHON above. If the answer is not among them, say the staff will confirm rather than guessing.
+Say nothing about anything else: members talking to each other, other bots, other software, general knowledge, personal topics, greetings.
+When you should not answer, reply with exactly SILENCE and nothing else.
+When you do answer: 2 to 4 short sentences, in the language of the member's message, no headers.]`;
+      }
+    }
+
     const aiResult = await generateAIResponse(fullSystem, finalPrompt, history, imageUrl, theme, message.guild?.id ?? null);
 
     if (!aiResult) {
@@ -402,6 +436,14 @@ async function handleLydiaMessage(message, client, database) {
     }
 
     let { content: aiReply, model, latency, tokens } = aiResult;
+
+    // She judged the message was not for her. Nothing is posted and nothing is logged against the member.
+    // Anything starting with SILENCE is silence, even when the model adds its reasons: in this channel, quiet wins.
+    if (autoHere && !addressed && /^\s*SILENCE\b/i.test(String(aiReply || ''))) {
+      console.log(`${C.cyan}[LYDIA AUTO]${C.reset} silent in #${message.channel?.name || message.channel.id}`);
+      messageProcessingLocks.delete(key);
+      return;
+    }
 
     const validation = validateResponse(aiReply, lang);
     let safeReply = validation.cleaned;
@@ -492,12 +534,16 @@ function statusCard(client, guild, channelId, userId, member, lang, notice) {
   const active = activeChannels(client, guild);
   const answering = premium ? active : active.slice(0, CFG.FREE_CHANNELS);
   const on = active.includes(channelId);
+  const auto = !!client.lydiaAuto?.[channelId];
+  // The autonomous button exists on ARCHON's own support server only; no other server can see or press it.
+  const supportServer = (() => { try { return require('../lib/archon-facts').isSupportServer(guild.id); } catch { return false; } })();
   const bot = guild.members.me?.displayName || client.user?.username || 'Archon';
   const chName = guild.channels.cache.get(channelId)?.name;
 
   let state;
   if (serverOff) state = `${I('warn')} ${L('c_server_off')}`;
   else if (on && !answering.includes(channelId)) state = `${I('warn')} ${L('c_not_answering', { n: CFG.FREE_CHANNELS, list: answering.map((id) => `<#${id}>`).join(', ') })}`;
+  else if (on && auto) state = `${I('on')} ${L('c_auto')}\n-# ${L('c_auto_desc')}`;
   else if (on) state = `${I('on')} ${L('c_on')}\n-# ${L('how_mention', { bot })}`;
   else state = `${I('off')} ${L('c_off')}`;
 
@@ -528,6 +574,12 @@ function statusCard(client, guild, channelId, userId, member, lang, notice) {
       ? new ButtonBuilder().setCustomId(`lyd:toggle:${channelId}`).setStyle(ButtonStyle.Danger).setLabel(L('btn_off_here')).setEmoji(I('off'))
       : new ButtonBuilder().setCustomId(`lyd:toggle:${channelId}`).setStyle(ButtonStyle.Success).setLabel(L('btn_on_here')).setEmoji(I('on')));
   }
+  if (supportServer && on && member && require('../lib/access').can(member, 'settings').ok) {
+    row.addComponents(new ButtonBuilder().setCustomId(`lyd:auto:${channelId}`)
+      .setStyle(auto ? ButtonStyle.Danger : ButtonStyle.Primary)
+      .setLabel(L(auto ? 'btn_auto_off' : 'btn_auto_on'))
+      .setEmoji(I(auto ? 'off' : 'sparkle')));
+  }
   row.addComponents(
     new ButtonBuilder().setCustomId('lyd:mem').setStyle(ButtonStyle.Secondary).setLabel(L('btn_memory')).setEmoji(I('brain')),
     new ButtonBuilder().setCustomId('lyd:forget').setStyle(ButtonStyle.Secondary).setLabel(L('btn_forget')).setEmoji(I('clear')),
@@ -535,6 +587,19 @@ function statusCard(client, guild, channelId, userId, member, lang, notice) {
   const items = [{ text: head }, { rule: true }, { text: lines.join('\n') }, { row }];
   if (!premium) items.push({ text: `-# ${L('c_upsell')}` });
   return require('../lib/games/v2').card(serverOff ? 0xBA7517 : on ? 0x1D9E75 : 0x95a5a6, items);
+}
+
+// Switches autonomous mode on or off in one channel: there she answers support questions without being called.
+// Only ARCHON's own support server can reach this (the button is not drawn anywhere else).
+function setAuto(client, guild, channelId, on, lang) {
+  const L = (k, v) => t('lydia.' + k, lang, v || {});
+  if (!client.lydiaAuto) client.lydiaAuto = {};
+  if (!!client.lydiaAuto[channelId] === !!on) return null;
+  if (on) client.lydiaAuto[channelId] = true; else delete client.lydiaAuto[channelId];
+  try {
+    client.db?.prepare('UPDATE lydia_agents SET auto_reply = ?, updated_at = ? WHERE channel_id = ?').run(on ? 1 : 0, Date.now(), channelId);
+  } catch (e) { console.error('[LYDIA] auto_reply write:', e.message); }
+  return { ok: L(on ? 'auto_on' : 'auto_off') };
 }
 
 // Switches her on or off in one channel. Returns the notice to show, or null when nothing changed.
@@ -553,7 +618,9 @@ function setChannel(client, guild, channelId, on, lang) {
   }
   if (!client.lydiaChannels[channelId]) return null;
   delete client.lydiaChannels[channelId];
-  try { client.db?.prepare('UPDATE lydia_agents SET is_active = 0 WHERE channel_id = ?').run(channelId); } catch {}
+  // Autonomous mode goes with it: switching the channel back on later must not quietly bring it back.
+  if (client.lydiaAuto) delete client.lydiaAuto[channelId];
+  try { client.db?.prepare('UPDATE lydia_agents SET is_active = 0, auto_reply = 0 WHERE channel_id = ?').run(channelId); } catch {}
   return { ok: L('n_off') };
 }
 
@@ -582,6 +649,16 @@ async function handleComponent(ix, client) {
   const [, act, channelId] = ix.customId.split(':');
   if (act === 'mem') return handleMemorySubcommand(ix, client.db, true, client);
   if (act === 'forget') return forgetMemories(ix, client.db, client);
+  if (act === 'auto') {
+    const no = require('../lib/access').deny(ix.member, 'settings', lang);
+    if (no) return ix.reply({ content: no, flags: 64, allowedMentions: { parse: [] } });
+    // Checked again here: a button from an older card must not switch this on anywhere else.
+    let allowed = false;
+    try { allowed = require('../lib/archon-facts').isSupportServer(ix.guild.id); } catch {}
+    if (!allowed || !client.lydiaChannels?.[channelId]) return ix.update(statusCard(client, ix.guild, channelId, ix.user.id, ix.member, lang, null));
+    const r = setAuto(client, ix.guild, channelId, !client.lydiaAuto?.[channelId], lang);
+    return ix.update(statusCard(client, ix.guild, channelId, ix.user.id, ix.member, lang, r?.ok ? `${icon('ok', ix)} ${r.ok}` : null));
+  }
   if (act === 'toggle') {
     const no = require('../lib/access').deny(ix.member, 'settings', lang);
     if (no) return ix.reply({ content: no, flags: 64, allowedMentions: { parse: [] } });
@@ -680,9 +757,16 @@ function setupLydia(client, database) {
     database.prepare(`
       CREATE TABLE IF NOT EXISTS lydia_agents (
         channel_id TEXT PRIMARY KEY, agent_key TEXT,
-        is_active INTEGER DEFAULT 0, updated_at INTEGER
+        is_active INTEGER DEFAULT 0, auto_reply INTEGER DEFAULT 0, updated_at INTEGER
       )
     `).run();
+
+    // auto_reply: in this channel she answers support questions without being called. Only ARCHON's own support
+    // server can switch it on (the button is hidden everywhere else). Added here for databases made before it existed.
+    try {
+      const acols = database.prepare('PRAGMA table_info(lydia_agents)').all().map((c) => c.name);
+      if (!acols.includes('auto_reply')) database.exec('ALTER TABLE lydia_agents ADD COLUMN auto_reply INTEGER DEFAULT 0');
+    } catch (e) { console.error('[LYDIA] auto_reply column:', e.message); }
 
     // Memories are kept per server (they used to follow a member everywhere, so what they told Lydia on one server
     // could come up on another). Older rows keep guild_id '': listed in the member's memory card, never used in answers.
@@ -709,6 +793,14 @@ function setupLydia(client, database) {
     client.lydiaChannels = {};
     const active = database.prepare('SELECT channel_id FROM lydia_agents WHERE is_active = 1').all();
     for (const ch of active) client.lydiaChannels[ch.channel_id] = true;
+
+    // The channels where she speaks without being called. Empty on every server but ARCHON's own support server.
+    client.lydiaAuto = {};
+    try {
+      for (const ch of database.prepare('SELECT channel_id FROM lydia_agents WHERE is_active = 1 AND auto_reply = 1').all()) {
+        client.lydiaAuto[ch.channel_id] = true;
+      }
+    } catch (e) { console.error('[LYDIA] autonomous channels:', e.message); }
 
     // Reminders are delivered by plugins/reminder.js tick() (every 30 s)
 
