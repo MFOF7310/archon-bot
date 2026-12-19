@@ -412,8 +412,8 @@ async function handleLydiaMessage(message, client, database) {
       fullSystem += `\n\n[This message is only a short acknowledgement. Answer in one short sentence (15 words at most), in the same tone and language. Don't bring back earlier topics, don't explain, don't list anything.]`;
     }
 
-    // Autonomous support channel. She gets the ARCHON fact sheet (lib/archon-facts.js) whether or not she was
-    // called, so a member who does mention her is not answered worse than one who does not.
+    // Autonomous support channel. The scope below holds whether or not she was called: in Discord's eyes replying
+    // to one of her messages is a mention, so letting a mention lift the scope would have reopened the channel.
     if (autoHere) {
       // Only the hand-written facts here: the prompt above already carries the command list and the recent changes
       // (lib/lydia/prompt.js). The whole sheet belongs to the ticket assistant, which has no such base knowledge.
