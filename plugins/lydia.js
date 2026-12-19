@@ -31,6 +31,14 @@ const { isElevated: _isElevated } = (() => { try { return require('./automod'); 
 // no API call for "lol", "gg" or two members talking to each other. Deliberately generous — the model itself makes
 // the real decision and can still stay quiet. A question mark alone is enough to let a message through.
 const SUPPORT_WORDS = /\b(archon|bot|commande?s?|setup|config(?:uration)?|premium|ticket|captcha|automod|dashboard|niveaux?|level|welcome|bienvenue|invit(?:e|ation)|aide|help|bug|erreurs?|errors?|probl[eè]mes?|problems?|marche|work(?:s|ing)?|comment|pourquoi|why|how)\b/i;
+// A greeting is a closed, stable set of words, unlike support vocabulary, so it is worth listing. Kept short on
+// purpose: "salut" is a greeting, "salut, le premium coute combien ?" is a question that happens to open politely.
+const GREETING = /^(?:salut|bonjour|bonsoir|coucou|cc|slt|yo|hey|hi+|hello|hola|howdy|wassup|sup|good\s+(?:morning|evening|afternoon)|\u4f60\u597d|\u006d\u0061rhaba|\u0645\u0631\u062d\u0628\u0627|\u0627\u0644\u0633\u0644\u0627\u0645)\b/i;
+const isGreeting = (text) => {
+  const said = String(text || '').trim();
+  return said.length <= 32 && GREETING.test(said);
+};
+
 function looksLikeSupport(text) {
   const said = String(text || '').trim();
   if (said.length < 8 || said.length > 1200) return false;
@@ -189,6 +197,21 @@ async function handleLydiaMessage(message, client, database) {
     if (!addressed && !autoHere) { messageProcessingLocks.delete(key); return; }
     // Autonomous channel, no explicit call: plain chatter never costs an API call, replies included.
     if (!calledOut && !looksLikeSupport(raw)) { messageProcessingLocks.delete(key); return; }
+    // Called by name, but with nothing to answer — a greeting or a thank-you. Handled here rather than by the model,
+    // which kept greeting back however firmly the instruction was written: her own character prompt tells her to be
+    // a warm presence and not a helpdesk, and that wins on a friendly "hi". A short acknowledgement gets silence,
+    // anything else gets the one line saying what this channel is for.
+    if (autoHere && calledOut && (!looksLikeSupport(raw) || isGreeting(raw.replace(/<@!?\d+>/g, '').trim()))) {
+      messageProcessingLocks.delete(key);
+      const bare = raw.replace(/<@!?\d+>/g, '').trim();
+      if (SHORT_ACK.test(bare)) return;
+      await message.reply({
+        components: buildEmbed(t('lydia.auto_scope', lang), message, { theme: detectTheme('hello'), lang }),
+        flags: MessageFlags.IsComponentsV2,
+        allowedMentions: { parse: [] },
+      }).catch(() => {});
+      return;
+    }
 
     let userPrompt = raw;
     if (content.startsWith(botName)) {
