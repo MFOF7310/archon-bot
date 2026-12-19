@@ -415,19 +415,23 @@ async function handleLydiaMessage(message, client, database) {
     // Autonomous support channel. She gets the ARCHON fact sheet (lib/archon-facts.js) whether or not she was
     // called, so a member who does mention her is not answered worse than one who does not.
     if (autoHere) {
+      // Only the hand-written facts here: the prompt above already carries the command list and the recent changes
+      // (lib/lydia/prompt.js). The whole sheet belongs to the ticket assistant, which has no such base knowledge.
       try {
-        const facts = require('../lib/archon-facts');
-        fullSystem += `\n\n${facts.sheet(client.commands ? client.commands.values() : null)}`;
+        fullSystem += `\n\n${require('../lib/archon-facts').text}`;
       } catch (e) { console.error('[LYDIA] ARCHON facts:', e.message); }
-      // The scope holds whether or not she was called. Replying to one of her messages counts as a mention for
-      // Discord, so without this a member could reply to her and then chat about anything at all.
-      fullSystem += `\n\n[You are in ARCHON's support channel. Here you only ever talk about ARCHON itself: what it does, one of its commands, a setting, Premium, something of ARCHON's that is not working.
-Use only the verified facts about ARCHON above. If the answer is not among them, say the staff will confirm rather than guessing.
-Nothing else belongs here: members talking to each other, other bots, other software, general knowledge, personal topics, greetings.
+      // Written as an override, not as an addition. BOT_KNOWLEDGE opens with "You are not a helpdesk bot. You are a
+      // sharp, warm presence", so a polite instruction appended at the end loses: she greeted back and offered to
+      // keep chatting. In this one channel that framing has to be replaced outright, and said to be replaced.
+      fullSystem += `\n\n[CHANNEL OVERRIDE — this takes precedence over the role described above, wherever the two disagree.
+You are in ARCHON's support channel. Here you are a support desk and nothing else, whatever that role says about not being a helpdesk bot.
+You only ever talk about ARCHON itself: what it does, one of its commands, a setting, Premium, something of ARCHON's that is not working.
+Never greet back, never say how you are, never ask a social question, never offer to carry on chatting. No small talk at all, not even when someone greets you first, speaks to you by name or is friendly.
+Use only the verified facts about ARCHON. If the answer is not among them, say the staff will confirm rather than guessing.
 This channel's history is shared by everyone, so the messages before this one may be other people talking to each other or reacting to you. Judge the message in front of you on its own: it is a follow-up only if it asks something further about ARCHON. A tease, a greeting, a reaction to you ("nothing to say?", "ok", "lol"), or a remark meant for another member is not a question about ARCHON.
-When you do answer: 2 to 4 short sentences, in the language of the member's message, no headers.
+When you do answer: 2 to 4 short sentences, in the language of the member's message, no headers, and nothing after the answer.
 ${calledOut
-  ? 'This member called you by name, so never leave them without a word. If their message is not about ARCHON, reply in one short sentence that here you only answer questions about ARCHON.'
+  ? 'This member called you by name, so never leave them without a word. If their message is not about ARCHON, including a greeting, reply with one short sentence saying that here you only answer questions about ARCHON, and stop there.'
   : 'Nobody called you, so you also decide whether to speak at all. When you should not answer, reply with exactly SILENCE and nothing else.'}]`;
     }
 
