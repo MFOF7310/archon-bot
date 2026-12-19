@@ -208,6 +208,9 @@ async function handleLydiaMessage(message, client, database) {
       allowedMentions: { repliedUser: false },
       flags: MessageFlags.IsComponentsV2
     }).catch(() => null);
+    // Not called: "ARCHON is typing" instead, the same as the ticket assistant. It tells the member an answer is
+    // coming, and it fades by itself if she ends up staying quiet, leaving nothing behind in the channel.
+    else await message.channel.sendTyping().catch(() => {});
 
     console.log(`${C.cyan}[LYDIA]${C.reset} ${userName} [${lang}]: ${message.content?.substring(0, 50)} | ${theme.name}`);
 
