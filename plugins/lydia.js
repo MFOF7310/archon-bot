@@ -196,7 +196,7 @@ async function handleLydiaMessage(message, client, database) {
     const calledOut = content.startsWith(botName) || !!message.mentions?.has(client.user, { ignoreRepliedUser: true });
     if (!addressed && !autoHere) { messageProcessingLocks.delete(key); return; }
     // Autonomous channel, no explicit call: plain chatter never costs an API call, replies included.
-    if (!calledOut && !looksLikeSupport(raw)) { messageProcessingLocks.delete(key); return; }
+    if (autoHere && !calledOut && !looksLikeSupport(raw)) { messageProcessingLocks.delete(key); return; }
     // Called by name, but with nothing to answer — a greeting or a thank-you. Handled here rather than by the model,
     // which kept greeting back however firmly the instruction was written: her own character prompt tells her to be
     // a warm presence and not a helpdesk, and that wins on a friendly "hi". A short acknowledgement gets silence,
