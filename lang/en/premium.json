@@ -34,5 +34,6 @@
   "featTranscripts": "HTML transcripts",
   "featTranscriptsDesc": "Closed tickets archived as a readable page",
   "featSupport": "Priority support",
-  "featSupportDesc": "Direct answers from the ARCHON team"
+  "featSupportDesc": "Direct answers from the ARCHON team",
+  "perMonth": "/month"
 }

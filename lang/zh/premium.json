@@ -34,5 +34,6 @@
   "featTranscripts": "HTML 存档",
   "featTranscriptsDesc": "已关闭的工单存为可读页面",
   "featSupport": "优先支持",
-  "featSupportDesc": "ARCHON 团队直接答复"
+  "featSupportDesc": "ARCHON 团队直接答复",
+  "perMonth": "/月"
 }
