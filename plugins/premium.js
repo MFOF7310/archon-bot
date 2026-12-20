@@ -5,6 +5,7 @@ const {
 } = require('discord.js');
 const { t } = require('../lib/i18n');
 const { icon, iconObj } = require('../lib/ui/icons');
+const { buildPremiumCard, footer } = require('../lib/premium/card');
 
 const OKL = ['en', 'fr', 'bm', 'zh', 'ar'];
 const pl = (o) => OKL.includes(o?.language) ? o.language : 'en';
@@ -23,30 +24,6 @@ function daysLeft(db, guildId) {
     if (!row || !row.expires_at) return null;
     const diff = row.expires_at - Math.floor(Date.now() / 1000);
     return Math.max(0, Math.floor(diff / 86400));
-}
-
-function buildPremiumCard(client, premium, days, lang, guildName) {
-    const statusEmoji = premium ? em('online', em('ic_status_ok', '🟢')) : em('offline', em('ic_status_bad', '🔴'));   // ARCHON's online / offline icons
-    const statusText = premium ? pt('statusActive', lang) : pt('statusInactive', lang);
-    const statusValue = premium ? pt('statusActiveValue', lang) : pt('statusInactiveValue', lang);
-    const expiry = days === null ? (premium ? pt('lifetime', lang) : '—') : `${days} ${pt('daysLabel', lang)}`;
-    const customCheck = em('small_check', em('ic_ok', '✅'));
-
-    const c = new ContainerBuilder().setAccentColor(premium ? 0xffd700 : 0x2c2f33);
-    
-    // Titre & Statut
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${em('eagle', '🦅')} ${pt('title', lang)}\n${statusEmoji} **${statusText}**`));
-    
-    // Infos (Prix & Expiration)
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`\n${em('ic_credit', '💎')} **${pt('price', lang)}:** ${require('../lib/prices').usdText(lang)}/month ${em('dot_white', '·')} ${em('clock', '📅')} **${pt('expires', lang)}:** ${expiry}`));
-    
-    // Liste des features (avec l'émoji custom injecté)
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`\n### ${em('hubSparkle', '✨')} **${pt('includedFeatures', lang)}**\n${pt('featuresList', lang, { check: customCheck })}`));
-    
-    // Footer (corrigé sans doublon)
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`\n-# ${pt('featuresFooter', lang, { status: statusValue })} • ${guildName || 'ARCHON CG-223'}`));
-    
-    return c;
 }
 
 module.exports = {
@@ -79,7 +56,7 @@ module.exports = {
 
         if (sub === 'status') {
             const premium = isPremium(db, gid);
-            const card = buildPremiumCard(client, premium, daysLeft(db, gid), lang, guildName);
+            const card = buildPremiumCard(premium, daysLeft(db, gid), lang, guildName);
 
             if (!premium) {
                 card.addActionRowComponents(new ActionRowBuilder().addComponents(
@@ -96,7 +73,7 @@ module.exports = {
 
         if (sub === 'features') {
             const premium = isPremium(db, gid);
-            const card = buildPremiumCard(client, premium, daysLeft(db, gid), lang, guildName);
+            const card = buildPremiumCard(premium, daysLeft(db, gid), lang, guildName);
             card.setAccentColor(0xffd700);
             return interaction.reply({ components: [card], flags: MessageFlags.IsComponentsV2 | 64 });
         }
@@ -115,7 +92,7 @@ module.exports = {
             const daysTxt = codeRow.days === 0 ? pt('lifetime', lang) : `${codeRow.days} ${pt('daysLabel', lang)}`;
             const c = new ContainerBuilder().setAccentColor(0x2ecc71);
             c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${em('ic_ok', '✅')} ${pt('activatedTitle', lang)}\n\n${pt('activateDesc', lang, { server: interaction.guild.name, days: daysTxt })}`));
-            c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ARCHON CG-223 • BAMAKO_223 🇲🇱`));
+            c.addComponents(footer());
             return interaction.reply({ components: [c], flags: MessageFlags.IsComponentsV2 | 64 });
         }
 
@@ -132,7 +109,7 @@ module.exports = {
             const duration = days === 0 ? pt('lifetime', lang) : `${days} ${pt('daysLabel', lang)}`;
             const c = new ContainerBuilder().setAccentColor(0xffd700);
             c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${em('ic_key', '🔑')} ${pt('codesGenTitle', lang)}\n\n${pt('codesGenDesc', lang, { duration, codes: codes.join('\n') })}`));
-            c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ARCHON CG-223 • BAMAKO_223 🇲🇱`));
+            c.addComponents(footer());
             return interaction.reply({ components: [c], flags: MessageFlags.IsComponentsV2 | 64 });
         }
 
@@ -143,7 +120,7 @@ module.exports = {
             const list = codes.map(c => c.code + ' (' + (c.days === 0 ? pt('lifetime', lang) : c.days + 'd') + ')').join('\n');
             const c = new ContainerBuilder().setAccentColor(0x00aaff);
             c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${em('ic_list', '📋')} ${pt('codesListTitle', lang, { count: codes.length })}\n\n\`\`\`\n${list}\n\`\`\``));
-            c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ARCHON CG-223 • BAMAKO_223 🇲🇱`));
+            c.addComponents(footer());
             return interaction.reply({ components: [c], flags: MessageFlags.IsComponentsV2 | 64 });
         }
 
@@ -164,7 +141,7 @@ module.exports = {
             const known = interaction.client.guilds.cache.get(targetGid);
             const c = new ContainerBuilder().setAccentColor(0x2ecc71);
             c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${em('ic_ok', '✅')} ${pt('grantedTitle', lang)}\n\n${pt('granted', lang, { guild: known?.name || targetGid, days: daysTxt })}${known ? '' : `\n\n${em('ic_warn', '⚠️')} ${pt('grantNotIn', lang, { guild: targetGid })}`}`));
-            c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ARCHON CG-223 • BAMAKO_223 🇲🇱`));
+            c.addComponents(footer());
             return interaction.reply({ components: [c], flags: MessageFlags.IsComponentsV2 | 64 });
         }
     },
