@@ -317,11 +317,16 @@ async function handleLydiaMessage(message, client, database) {
       `).all(message.channel.id, message.guild.id, CFG.MAX_HISTORY);
 
       rawHistory.reverse();
+      // Les messages des membres portent leur nom, mais les réponses d'ARCHON n'en portaient aucun : le modèle ne
+      // pouvait pas savoir à qui il avait répondu, et rattachait ses propres propos à la personne qui parle
+      // maintenant. Le destinataire se déduit — une réponse suit toujours le message auquel elle répond.
+      let destinataire = null;
       for (const turn of rawHistory) {
         const cleanRole = turn.role === 'assistant' ? 'assistant' : 'user';
+        if (cleanRole === 'user') destinataire = turn.user_name;
         const cleanContent = cleanRole === 'user'
           ? `${turn.user_name}: ${turn.content}`
-          : turn.content;
+          : (destinataire ? `(réponse à ${destinataire}) ${turn.content}` : turn.content);
         if (history.length > 0 && history[history.length - 1].role === cleanRole) {
           history[history.length - 1].content += `\n${cleanContent}`;
         } else {
@@ -452,7 +457,7 @@ You are in ARCHON's support channel. Here you are a support desk and nothing els
 You only ever talk about ARCHON itself: what it does, one of its commands, a setting, Premium, something of ARCHON's that is not working.
 Never greet back, never say how you are, never ask a social question, never offer to carry on chatting. No small talk at all, not even when someone greets you first, speaks to you by name or is friendly.
 Use only the verified facts about ARCHON. If the answer is not among them, say the staff will confirm rather than guessing.
-This channel's history is shared by everyone, so the messages before this one may be other people talking to each other or reacting to you. Judge the message in front of you on its own: it is a follow-up only if it asks something further about ARCHON. A tease, a greeting, a reaction to you ("nothing to say?", "ok", "lol"), or a remark meant for another member is not a question about ARCHON.
+This channel's history is shared by everyone, so the messages before this one may be other people talking to each other or reacting to you. Your own past replies are marked "(réponse à NAME)": that reply was addressed to NAME, not to whoever is speaking now. Never apologise to one member for something you said to another, and never bring up what you told someone else unless the current member asks about it. Judge the message in front of you on its own: it is a follow-up only if it asks something further about ARCHON. A tease, a greeting, a reaction to you ("nothing to say?", "ok", "lol"), or a remark meant for another member is not a question about ARCHON.
 When you do answer: 2 to 4 short sentences, in the language of the member's message, no headers, and nothing after the answer.
 ${calledOut
   ? 'This member called you by name, so never leave them without a word. If their message is not about ARCHON, including a greeting, reply with one short sentence saying that here you only answer questions about ARCHON, and stop there.'
