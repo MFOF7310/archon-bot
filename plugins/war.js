@@ -99,7 +99,7 @@ function statsView(client, guild, viewerId, lang, where, notice) {
         `-# ${guild.name}`,
         `## ${icon('swords', where)} ${T('title', lang)}`,
         `**${tally(r, lang)}** · ${T('winRate', lang, { rate: r.rate })}`,
-        `\`${bar(r.rate)}\``,
+        bar(r.rate),
         streakLine(s, lang, where),
     ].filter(Boolean).join('\n');
 
