@@ -476,6 +476,9 @@ ${calledOut
     }
 
     let { content: aiReply, model, latency, tokens } = aiResult;
+    // Le marqueur "(réponse à NOM)" ne sert qu'à l'historique. Si le modèle le recopie, on l'enlève ici, avant le
+    // test SILENCE et avant l'envoi : sinon il s'afficherait sur la carte et masquerait le mot SILENCE.
+    if (typeof aiReply === 'string') aiReply = aiReply.replace(/^[ \t]*\(réponse à [^\n]*?\)[ \t]*/gim, '');
 
     // She judged the message was not for her. Anything starting with SILENCE counts, even when the model adds its
     // reasons: in this channel, quiet wins. Called directly, she is never left mute — she says what this channel is for.
