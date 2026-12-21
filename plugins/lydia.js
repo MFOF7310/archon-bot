@@ -1,6 +1,7 @@
 'use strict';
 
 const { EmbedBuilder, SlashCommandBuilder, PermissionsBitField, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { progressBar } = require('../lib/games/ui');
 const { icon } = require('../lib/ui/icons');
 const { t } = require('../lib/i18n');
 const { pickLang } = require('../lib/pick-lang');
@@ -599,9 +600,9 @@ function statusCard(client, guild, channelId, userId, member, lang, notice) {
     lines.push(`${I('star')} **${L('c_premium')}** · ${L('c_premium_desc', { model })}`);
   } else {
     const use = usageOf(client.db, guild.id, userId);
-    const fill = Math.min(10, Math.round((use.server / CFG.FREE_SERVER_DAILY) * 10));
+
     lines.push(`${I('gift')} **${L('c_free')}** · ${L('c_free_desc', { n: CFG.FREE_DAILY_LIMIT })}`);
-    lines.push(`${L('c_today', { used: Math.min(use.server, CFG.FREE_SERVER_DAILY), max: CFG.FREE_SERVER_DAILY })}\n\`${'▰'.repeat(fill)}${'▱'.repeat(10 - fill)}\``);
+    lines.push(`${L('c_today', { used: Math.min(use.server, CFG.FREE_SERVER_DAILY), max: CFG.FREE_SERVER_DAILY })}\n${progressBar(use.server, CFG.FREE_SERVER_DAILY, 8)}`);
     lines.push(`-# ${L('c_reset', { me: Math.min(use.me, CFG.FREE_DAILY_LIMIT), max: CFG.FREE_DAILY_LIMIT })}`);
   }
 

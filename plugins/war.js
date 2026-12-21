@@ -68,7 +68,7 @@ const canManage = (member) => access.can(member, 'settings').ok;
 // ─── text pieces ─────────────────────────────────────────────────────────
 const tally = (r, lang) => T('tally', lang, { w: r.win, l: r.loss, d: r.draw });
 const plural = (lang, key, n) => T(n === 1 ? `${key}One` : `${key}Many`, lang, { n });
-const bar = (rate) => { const f = Math.round(rate / 10); return '▰'.repeat(f) + '▱'.repeat(10 - f); };
+const bar = (rate) => progressBar(rate, 100, 8);
 
 function matchLine(m, lang, where, withId) {
     const score = m.score ? ` \`${m.score}\`` : '';

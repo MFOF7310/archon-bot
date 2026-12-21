@@ -330,8 +330,7 @@ const xpAt = (level) => Math.pow((level - 1) / 0.1, 2);
 function levelLine(lang, xp, level) {
     const need = xpAt(level + 1) - xpAt(level);
     const pct = need > 0 ? Math.max(0, Math.min(100, ((xp - xpAt(level)) / need) * 100)) : 100;
-    const f = Math.round(pct / 10);
-    return T(lang, 'level', { n: level, bar: `\`${'▰'.repeat(f)}${'▱'.repeat(10 - f)}\``, pct: Math.round(pct) });
+    return T(lang, 'level', { n: level, bar: progressBar(pct, 100, 8), pct: Math.round(pct) });
 }
 
 function render(g, lang) {

@@ -104,7 +104,7 @@ function buildScrimCard(scrim, signups, guild, client, disabled = false, lang = 
     // How many are in, out of how many are needed: the one line the organiser actually reads. The old card
     // gave an open list of names and no idea whether the team was short.
     const left = slots - taken;
-    const filled = '▰'.repeat(taken) + '▱'.repeat(Math.max(0, left));
+    const filled = progressBar(taken, slots, Math.min(slots, 8));
     c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
         `**${T('team_slots', lang, { n: taken, max: slots })}** · ${left > 0 ? T('slots_free', lang, { n: left }) : T('slots_full', lang)}\n${filled}`));
 

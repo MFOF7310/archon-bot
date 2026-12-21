@@ -262,8 +262,7 @@ function progressText(streak, lang, I) {
     if (!m) return `${I('milestone')} ${t.allMilestones}`;
     const [days, bonus] = m;
     const pct = Math.min(100, Math.round((streak / days) * 100));
-    const filled = Math.round(pct / 10);
-    const bar = '▰'.repeat(filled) + '▱'.repeat(10 - filled);
+    const bar = progressBar(pct, 100, 8);
     const pctText = lang === 'fr' ? `${pct} %` : `${pct}%`;
     return `${I('milestone')} ${fill(t.nextMilestone, { days: bold(amount(days, 'day', lang)), bonus: amount(bonus, 'credit', lang) })}\n${bar} ${pctText} · ${fill(t.toGo, { n: days - streak })}`;
 }
