@@ -11,6 +11,7 @@ const {
     SlashCommandBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, EmbedBuilder,
 } = require('discord.js');
 const i18n = require('../lib/i18n');
+const { progressBar } = require('../lib/games/ui');
 const { card } = require('../lib/games/v2');
 const { icon } = require('../lib/ui/icons');
 const access = require('../lib/access');

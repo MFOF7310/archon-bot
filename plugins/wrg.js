@@ -6,6 +6,7 @@
 //   Streak: wins in a row, kept in the database; it ends when a game you started ends without your win.
 // ═══════════════════════════════════════════════════════════════════════════
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const { progressBar } = require('../lib/games/ui');
 const progress = require('../lib/games/progress');
 const { card } = require('../lib/games/v2');
 const { icon } = require('../lib/ui/icons');

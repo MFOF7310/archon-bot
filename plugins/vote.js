@@ -8,6 +8,7 @@
 //   wait   claimed less than 12 hours ago: when the next vote opens
 // One icon per line (lib/icons: ARCHON's own emoji where it may use it), numbers in bold, buttons keep standard emojis.
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, MessageFlags, AttachmentBuilder, escapeMarkdown } = require('discord.js');
+const { progressBar } = require('../lib/games/ui');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const { card } = require('../lib/games/v2');
 const { icon } = require('../lib/ui/icons');
