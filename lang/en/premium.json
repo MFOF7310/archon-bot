@@ -35,5 +35,7 @@
   "featTranscriptsDesc": "Closed tickets archived as a readable page",
   "featSupport": "Priority support",
   "featSupportDesc": "Direct answers from the ARCHON team",
-  "perMonth": "/month"
+  "perMonth": "/month",
+  "featBadge": "Premium badge",
+  "featBadgeDesc": "An exclusive badge on your server in the bot's replies"
 }

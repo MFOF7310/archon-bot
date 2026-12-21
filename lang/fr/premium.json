@@ -35,5 +35,7 @@
   "featTranscriptsDesc": "Tickets fermés archivés en page lisible",
   "featSupport": "Support prioritaire",
   "featSupportDesc": "Réponse directe de l'équipe ARCHON",
-  "perMonth": "/mois"
+  "perMonth": "/mois",
+  "featBadge": "Badge premium",
+  "featBadgeDesc": "Un badge exclusif pour ton serveur dans les réponses du bot"
 }

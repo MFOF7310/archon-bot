@@ -35,5 +35,7 @@
   "featTranscriptsDesc": "已关闭的工单存为可读页面",
   "featSupport": "优先支持",
   "featSupportDesc": "ARCHON 团队直接答复",
-  "perMonth": "/月"
+  "perMonth": "/月",
+  "featBadge": "高级徽章",
+  "featBadgeDesc": "服务器在机器人回复中显示专属徽章"
 }
