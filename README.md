@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/readme/header.png" alt="ARCHON CG-223, the Discord bot built in Bamako" width="100%">
+  <img src=".github/readme/header.png" alt="ARCHON, the all-in-one Discord bot built in Bamako" width="100%">
 </p>
 
 <p align="center">
@@ -9,63 +9,93 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.3.0-E6A817?style=flat-square" alt="Version 3.2.0">
-  <img src="https://img.shields.io/badge/discord.js-v14-5865F2?style=flat-square&logo=discord&logoColor=white" alt="discord.js v14">
-  <img src="https://img.shields.io/badge/node-%E2%89%A518-3C873A?style=flat-square&logo=node.js&logoColor=white" alt="Node 18 or later">
+  <img src="https://img.shields.io/badge/version-3.5.0-E6A817?style=flat-square" alt="Version 3.5.0">
   <img src="https://img.shields.io/badge/languages-EN%20%C2%B7%20FR%20%C2%B7%20ZH%20%C2%B7%20AR-E6A817?style=flat-square" alt="English, French, Chinese, Arabic">
   <img src="https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square" alt="MIT licence">
 </p>
 
 <p align="center">
-  <b>One bot for your whole Discord server.</b><br>
-  Tickets, AI chat, welcome cards, verification, economy and Call of Duty Mobile tools,<br>
-  set up from Discord or from the dashboard. Built and run from a phone in Bamako, Mali 🇲🇱
+  <b>One bot for your whole Discord server: tickets, captcha, welcome cards, AI chat, levels and Call of Duty Mobile tools.</b><br>
+  Free for every server. Built and run from a phone in Bamako, Mali 🇲🇱
 </p>
+
+---
+
+## Start in three steps
+
+1. **[Add ARCHON](https://discord.com/oauth2/authorize?client_id=1472707869257367676&permissions=2253174491966710&scope=bot%20applications.commands)** to your server.
+2. Run **`/setup`**. It checks your server and asks only what's missing.
+3. Run **`/postcheck all:True`** to make sure ARCHON can post in every channel it uses.
+
+Everything else is on the [dashboard](https://archon223.com), with no commands to learn. Stuck? Ask on [Archon Support](https://discord.gg/NFSMFJajp9).
 
 ---
 
 ## What it does
 
-<p align="center"><img src=".github/readme/tickets.png" alt="Tickets: live setup card, claim, transcripts and ratings" width="100%"></p>
+<p align="center"><img src=".github/readme/tickets.png" alt="Tickets: one live setup card in Discord" width="100%"></p>
 
-**Tickets.** Set everything up from one live card in Discord: where tickets open, the staff role, transcripts, auto-close, the limit per member. Members open a ticket with a button, staff claim it, and every closed ticket leaves a transcript and a 5-star rating.
+**Tickets.** Members open a ticket with a button and staff claim it. When it closes, you get a transcript and a 5-star rating. ARCHON AI can answer first while your staff is away.
 
-<p align="center"><img src=".github/readme/lydia.png" alt="Lydia, the AI assistant" width="100%"></p>
+<p align="center"><img src=".github/readme/verify.png" alt="Captcha verification, free for every server" width="100%"></p>
 
-**Lydia, the AI assistant.** Mention her and she answers in the member's own language, remembers what members ask her to, searches the web when a question needs it, and can change server settings after an admin confirms. Free servers get 30 messages per member per day.
+**Verification and AutoMod.** New members solve a captcha before they see the server. Raid detection, spam, link, invite and mass-mention filters run in the background, and members can appeal a sanction from their DMs.
+
+<p align="center"><img src=".github/readme/levels.png" alt="Level cards in the Mali, Night and Neon themes" width="100%"></p>
+
+**Levels.** Members earn XP by chatting, climb five ranks and get the roles you choose. Pick one of nine card themes or use your own colours.
 
 <p align="center"><img src=".github/readme/welcome.png" alt="Welcome and goodbye cards" width="100%"></p>
 
-**Welcome and goodbye.** A card with your banner, the new member's avatar, who invited them and how old their account is, with buttons to your rules and channels. When someone leaves, a short card says how long they stayed.
+**Welcome and goodbye.** A card shows who joined, who invited them and how old their account is, with buttons to your rules and channels. When someone leaves, a short card says how long they stayed.
 
-<p align="center"><img src=".github/readme/verify.png" alt="Captcha verification and raid protection" width="100%"></p>
+<p align="center"><img src=".github/readme/ai.png" alt="ARCHON AI, the built-in assistant" width="100%"></p>
 
-**Verification and AutoMod.** New members can be asked to solve a captcha in their DMs before they see the server. AutoMod handles spam, links, invites and mass mentions with a clear strike ladder, members can appeal from the strike card, and the owner gets one summary a day instead of a ping for every message.
+**ARCHON AI.** Mention it and it answers in the member's language. It remembers what members ask it to, sets reminders and searches the web.
+
+<details>
+<summary><b>Call of Duty Mobile, votes, economy and more</b></summary>
+<br>
+<p align="center"><img src=".github/readme/codm.png" alt="Call of Duty Mobile weapon meta" width="100%"></p>
+
+**Call of Duty Mobile.** Weapon tier lists, loadouts, scrims and clan wars, made with players from a Malian CODM community.
 
 <p align="center"><img src=".github/readme/votes.png" alt="Votes, streaks and credits" width="100%"></p>
 
-**Votes and economy.** Credits, daily rewards, a shop, investments, giveaways and leaderboards, kept separately for each server. Voting on Top.gg pays credits, doubled on weekends, with streaks and an opt-in reminder.
+**Votes and economy.** Credits, daily rewards, a shop, investments, giveaways and leaderboards, separate for each server. Voting on Top.gg pays credits, doubled on weekends.
 
-<p align="center"><img src=".github/readme/codm.png" alt="Call of Duty Mobile weapon meta" width="100%"></p>
-
-**Call of Duty Mobile.** Weapon tier lists, loadouts, scrims and game profiles, made with clan players from a Malian CODM community.
-
-### Also inside
-
-- **Dashboard** at [archon223.com](https://archon223.com): Discord login, every module on its own page, works on a phone
+- **Moderation:** warnings, timeouts, kicks, bans and a server log
 - **Alerts** for YouTube uploads, YouTube lives and TikTok posts
-- **Moderation**: warnings, timeouts, kicks, bans, logs and raid detection
-- **Leveling** with role rewards, birthdays, polls, reminders and mini-games
-- **Telegram**: a companion bot for groups, with moderation, welcome messages and filters
-- **Four languages** for every card and message: English, French, Chinese and Arabic
+- **Extras:** birthdays, polls, reminders and mini-games
+- **Telegram:** a companion bot for groups
 
-### Premium
-
-Everything above is free except where it says Premium. Premium, at **$3.40 per server per month**, adds Lydia's server actions, AI model choice, advanced AutoMod (image spam, `@everyone` spam) and priority support.
+</details>
 
 ---
 
-## Run it yourself
+## Free and Premium
+
+| | Free | Premium |
+|---|---|---|
+| Captcha, raid detection, AutoMod | ✅ | ✅ |
+| Extra AutoMod: image, attachment and `@everyone` spam | | ✅ |
+| Welcome cards, levels, economy, CODM, dashboard | ✅ | ✅ |
+| Ticket categories | 3 | 8 |
+| Ticket transcripts | ✅ | ✅ + web page |
+| ARCHON AI chat | 2 channels, 30 messages a day per member (200 per server) | No limit |
+| ARCHON AI answers in tickets | 10 a month | 50 a day |
+| Choose the AI model, change settings by chatting | | ✅ |
+| Support | Community | Priority |
+
+Premium is **$3.40 per server per month**. [See the details](https://archon223.com/premium).
+
+---
+
+## For developers
+
+<details>
+<summary><b>Run it yourself</b></summary>
+<br>
 
 You need Node.js 18 or later and a Discord application ([developer portal](https://discord.com/developers/applications)).
 
@@ -87,29 +117,15 @@ pm2 start index.js --name Architect-CG223
 pm2 save && pm2 startup
 ```
 
-<details>
-<summary><b>Android (Termux)</b></summary>
+On Android, install the tools in Termux first: `pkg update && pkg install nodejs git python ffmpeg`.
 
-```bash
-pkg update && pkg install nodejs git python ffmpeg
-git clone https://github.com/MFOF7310/archon-bot.git
-cd archon-bot && npm install
-cp .env.example .env
-npm start
-```
+**Optional:** ffmpeg and yt-dlp for media features, and an OpenRouter key (`OPENROUTER_API_KEY`) for ARCHON AI. The dashboard lives in its own repository and reads the bot's API.
 
 </details>
 
 <details>
-<summary><b>Optional tools</b></summary>
-
-- **ffmpeg** and **yt-dlp** for media features and the YouTube fallback
-- **An OpenRouter key** (`OPENROUTER_API_KEY`) for Lydia and AI moderation
-- **The dashboard** lives in its own repository and reads the bot's API
-
-</details>
-
-### Project layout
+<summary><b>Project layout</b></summary>
+<br>
 
 | Folder | What's in it |
 |---|---|
@@ -120,26 +136,14 @@ npm start
 | `config/` | Changelog, emoji map (`emojis.example.js`) |
 | `scripts/` | Command deploy and database backup |
 
----
+</details>
 
-## Translations
+**Translations.** English, French, Chinese and Arabic are complete. Bambara is started and needs native speakers: [TRANSLATING.md](TRANSLATING.md).
 
-| Language | Status |
-|---|---|
-| English | Complete |
-| French | Complete |
-| Chinese (Simplified) | Complete |
-| Arabic | Complete |
-| Bambara | Started, needs native speakers |
-
-Want to help? Read [TRANSLATING.md](TRANSLATING.md). Bug reports and ideas are welcome too: see [CONTRIBUTING.md](CONTRIBUTING.md), and report security issues privately as [SECURITY.md](SECURITY.md) explains.
+**Contributing.** Bug reports and ideas are welcome: [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately: [SECURITY.md](SECURITY.md).
 
 ---
 
-## About
-
-ARCHON CG-223 is written by **Moussa Fofana** ([@MFOF7310](https://github.com/MFOF7310)) in Bamako, Mali. It isn't a fork: it was built from scratch, entirely from a Samsung Galaxy Z Fold through Termux and SSH.
-
-Questions or feedback: join the [Archon Support](https://discord.gg/NFSMFJajp9) on Discord.
+ARCHON is written by **Moussa Fofana** ([@MFOF7310](https://github.com/MFOF7310)) in Bamako. It isn't a fork: it was built from scratch on a Samsung Galaxy Z Fold, through Termux and SSH.
 
 <p align="center">MIT licence · see <a href="LICENSE">LICENSE</a></p>
