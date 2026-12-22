@@ -820,7 +820,7 @@ async function themeCard(ix, mode, lang) {
         const t = levelTheme(row), shown = shownLevel(row);
         items.push({ text: [line('bg1', t.bg1, shown.bg1), line('bg2', t.bg2, shown.bg2), line('accent', t.accent, shown.accent)].join('\n') + `\n-# ${require('../lib/cmd').links(L('themeLevelNote', lang), { client: ix.client, guild: ix.guild, member: ix.member })}` });
         const { StringSelectMenuBuilder } = require('discord.js');
-        const presets = [...server, ...THEME_PRESETS.map(([k, a, , c]) => ({ label: L(`preset_${k}`, lang), value: k, emoji: Colors.dot(a), description: `${Colors.nameOf(a, lang)} · ${Colors.nameOf(c, lang)}`.slice(0, 100) }))];
+        const presets = [...server, ...THEME_PRESETS.map(([k, a, b, c]) => ({ label: L(`preset_${k}`, lang), value: k, emoji: Colors.dot(a), description: [a, b, c].map((x) => Colors.nameOf(x, lang)).join(' · ').slice(0, 100) }))];
         rows.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('lvl:tp').setPlaceholder(L('themePresetPick', lang)).addOptions(presets)));
         rows.push(new ActionRowBuilder().addComponents(colourSelect('lvl:tc:bg1', BG_KEYS, t.bg1, lang)));
         rows.push(new ActionRowBuilder().addComponents(colourSelect('lvl:tc:bg2', BG_KEYS, t.bg2, lang)));
