@@ -3,6 +3,7 @@ const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } cat
 const { t } = require('../lib/i18n');
 const { toV2 } = require('../lib/v2convert');   // classic embeds -> Components V2 cards
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
+const Shapes = require('../lib/card-shapes');   // the gradient angle and texture of a ready theme
 require('../lib/fonts');   // Oswald for the card chrome, registered once for every plugin
 
 const W = 850, H = 260;
@@ -88,10 +89,7 @@ async function renderLevelBanner(user, level, xpCurrent, xpNeeded, theme = {}, l
     const prog = xpNeeded > 0 ? Math.max(0, Math.min(xpCurrent / xpNeeded, 0.99)) : 0.5;
 
     // Background gradient
-    const grad = ctx.createLinearGradient(0, 0, CW, CH);
-    grad.addColorStop(0, t.bg1);
-    grad.addColorStop(1, t.bg2);
-    ctx.fillStyle = grad;
+    ctx.fillStyle = Shapes.gradient(ctx, CW, CH, t);
     ctx.fillRect(0, 0, CW, CH);
 
     // Avatar and text sit on the left half, so only that half needs darkening. A flat veil over the whole card dimmed
@@ -116,11 +114,13 @@ async function renderLevelBanner(user, level, xpCurrent, xpNeeded, theme = {}, l
     ctx.fillStyle = halo;
     ctx.fillRect(0, 0, CW, CH);
 
-    // Diagonal lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
-    ctx.lineWidth = 1.5;
-    for (let i = -CH; i < CW + CH; i += 35 * SCALE) {
-        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i - CH, CH); ctx.stroke();
+    // The theme's texture, or the diagonal lines when it has none
+    if (!Shapes.texture(ctx, W, H, SCALE, t)) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+        ctx.lineWidth = 1.5;
+        for (let i = -CH; i < CW + CH; i += 35 * SCALE) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i - CH, CH); ctx.stroke();
+        }
     }
 
     // Rank badge: the member's rank, the same name as on /profile and the level reward role
@@ -236,10 +236,7 @@ async function renderRankCard(user, rank, level, totalXP, theme = {}, lang = 'en
     const prog = xpProgress(totalXP, level);
 
     // Background
-    const grad = ctx.createLinearGradient(0, 0, CW, CH);
-    grad.addColorStop(0, t.bg1);
-    grad.addColorStop(1, t.bg2);
-    ctx.fillStyle = grad;
+    ctx.fillStyle = Shapes.gradient(ctx, CW, CH, t);
     ctx.fillRect(0, 0, CW, CH);
 
     // Same treatment as the level banner: darken only the side that carries the avatar and the text.
@@ -262,11 +259,13 @@ async function renderRankCard(user, rank, level, totalXP, theme = {}, lang = 'en
     ctx.fillStyle = halo;
     ctx.fillRect(0, 0, CW, CH);
 
-    // Diagonal lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
-    ctx.lineWidth = 1.5;
-    for (let i = -CH; i < CW + CH; i += 40 * SCALE) {
-        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i - CH, CH); ctx.stroke();
+    // The theme's texture, or the diagonal lines when it has none
+    if (!Shapes.texture(ctx, W, H, SCALE, t)) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+        ctx.lineWidth = 1.5;
+        for (let i = -CH; i < CW + CH; i += 40 * SCALE) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i - CH, CH); ctx.stroke();
+        }
     }
 
     // Avatar
@@ -462,13 +461,15 @@ function setupDB(db) {
     try {
         db.prepare(`CREATE TABLE IF NOT EXISTS leveling_themes (guild_id TEXT PRIMARY KEY, level_bg1 TEXT, level_bg2 TEXT, level_accent TEXT, welcome_bg1 TEXT, welcome_bg2 TEXT, welcome_accent TEXT)`).run();
     } catch (e) { console.log('[LVL] DB:', e.message); }
+    // The ready theme whose shape the cards take. Empty for everything saved before shapes existed: those keep their look.
+    try { db.prepare('ALTER TABLE leveling_themes ADD COLUMN level_shape TEXT').run(); } catch { /* already there */ }
 }
 function getThemeDB(db, gid) {
     try { return db.prepare(`SELECT * FROM leveling_themes WHERE guild_id = ?`).get(gid); } catch { return null; }
 }
 // Saves only the colours given: changing the level card keeps the welcome card's colours (it used to wipe them)
 function saveThemeDB(db, gid, data) {
-    const COLS = { levelBg1: 'level_bg1', levelBg2: 'level_bg2', levelAccent: 'level_accent', welcomeBg1: 'welcome_bg1', welcomeBg2: 'welcome_bg2', welcomeAccent: 'welcome_accent' };
+    const COLS = { levelBg1: 'level_bg1', levelBg2: 'level_bg2', levelAccent: 'level_accent', levelShape: 'level_shape', welcomeBg1: 'welcome_bg1', welcomeBg2: 'welcome_bg2', welcomeAccent: 'welcome_accent' };
     try {
         db.prepare('INSERT OR IGNORE INTO leveling_themes (guild_id) VALUES (?)').run(gid);
         for (const [k, col] of Object.entries(COLS)) {
@@ -532,7 +533,7 @@ async function handleLevelUp(member, newLevel, xpCurrent, xpNeeded, client, db, 
     }
     const _milestoneNeeds = require('../lib/canPost').neededFor('levelup-milestone');
     if (!canSend('levelup-milestone', ch, _milestoneNeeds, { guild: member.guild, channelId: ch.id, quiet: !chId })) return;
-    const customTheme = db ? levelTheme(getThemeDB(db, member.guild.id)) : null;   // the saved columns as { bg1, bg2, accent }
+    const customTheme = db ? levelTheme(getThemeDB(db, member.guild.id)) : null;   // the saved columns as { bg1, bg2, accent, shape }
     const png = await renderLevelBanner(member.user, newLevel, xpCurrent, xpNeeded, customTheme, lang, member);
     const theme = getTheme(newLevel, customTheme);
     const embed = new EmbedBuilder().setColor(parseInt(theme.bg1.replace('#', ''), 16)).setImage('attachment://levelup.png');
@@ -747,10 +748,11 @@ const hexOf = (key) => Colors.PALETTE.find((p) => p[0] === key)?.[1];
 const SLOT_COL = { bg1: 'level_bg1', bg2: 'level_bg2', accent: 'level_accent', waccent: 'welcome_accent' };
 const SLOT_KEY = { bg1: 'levelBg1', bg2: 'levelBg2', accent: 'levelAccent', waccent: 'welcomeAccent' };
 
-// the saved row as the colours the renderers read ({ bg1, bg2, accent }); empty when nothing is saved
+// the saved row as what the renderers read ({ bg1, bg2, accent, shape }); empty when nothing is saved
 function levelTheme(row) {
     const out = {};
     for (const [k, col] of [['bg1', 'level_bg1'], ['bg2', 'level_bg2'], ['accent', 'level_accent']]) { const h = Colors.normHex(row?.[col]); if (h) out[k] = h; }
+    if (Shapes.has(row?.level_shape)) out.shape = row.level_shape;
     return out;
 }
 // what a level-12 member really sees (the server's colours over the default tier colours)
@@ -905,9 +907,12 @@ async function handleTheme(ix, client, lang) {
             if (!th) return ix.followUp({ content: L('themeNoIcon', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
         } else {
             const p = THEME_PRESETS.find((x) => x[0] === v);
-            if (p) th = { bg1: p[1], bg2: p[2], accent: p[3] };
+            if (p) th = { bg1: p[1], bg2: p[2], accent: p[3], shape: Shapes.has(v) ? v : null };
         }
-        if (th) saveColours(db, ix.guildId, { levelBg1: th.bg1, levelBg2: th.bg2, levelAccent: th.accent });
+        if (th) {
+            clearColours(db, ix.guildId, ['level_shape']);   // Dark and the server's own colours have none: the last one must not stay
+            saveColours(db, ix.guildId, { levelBg1: th.bg1, levelBg2: th.bg2, levelAccent: th.accent, levelShape: th.shape });
+        }
         return redraw('level');
     }
 
@@ -926,7 +931,7 @@ async function handleTheme(ix, client, lang) {
     if (id.startsWith('lvl:treset:')) {
         await ix.deferUpdate().catch(() => {});
         const mode = id.split(':')[2];
-        clearColours(db, ix.guildId, mode === 'welcome' ? ['welcome_accent'] : ['level_bg1', 'level_bg2', 'level_accent']);
+        clearColours(db, ix.guildId, mode === 'welcome' ? ['welcome_accent'] : ['level_bg1', 'level_bg2', 'level_accent', 'level_shape']);
         await redraw(mode);
         return ix.followUp({ content: L('resetDone', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
     }
