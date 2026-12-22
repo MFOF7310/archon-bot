@@ -236,6 +236,7 @@ async function handleComponent(ix, client) {
         if (no) return act === 'del' ? ix.reply({ content: no, flags: EPH }).catch(() => {}) : ix.update({ content: no, components: [] });
         if (act === 'del') return ix.reply(confirmPayload(m, lang, ix));
         db.prepare('DELETE FROM clan_wars WHERE id = ?').run(m.id);
+        require('./scrim.js').resultDeleted(client, m.id).catch((e) => console.error('[SCRIM] result deleted:', e.message));
         logDelete(client, ix.guild, m, ix.user.id).catch(() => {});
         return tell('trash', 'deleted', { id: m.id, result: T(`res_${m.result}`, lang), opponent: m.opponent });
     }

@@ -3897,6 +3897,7 @@ const oursToResume = new Set();
 const pausedByUs = (id) => oursToResume.add(String(id));
 const PURGE_SQL = [
     'DELETE FROM scrim_signups WHERE scrim_id IN (SELECT id FROM scrims WHERE guild_id = ?)',
+    'DELETE FROM scrim_noshows WHERE scrim_id IN (SELECT id FROM scrims WHERE guild_id = ?)',
     ...['scrims', 'member_builds', 'clan_wars', 'server_settings', 'users', 'warnings', 'moderation_logs',
         'server_command_settings', 'global_server_stats', 'server_economy_settings', 'tempvoice_hubs', 'tempvoice_rooms']
         .map(t => `DELETE FROM ${t} WHERE guild_id = ?`)

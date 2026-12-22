@@ -6,7 +6,7 @@
   "scrim_cancelled": "Scrim annulé",
   "starting_soon": "Le scrim commence bientôt",
   "cancelled_desc": "**{title}** (<t:{time}:F>) a été annulé.",
-  "starting_desc": "**{title}** commence <t:{time}:R>.\\n{count} joueur(s) confirmé(s).",
+  "starting_desc": "**{title}** commence <t:{time}:R>.\n{count} joueur(s) confirmé(s).",
   "you_are_in": "C'est noté, tu participes !",
   "marked_unavailable": "Marqué comme indisponible.",
   "response_removed": "Ta réponse a été retirée.",
@@ -33,7 +33,7 @@
   "remind_kept": "Ton rappel reste actif.",
   "remind_blocked": "Rappel activé, mais je ne peux pas t'écrire en privé : tes messages privés sont fermés pour ce serveur. Ouvre-les dans les paramètres du serveur, sinon je te mentionnerai ici.",
   "remind_fallback": "Je n'ai pas pu joindre ces joueurs en privé, alors les voici :",
-  "tz_unset": "J'ai lu ton heure comme **{time}** en UTC, le fuseau de ce serveur. Chez toi, ça donne {local}. Si ce n'est pas ce que tu voulais, règle le fuseau dans le tableau de bord, onglet Général, puis modifie ce scrim.",
+  "tz_unset": "Heure lue en UTC : **{time}**. Mauvais fuseau ? Change-le dans le tableau de bord, onglet Général, puis modifie ce scrim.",
   "edit_done": "Scrim modifié. Tous les inscrits y sont toujours.",
   "edit_nothing": "Rien à changer — donne-moi au moins un champ à modifier.",
   "not_yours": "Seul celui qui a ouvert ce scrim, ou un admin, peut le modifier.",
@@ -75,6 +75,8 @@
   "past": "Cette heure est déjà passée.",
   "gone": "Ce scrim n'existe plus.",
   "closed": "Ce scrim est fermé.",
-  "cancel_denied": "Seuls les admins peuvent annuler un scrim.",
-  "cancel_done": "Scrim #{id} annulé."
+  "cancel_denied": "Seule la personne qui a ouvert ce scrim, ou un admin, peut l'annuler.",
+  "cancel_done": "Scrim #{id} annulé.",
+  "promoted": "Une place s'est libérée dans **{title}** (<t:{time}:F>) : tu quittes le banc, tu es dans l'équipe.",
+  "remind_late": "Ça commence <t:{time}:R> et les rappels sont déjà partis. Tu n'en as plus besoin !"
 }

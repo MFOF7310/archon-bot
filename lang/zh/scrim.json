@@ -6,7 +6,7 @@
   "scrim_cancelled": "训练赛已取消",
   "starting_soon": "训练赛即将开始",
   "cancelled_desc": "**{title}** (<t:{time}:F>) 已取消。",
-  "starting_desc": "**{title}** 将在 <t:{time}:R> 开始。\\n已确认 {count} 名玩家。",
+  "starting_desc": "**{title}** 将在 <t:{time}:R> 开始。\n已确认 {count} 名玩家。",
   "you_are_in": "你已加入。",
   "marked_unavailable": "已标记为无法参与。",
   "response_removed": "已移除你的回复。",
@@ -33,7 +33,7 @@
   "remind_kept": "你的提醒仍然开启。",
   "remind_blocked": "提醒已开启，但我无法私信你：你在本服务器关闭了私信。请在服务器设置中打开，否则我会在此频道提及你。",
   "remind_fallback": "这些玩家私信发不出去，所以在这里提醒：",
-  "tz_unset": "我按本服务器的时区 UTC 把你的时间读作 **{time}**。在你那里是 {local}。如果不对，请在控制面板的「通用」中设置时区，然后修改这场训练赛。",
+  "tz_unset": "时间按 UTC 读取：**{time}**。时区不对？请在控制面板的「通用」中修改，然后编辑这场训练赛。",
   "edit_done": "Scrim 已更新，已报名的人都还在。",
   "edit_nothing": "没有要改的内容——至少给我一个字段。",
   "not_yours": "只有发起这场 scrim 的人或管理员才能修改。",
@@ -75,6 +75,8 @@
   "past": "这个时间已经过去了。",
   "gone": "这场训练赛已不存在。",
   "closed": "这场训练赛已关闭。",
-  "cancel_denied": "只有管理员可以取消训练赛。",
-  "cancel_done": "训练赛 #{id} 已取消。"
+  "cancel_denied": "只有创建者或管理员可以取消这场训练赛。",
+  "cancel_done": "训练赛 #{id} 已取消。",
+  "promoted": "**{title}**（<t:{time}:F>）空出了一个名额：你已从替补进入队伍。",
+  "remind_late": "比赛将在 <t:{time}:R> 开始，提醒已经发送，现在不需要再设置了！"
 }

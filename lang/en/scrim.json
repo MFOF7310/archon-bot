@@ -6,7 +6,7 @@
   "scrim_cancelled": "Scrim cancelled",
   "starting_soon": "Scrim starting soon",
   "cancelled_desc": "**{title}** (<t:{time}:F>) has been cancelled.",
-  "starting_desc": "**{title}** starts <t:{time}:R>.\\n{count} player(s) confirmed.",
+  "starting_desc": "**{title}** starts <t:{time}:R>.\n{count} player(s) confirmed.",
   "you_are_in": "You're in.",
   "marked_unavailable": "Marked as unavailable.",
   "response_removed": "Removed your response.",
@@ -33,7 +33,7 @@
   "remind_kept": "Your reminder is still on.",
   "remind_blocked": "Reminder set, but I can't send you a DM: your private messages are closed for this server. Open them in the server settings, or I'll mention you in this channel instead.",
   "remind_fallback": "Couldn't reach these players by DM, so here they are:",
-  "tz_unset": "I read your time as **{time}** in UTC, this server's timezone. For you, that is {local}. If that is not what you meant, set the timezone in the dashboard under General, then edit this scrim.",
+  "tz_unset": "Time read in UTC: **{time}**. Wrong timezone? Change it in the dashboard under General, then edit this scrim.",
   "edit_done": "Scrim updated. Everyone who had signed up is still on it.",
   "edit_nothing": "Nothing to change — give me at least one field to update.",
   "not_yours": "Only the person who opened this scrim, or an admin, can change it.",
@@ -75,6 +75,8 @@
   "past": "That time has already passed.",
   "gone": "This scrim no longer exists.",
   "closed": "This scrim is closed.",
-  "cancel_denied": "Only admins can cancel scrims.",
-  "cancel_done": "Scrim #{id} cancelled."
+  "cancel_denied": "Only the person who opened this scrim, or an admin, can cancel it.",
+  "cancel_done": "Scrim #{id} cancelled.",
+  "promoted": "A slot opened in **{title}** (<t:{time}:F>): you're off the bench and in the team.",
+  "remind_late": "It starts <t:{time}:R> and the reminders have already gone out. No need for one now!"
 }
