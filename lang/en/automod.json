@@ -384,6 +384,6 @@
   "card_ignorePick": "Channels AutoMod skips",
   "card_btnDashboard": "Dashboard",
   "card_domainsSub": "Sites members can link to, on top of ARCHON's built-in list.",
-  "card_raidSub": "Catches waves of new accounts joining at once (Premium).",
+  "card_raidSub": "Catches waves of new accounts joining at once.",
   "card_appealsSub": "Members asking you to lift an AutoMod sanction."
 }

@@ -384,6 +384,6 @@
   "card_ignorePick": "AutoMod 跳过的频道",
   "card_btnDashboard": "控制面板",
   "card_domainsSub": "除 ARCHON 内置列表外，成员可以分享的网站。",
-  "card_raidSub": "识别同时涌入的大量新账号（Premium）。",
+  "card_raidSub": "识别同时涌入的大量新账号。",
   "card_appealsSub": "请求你撤销 AutoMod 处罚的成员。"
 }

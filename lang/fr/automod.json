@@ -384,6 +384,6 @@
   "card_ignorePick": "Salons qu'AutoMod ignore",
   "card_btnDashboard": "Dashboard",
   "card_domainsSub": "Les sites que les membres peuvent partager, en plus de la liste intégrée d'ARCHON.",
-  "card_raidSub": "Repère les vagues de nouveaux comptes qui arrivent en même temps (Premium).",
+  "card_raidSub": "Repère les vagues de nouveaux comptes qui arrivent en même temps.",
   "card_appealsSub": "Les membres qui te demandent de lever une sanction d'AutoMod."
 }

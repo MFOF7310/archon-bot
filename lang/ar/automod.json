@@ -384,6 +384,6 @@
   "card_ignorePick": "قنوات يتجاوزها AutoMod",
   "card_btnDashboard": "لوحة التحكم",
   "card_domainsSub": "المواقع التي يمكن للأعضاء مشاركتها، إضافة إلى قائمة ARCHON المدمجة.",
-  "card_raidSub": "يرصد موجات الحسابات الجديدة التي تنضم دفعة واحدة (Premium).",
+  "card_raidSub": "يرصد موجات الحسابات الجديدة التي تنضم دفعة واحدة.",
   "card_appealsSub": "أعضاء يطلبون منك رفع عقوبة من AutoMod."
 }
