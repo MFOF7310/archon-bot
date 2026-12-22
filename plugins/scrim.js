@@ -5,41 +5,24 @@ const EMOJIS = require('../config/emojis');
 const { resolveEmoji } = require('../lib/emoji-resolver');
 const { pickLang } = require('../lib/pick-lang');
 const i18n = require('../lib/i18n');
+const when = require('../lib/when');
 
 const T = (key, lang, vars) => i18n.t('scrim.' + key, lang, vars) || key;
 
 // ================= HELPERS =================
-// UTC is the fallback, not a choice. A server that never set a timezone schedules in UTC without knowing
-// it: in Bamako that is the right hour, three time zones away it is not, and nobody finds out until the
-// first match is missed. tzInfo keeps the difference so the person creating a scrim can be told.
-function tzInfo(db, guildId) {
+function getTimezone(db, guildId) {
     try {
-        const row = db.prepare('SELECT timezone FROM server_settings WHERE guild_id = ?').get(guildId);
-        const tz = row?.timezone || 'UTC';
+        const tz = db.prepare('SELECT timezone FROM server_settings WHERE guild_id = ?').get(guildId)?.timezone || 'UTC';
         new Intl.DateTimeFormat('en-US', { timeZone: tz });
-        return { tz, explicit: !!row?.timezone };
-    } catch { return { tz: 'UTC', explicit: false }; }
+        return tz;
+    } catch { return 'UTC'; }
 }
-const getTimezone = (db, guildId) => tzInfo(db, guildId).tz;
-
-function toUnix(dateStr, timeStr, tz) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
-    const t = /^(\d{1,2}):(\d{2})$/.exec(timeStr.trim());
-    if (!m || !t) return null;
-    const [, y, mo, d] = m.map(Number);
-    const [, hh, mm] = t.map(Number);
-    if (hh > 23 || mm > 59) return null;
-    let guess = Date.UTC(y, mo - 1, d, hh, mm, 0);
-    for (let i = 0; i < 2; i++) {
-        const parts = new Intl.DateTimeFormat('en-US', {
-            timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
-            hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-        }).formatToParts(new Date(guess)).reduce((a, p) => (a[p.type] = p.value, a), {});
-        const asUTC = Date.UTC(+parts.year, +parts.month - 1, +parts.day,
-                               +parts.hour % 24, +parts.minute, +parts.second);
-        guess -= (asUTC - guess);
-    }
-    return Math.floor(guess / 1000);
+// La base met UTC par défaut : impossible de savoir si le serveur l'a choisi. On dit donc quelle heure a été lue,
+// et Discord affiche à côté la même heure chez la personne : un mauvais fuseau se voit tout de suite.
+async function noteUtc(interaction, tz, at, lang) {
+    if (tz !== 'UTC') return;
+    const d = new Date(at * 1000);
+    await interaction.followUp({ content: T('tz_unset', lang, { time: when.bothClocks(d.getUTCHours(), d.getUTCMinutes()), local: `<t:${at}:F>` }), flags: MessageFlags.Ephemeral }).catch(() => {});
 }
 
 // The columns a scrim needs beyond a title and a time. Added here rather than in a schema file because the
@@ -354,8 +337,8 @@ async function handleScrimButton(interaction, client) {
     const lang = pickLang(client, interaction.guildId, interaction.user.id);
 
     const scrim = db.prepare('SELECT * FROM scrims WHERE id = ?').get(scrimId);
-    if (!scrim) return interaction.reply({ content: 'This scrim no longer exists.', flags: MessageFlags.Ephemeral }).catch(() => {});
-    if (scrim.status !== 'open') return interaction.reply({ content: 'This scrim is closed.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    if (!scrim) return interaction.reply({ content: T('gone', pickLang(client, interaction.guildId, interaction)), flags: MessageFlags.Ephemeral }).catch(() => {});
+    if (scrim.status !== 'open') return interaction.reply({ content: T('closed', pickLang(client, interaction.guildId, interaction)), flags: MessageFlags.Ephemeral }).catch(() => {});
 
     const uid = interaction.user.id;
     ensureColumns(db);
@@ -521,8 +504,8 @@ module.exports = {
 
     data: new SlashCommandBuilder().setName('scrim').setDescription('🎯 Scrim scheduler').
         addSubcommand(s => s.setName('create').setDescription('Schedule a scrim (admin)').
-            addStringOption(o => o.setName('date').setDescription('YYYY-MM-DD').setRequired(true).setAutocomplete(true)).
-            addStringOption(o => o.setName('time').setDescription('HH:MM in the server timezone (24h)').setRequired(true).setAutocomplete(true)).
+            addStringOption(o => o.setName('date').setDescription('Pick a day, or type tomorrow, 25/12, 2026-12-25').setRequired(true).setAutocomplete(true)).
+            addStringOption(o => o.setName('time').setDescription('Pick an hour, or type 9:00 PM, 21:00, 21h30 (server timezone)').setRequired(true).setAutocomplete(true)).
             addStringOption(o => o.setName('title').setDescription('Name of the scrim')).
             addStringOption(o => o.setName('opponent').setDescription('Team you are facing')).
             addIntegerOption(o => o.setName('slots').setDescription('Players per team (5 for CODM multiplayer)').setMinValue(1).setMaxValue(20)).
@@ -532,8 +515,8 @@ module.exports = {
             addStringOption(o => o.setName('note').setDescription('Lobby code, house rules...'))).
         addSubcommand(s => s.setName('edit').setDescription('Change a scrim without losing the signups').
             addIntegerOption(o => o.setName('id').setDescription('Which scrim').setRequired(true).setAutocomplete(true)).
-            addStringOption(o => o.setName('date').setDescription('YYYY-MM-DD').setAutocomplete(true)).
-            addStringOption(o => o.setName('time').setDescription('HH:MM in the server timezone (24h)').setAutocomplete(true)).
+            addStringOption(o => o.setName('date').setDescription('Pick a day, or type tomorrow, 25/12, 2026-12-25').setAutocomplete(true)).
+            addStringOption(o => o.setName('time').setDescription('Pick an hour, or type 9:00 PM, 21:00, 21h30 (server timezone)').setAutocomplete(true)).
             addStringOption(o => o.setName('title').setDescription('Name of the scrim')).
             addStringOption(o => o.setName('opponent').setDescription('Team you are facing')).
             addIntegerOption(o => o.setName('slots').setDescription('Players per team').setMinValue(1).setMaxValue(20)).
@@ -552,35 +535,10 @@ module.exports = {
         const tz = interaction.guildId ? getTimezone(db, interaction.guildId) : 'UTC';
 
         if (focused.name === 'date') {
-            const out = [];
-            for (let i = 0; i < 7; i++) {
-                const d = new Date(Date.now() + i * 86400000);
-                const iso = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-                const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(d);
-                out.push({ name: `${iso} (${label})`, value: iso });
-            }
-            const filtered = typed ? out.filter(o => o.value.includes(typed)) : out;
-            return interaction.respond(filtered.slice(0, 25)).catch(() => {});
+            const lang = pickLang(client || interaction.client, interaction.guildId, interaction);
+            return interaction.respond(when.dateChoices(typed, tz, lang).slice(0, 25)).catch(() => {});
         }
-
-        if (focused.name === 'time') {
-            const slots = [];
-            for (let h = 0; h < 24; h++) {
-                for (const m of ['00', '30']) slots.push(`${String(h).padStart(2, '0')}:${m}`);
-            }
-            let picks;
-            if (!typed) {
-                const nowLocal = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
-                const idx = slots.findIndex(s => s > nowLocal);
-                const start = idx === -1 ? 0 : idx;
-                picks = slots.slice(start, start + 12);
-                if (picks.length < 12) picks = picks.concat(slots.slice(0, 12 - picks.length));
-            } else {
-                const digits = typed.replace(/[^0-9]/g, '');
-                picks = slots.filter(s => s.replace(':', '').startsWith(digits) || s.startsWith(typed));
-            }
-            return interaction.respond(picks.slice(0, 25).map(s => ({ name: s, value: s }))).catch(() => {});
-        }
+        if (focused.name === 'time') return interaction.respond(when.timeChoices(typed, tz).slice(0, 25)).catch(() => {});
 
         // The scrim number used to be typed from memory, after running /scrim list to find it. The picker
         // shows the open ones with their time, which is how a person actually recognises the right match.
@@ -588,7 +546,7 @@ module.exports = {
             try {
                 const now = Math.floor(Date.now() / 1000);
                 const rows = db.prepare("SELECT id, title, scheduled_at, opponent FROM scrims WHERE guild_id = ? AND status = 'open' AND scheduled_at > ? ORDER BY scheduled_at ASC LIMIT 25").all(interaction.guildId, now);
-                const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+                const fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
                 const out = rows.map(r => ({
                     name: `#${r.id} · ${(r.title || 'Scrim')}${r.opponent ? ` vs ${r.opponent}` : ''} · ${fmt.format(new Date(r.scheduled_at * 1000))}`.slice(0, 100),
                     value: r.id,
@@ -607,6 +565,7 @@ module.exports = {
         const gid = interaction.guild.id;
         const sub = interaction.options.getSubcommand();
         const lang = pickLang(client, gid, interaction.user.id);
+        const mine = pickLang(client, gid, interaction);   // messages privés : la langue de la personne
         const isAdmin = require('../lib/access').can(interaction.member, 'settings').ok;   // Manage Server
         // Manage Events is Discord's own permission for scheduling things, and it grants nothing else. A
         // server can hand it to its captains without making them administrators, which is what "only admins
@@ -618,9 +577,8 @@ module.exports = {
         if (sub === 'create') {
             if (!canSchedule) return interaction.reply({ content: T('create_denied', lang), flags: MessageFlags.Ephemeral });
             const tz = getTimezone(db, gid);
-            const at = toUnix(interaction.options.getString('date'), interaction.options.getString('time'), tz);
-            if (!at) return interaction.reply({ content: 'Could not read that date/time. Use `YYYY-MM-DD` and `HH:MM`.', flags: MessageFlags.Ephemeral });
-            if (at <= Math.floor(Date.now() / 1000)) return interaction.reply({ content: 'That time is in the past.', flags: MessageFlags.Ephemeral });
+            const { at, error } = when.readWhen(interaction.options.getString('date'), interaction.options.getString('time'), tz, mine);
+            if (error) return interaction.reply({ content: T(error, mine), flags: MessageFlags.Ephemeral });
 
             await interaction.deferReply();
             ensureColumns(db);
@@ -642,9 +600,7 @@ module.exports = {
             const card = buildScrimCard(scrim, { yes: [], maybe: [], no: [], remind: [] }, interaction.guild, client, false, lang);
             const msg = await interaction.editReply(card);
             db.prepare('UPDATE scrims SET message_id = ? WHERE id = ?').run(msg.id, scrim.id);
-            if (!tzInfo(db, gid).explicit) {
-                await interaction.followUp({ content: T('tz_unset', lang), flags: MessageFlags.Ephemeral }).catch(() => {});
-            }
+            await noteUtc(interaction, tz, at, mine);
             return;
         }
 
@@ -674,13 +630,14 @@ module.exports = {
             // A date on its own keeps the hour already set, and an hour on its own keeps the day: changing
             // one should not force the person to retype the other.
             const d = o.getString('date'), t = o.getString('time');
+            let moved = null;
             if (d || t) {
-                const { tz } = tzInfo(db, gid);
+                const tz = getTimezone(db, gid);
                 const cur = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(scrim.scheduled_at * 1000));
                 const curT = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(scrim.scheduled_at * 1000));
-                const at = toUnix(d || cur, t || curT, tz);
-                if (!at) return interaction.reply({ content: 'Could not read that date/time. Use `YYYY-MM-DD` and `HH:MM`.', flags: MessageFlags.Ephemeral });
-                if (at <= Math.floor(Date.now() / 1000)) return interaction.reply({ content: 'That time is in the past.', flags: MessageFlags.Ephemeral });
+                const { at, error } = when.readWhen(d || cur, t || curT, tz, mine);
+                if (error) return interaction.reply({ content: T(error, mine), flags: MessageFlags.Ephemeral });
+                moved = { tz, at };
                 put('scheduled_at', at);
                 put('reminded', 0);          // a moved scrim deserves its reminder again
             }
@@ -688,7 +645,8 @@ module.exports = {
             if (!sets.length) return interaction.reply({ content: T('edit_nothing', lang), flags: MessageFlags.Ephemeral });
             vals.push(id);
             db.prepare(`UPDATE scrims SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
-            await interaction.reply({ content: T('edit_done', lang), flags: MessageFlags.Ephemeral });
+            await interaction.reply({ content: T('edit_done', mine), flags: MessageFlags.Ephemeral });
+            if (moved) await noteUtc(interaction, moved.tz, moved.at, mine);
             await refreshScrimMessage(client, db.prepare('SELECT * FROM scrims WHERE id = ?').get(id));
             return;
         }
@@ -741,10 +699,10 @@ module.exports = {
 
         // CANCEL
         if (sub === 'cancel') {
-            if (!isAdmin) return interaction.reply({ content: 'Only admins can cancel scrims.', flags: MessageFlags.Ephemeral });
+            if (!isAdmin) return interaction.reply({ content: T('cancel_denied', mine), flags: MessageFlags.Ephemeral });
             const id = interaction.options.getInteger('id');
             const scrim = db.prepare('SELECT * FROM scrims WHERE id = ? AND guild_id = ?').get(id, gid);
-            if (!scrim) return interaction.reply({ content: `No scrim #${id} on this server.`, flags: MessageFlags.Ephemeral });
+            if (!scrim) return interaction.reply({ content: T('no_scrim', mine), flags: MessageFlags.Ephemeral });
             // Cancelling stops the chain too: nobody cancels a match expecting it back next week.
             db.prepare("UPDATE scrims SET status = 'cancelled', repeat_days = NULL WHERE id = ?").run(id);
             await refreshScrimMessage(client, { ...scrim, status: 'cancelled' });
@@ -761,7 +719,7 @@ module.exports = {
                     await ch.send({ content: yes.map(u => `<@${u}>`).join(' '), components: [xc], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
                 }
             }
-            return interaction.reply({ content: `Scrim #${id} cancelled.`, flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: T('cancel_done', mine, { id }), flags: MessageFlags.Ephemeral });
         }
     },
 

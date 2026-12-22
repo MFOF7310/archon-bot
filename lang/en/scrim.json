@@ -33,7 +33,7 @@
   "remind_kept": "Your reminder is still on.",
   "remind_blocked": "Reminder set, but I can't send you a DM: your private messages are closed for this server. Open them in the server settings, or I'll mention you in this channel instead.",
   "remind_fallback": "Couldn't reach these players by DM, so here they are:",
-  "tz_unset": "Heads up: this server has no timezone set, so I read your time as UTC. If that is not what you meant, set it in the dashboard under General, then edit this scrim.",
+  "tz_unset": "I read your time as **{time}** in UTC, this server's timezone. For you, that is {local}. If that is not what you meant, set the timezone in the dashboard under General, then edit this scrim.",
   "edit_done": "Scrim updated. Everyone who had signed up is still on it.",
   "edit_nothing": "Nothing to change — give me at least one field to update.",
   "not_yours": "Only the person who opened this scrim, or an admin, can change it.",
@@ -67,5 +67,14 @@
   "repeat_none": "Does not repeat",
   "repeat_on": "Repeats {every}. The next one appears here once this is played.",
   "repeat_stopped": "Nobody signed up three times running, so I stopped repeating this one. Open a new scrim when you want it back.",
-  "repeat_label": "Repeats"
+  "repeat_label": "Repeats",
+  "bad_date": "I can't read that date. Pick one from the list, or type `tomorrow`, `25/12` or `2026-12-25`.",
+  "bad_time": "I can't read that time. Pick one from the list, or type `9:00 PM`, `21:00` or `21h30`.",
+  "time_ampm": "Is that morning or evening? Add AM or PM, for example `9 PM`.",
+  "date_ambiguous": "That date can be read two ways (day first or month first). Pick the right one from the list.",
+  "past": "That time has already passed.",
+  "gone": "This scrim no longer exists.",
+  "closed": "This scrim is closed.",
+  "cancel_denied": "Only admins can cancel scrims.",
+  "cancel_done": "Scrim #{id} cancelled."
 }

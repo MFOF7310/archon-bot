@@ -274,8 +274,8 @@
  "rules settings": "Rôle d'acceptation, couleur, qui a accepté (admin)",
  "scrim": "🎯 Planning des scrims",
  "scrim create": "Programmer un scrim (admin)",
- "scrim create:date": "AAAA-MM-JJ",
- "scrim create:time": "HH:MM dans le fuseau du serveur (24h)",
+ "scrim create:date": "Choisis un jour, ou écris demain, 25/12, 2026-12-25",
+ "scrim create:time": "Choisis une heure, ou écris 21:00, 21h30, 9:00 PM (fuseau du serveur)",
  "scrim create:title": "Nom du scrim",
  "scrim create:note": "Code du lobby, mode, règles...",
  "scrim list": "Voir les prochains scrims",
@@ -374,5 +374,7 @@
  "youtube search:query": "Ce que tu cherches",
  "youtube search:results": "Combien (1-5)",
  "youtube info": "Les infos d'une vidéo",
- "youtube info:url": "Le lien ou l'ID de la vidéo"
+ "youtube info:url": "Le lien ou l'ID de la vidéo",
+ "scrim edit:date": "Choisis un jour, ou écris demain, 25/12, 2026-12-25",
+ "scrim edit:time": "Choisis une heure, ou écris 21:00, 21h30, 9:00 PM (fuseau du serveur)"
 }

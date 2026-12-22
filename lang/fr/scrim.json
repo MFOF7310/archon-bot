@@ -33,7 +33,7 @@
   "remind_kept": "Ton rappel reste actif.",
   "remind_blocked": "Rappel activé, mais je ne peux pas t'écrire en privé : tes messages privés sont fermés pour ce serveur. Ouvre-les dans les paramètres du serveur, sinon je te mentionnerai ici.",
   "remind_fallback": "Je n'ai pas pu joindre ces joueurs en privé, alors les voici :",
-  "tz_unset": "À savoir : aucun fuseau horaire n'est réglé sur ce serveur, j'ai donc lu ton heure en UTC. Si ce n'est pas ce que tu voulais, règle-le dans le tableau de bord, onglet Général, puis modifie ce scrim.",
+  "tz_unset": "J'ai lu ton heure comme **{time}** en UTC, le fuseau de ce serveur. Chez toi, ça donne {local}. Si ce n'est pas ce que tu voulais, règle le fuseau dans le tableau de bord, onglet Général, puis modifie ce scrim.",
   "edit_done": "Scrim modifié. Tous les inscrits y sont toujours.",
   "edit_nothing": "Rien à changer — donne-moi au moins un champ à modifier.",
   "not_yours": "Seul celui qui a ouvert ce scrim, ou un admin, peut le modifier.",
@@ -67,5 +67,14 @@
   "repeat_none": "Ne se répète pas",
   "repeat_on": "Se répète {every}. Le suivant apparaîtra ici une fois celui-ci joué.",
   "repeat_stopped": "Personne ne s'est inscrit trois fois de suite, j'ai donc arrêté la répétition. Ouvre un nouveau scrim quand tu veux la reprendre.",
-  "repeat_label": "Répétition"
+  "repeat_label": "Répétition",
+  "bad_date": "Je n'arrive pas à lire cette date. Choisis-en une dans la liste, ou écris `demain`, `25/12` ou `2026-12-25`.",
+  "bad_time": "Je n'arrive pas à lire cette heure. Choisis-en une dans la liste, ou écris `21:00`, `21h30` ou `9:00 PM`.",
+  "time_ampm": "C'est le matin ou le soir ? Ajoute AM ou PM (`9 PM`), ou écris `21h`.",
+  "date_ambiguous": "Cette date peut se lire de deux façons (jour ou mois en premier). Choisis la bonne dans la liste.",
+  "past": "Cette heure est déjà passée.",
+  "gone": "Ce scrim n'existe plus.",
+  "closed": "Ce scrim est fermé.",
+  "cancel_denied": "Seuls les admins peuvent annuler un scrim.",
+  "cancel_done": "Scrim #{id} annulé."
 }
