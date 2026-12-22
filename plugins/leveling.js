@@ -3,6 +3,7 @@ const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } cat
 const { t } = require('../lib/i18n');
 const { toV2 } = require('../lib/v2convert');   // classic embeds -> Components V2 cards
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
+const Lines = require('../lib/levelup-lines');   // the default level-up sentences and their emojis
 const Shapes = require('../lib/card-shapes');   // the gradient angle and texture of a ready theme
 require('../lib/fonts');   // Oswald for the card chrome, registered once for every plugin
 
@@ -482,17 +483,16 @@ function saveThemeDB(db, gid, data) {
 // One announcement per level-up. The level-up channel if one is set, otherwise the channel where the member was talking
 // (a short line there disappears after 15 s). The server's own level-up message replaces the default line.
 // ── The emoji on a level-up line ──────────────────────────────────────────────────────────────
-// Ordinary levels draw from a short celebration list, so the message isn't identical every time. Milestones
-// always show their rank's own emoji, so the icon itself says a rank was reached instead of only decorating.
-// Drawing from all the app emojis would land on error, lock or timeout, which reads badly under "level up".
-const CHEER = ['party', 'clapping', 'star', 'dart', 'speed', 'xp', 'progress', 'gamer', 'duelist', 'hubSparkle', 'aoLiGei', 'eagle'];
+// Ordinary levels draw from a list that suits the moment (lib/levelup-lines.js). Milestones always show their rank's
+// own emoji, so the icon itself says a rank was reached instead of only decorating.
 const RANK_EMOJI = { 5: 'star', 10: 'streak', 15: 'milestones', 20: 'trophy', 25: 'crown' };
-function levelEmoji(level, isMilestone) {
+function levelEmoji(level, isMilestone, situation) {
     if (isMilestone) return em(RANK_EMOJI[level] || 'crown', '\u{1F3C6}');
-    let pool = CHEER;
+    const names = Lines.EMOJIS[situation] || Lines.EMOJIS.normal;
+    let pool = names;
     try {
         const E = require('../config/emojis');            // only the ones this install actually uploaded
-        const found = CHEER.filter((k) => E[k]);
+        const found = names.filter((k) => E[k]);
         if (found.length) pool = found;
     } catch { /* keep the whole list: em() falls back to a plain emoji on its own */ }
     return em(pool[Math.floor(Math.random() * pool.length)], '\u{1F389}');
@@ -520,7 +520,8 @@ async function handleLevelUp(member, newLevel, xpCurrent, xpNeeded, client, db, 
     const line = tpl
         ? tpl.replace(/{user}/gi, String(member)).replace(/{username}/gi, member.user.username).replace(/{level}/gi, String(newLevel))
              .replace(/{xp}/gi, Number(opts.xp || 0).toLocaleString()).replace(/{server}/gi, member.guild.name).replace(/{tier}/gi, opts.tier || '')
-        : `${levelEmoji(newLevel, isMilestone)} ${_t('leveling.levelUpLine', lang, { user: String(member), level: newLevel })}`;
+        : `${levelEmoji(newLevel, isMilestone, Lines.situation(newLevel, from))} ${Lines.line({ lang, user: String(member), level: newLevel, from, guildId: member.guild.id })
+            || _t('leveling.levelUpLine', lang, { user: String(member), level: newLevel })}`;
     const text = opts.roleLine ? `${line}\n${opts.roleLine}` : line;
     // the name always shows; the notification only at milestones (5, 10, 15…): a ping at every level feels like spam
     const mentions = { parse: [], users: isMilestone ? [member.id] : [] };
