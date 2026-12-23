@@ -34,7 +34,7 @@ const STEPS = [
     { key: 'rules',   kind: 'channel', setting: 'rules', needsPost: 'rules' },   // /rules panel posts there
     { key: 'welcome', kind: 'channel', setting: 'welcome', extra: [['welcome_enabled', '1']], needsPost: 'welcome' },
     { key: 'member',  kind: 'role',    setting: 'member' },
-    { key: 'log',     kind: 'channel', setting: 'log', needsPost: 'log' },
+    { key: 'log',     kind: 'channel', setting: 'log', needsPost: 'serverlog' },
 ];
 
 // A role with any of these must not be handed to every new member.
@@ -567,7 +567,8 @@ module.exports = {
             try { r = await require('../lib/express-setup').run(client, guild, opts); } catch (e) { console.error('[SETUP] express:', e.message); }
             const lines = r.done.map((d) => `${icon('ok', guild)} ${C(`express_${d.key}`, d.vars || {})}`);
             for (const w of r.warn || []) lines.push(`${icon('warn', guild)} ${w.why ? C('fix_failed', { ...w.vars, why: C(`fix_why_${w.why}`) }) : w.key === 'logsPublic' ? T(lang, 'logPublic') : C(`express_${w.key}`, w.vars || {})}`);
-            const asks = (r.asks || []).flatMap((a) => [{ text: `${icon('warn', guild)} ${C(askKey(a), { channel: `<#${a.channel}>` })}` }, ...askRows(lang, guild, sid, a).map((row) => ({ row }))]);
+            const perm = canPost.localize([canPost.PERMS.view[0]], lang)[0];   // named as /postcheck names it: what the admin reads in Discord
+            const asks = (r.asks || []).flatMap((a) => [{ text: `${icon('warn', guild)} ${C(askKey(a), { channel: `<#${a.channel}>`, perm })}` }, ...askRows(lang, guild, sid, a).map((row) => ({ row }))]);
             if (r.missing.length) lines.push(`${icon('warn', guild)} ${C('express_missing', { perms: canPost.localize(r.missing, lang).join(', ') })}`);
             if (!lines.length && !asks.length) lines.push(C('express_nothing'));
             if (!asks.length) lines.push(`-# ${C('express_next')}`);

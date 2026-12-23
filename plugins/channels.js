@@ -19,21 +19,21 @@ const V2 = MessageFlags.IsComponentsV2;
 const cut = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
 const L = (k, lang, v) => t(`channels.${k}`, lang, v || {});
 
-// key, settings column, group, what ARCHON needs there (canPost feature; 'see' = members are only sent there)
+// key, settings column, group. What ARCHON needs in each one: canPost.featureOf, shared with /setup and /postcheck
 // level: how much it matters, the same words as the /setup checklist (lib/setup-checklist). An empty optional slot
 // is not a gap: daily, for one, only limits /claim to that channel when it is set.
 const SLOTS = [
-    { key: 'welcome', col: 'welcome_channel', group: 'core', need: 'welcome', level: 'core' },
-    { key: 'goodbye', col: 'goodbye_channel', group: 'core', need: 'goodbye', level: 'recommended' },
-    { key: 'rules', col: 'rules_channel', group: 'core', need: 'see', level: 'core' },
-    { key: 'general', col: 'general_channel', group: 'core', need: 'see', level: 'recommended' },
-    { key: 'modlog', col: 'mod_log_channel', group: 'moderation', need: 'modlog', level: 'core' },
-    { key: 'log', col: 'log_channel', group: 'moderation', need: null, level: 'optional' },
-    { key: 'ticket', col: 'ticket_transcript_channel', group: 'moderation', need: 'ticket-log', level: 'optional' },
-    { key: 'daily', col: 'daily_channel', group: 'activity', need: null, level: 'optional' },
-    { key: 'levelup', col: 'levelup_channel', group: 'activity', need: 'levelup-milestone', level: 'recommended' },
-    { key: 'updates', col: 'updates_channel', group: 'activity', need: null, level: 'optional' },
-    { key: 'votes', col: 'vote_channel', group: 'activity', need: null, level: 'optional' },
+    { key: 'welcome', col: 'welcome_channel', group: 'core', level: 'core' },
+    { key: 'goodbye', col: 'goodbye_channel', group: 'core', level: 'recommended' },
+    { key: 'rules', col: 'rules_channel', group: 'core', level: 'core' },
+    { key: 'general', col: 'general_channel', group: 'core', level: 'recommended' },
+    { key: 'modlog', col: 'mod_log_channel', group: 'moderation', level: 'core' },
+    { key: 'log', col: 'log_channel', group: 'moderation', level: 'optional' },
+    { key: 'ticket', col: 'ticket_transcript_channel', group: 'moderation', level: 'optional' },
+    { key: 'daily', col: 'daily_channel', group: 'activity', level: 'optional' },
+    { key: 'levelup', col: 'levelup_channel', group: 'activity', level: 'recommended' },
+    { key: 'updates', col: 'updates_channel', group: 'activity', level: 'optional' },
+    { key: 'votes', col: 'vote_channel', group: 'activity', level: 'optional' },
 ];
 const BY_KEY = Object.fromEntries(SLOTS.map((s) => [s.key, s]));
 const GROUPS = ['core', 'moderation', 'activity'];
@@ -41,7 +41,7 @@ const GROUPS = ['core', 'moderation', 'activity'];
 const ALIASES = { mod: 'modlog', 'mod-log': 'modlog', modlogs: 'modlog', logs: 'log', tickets: 'ticket', transcript: 'ticket', level: 'levelup', levels: 'levelup', chat: 'general', bye: 'goodbye', update: 'updates', vote: 'votes', topgg: 'votes' };
 const slotOf = (type) => { const k = String(type || '').toLowerCase().trim(); return BY_KEY[k] ? k : ALIASES[k] || null; };
 
-const needed = (slot) => (slot.need === 'see' ? [canPost.PERMS.view] : canPost.neededFor(slot.need || 'default'));
+const needed = (slot) => canPost.neededFor(canPost.featureOf(slot.col));
 const canManage = (member) => !!member?.permissions?.has(PermissionFlagsBits.ManageGuild);
 
 function readAll(db, gid) {
