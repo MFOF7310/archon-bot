@@ -39,7 +39,7 @@ Everything else is on the [dashboard](https://archon223.com), with no commands t
 
 <p align="center"><img src=".github/readme/verify.png" alt="Captcha verification, free for every server" width="100%"></p>
 
-**Verification and AutoMod.** New members solve a captcha before they see the server. Raid detection, spam, link, invite and mass-mention filters run in the background, and members can appeal a sanction from their DMs.
+**Verification and AutoMod.** New members solve a captcha before they see the server. Raid detection, spam, link, invite and mass-mention filters run in the background, at one of three levels: Essential, Community or Strict. A first fault is usually just a warning, and members can appeal a sanction from their DMs.
 
 <p align="center"><img src=".github/readme/levels.png" alt="Level cards in the Mali, Night and Neon themes" width="100%"></p>
 

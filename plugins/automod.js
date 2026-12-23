@@ -3,17 +3,18 @@ const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } cat
 const { icon, iconObj } = require('../lib/ui/icons');
 const axios = require('axios');
 const cmdSlash = require('../lib/cmd').slash;
-const { resolveEmoji } = require('../lib/emoji-resolver');
 const { card: v2card } = require('../lib/games/v2');
 const { toV2, fit } = require('../lib/v2convert');   // classic embeds -> Components V2 cards
 const ui = require('../lib/games/ui');
 const EMOJIS = require('../config/emojis');
 
+const levels = require('../lib/automod-levels');   // which rules are on, and what happens to someone who breaks one
+
 // ================= THRESHOLDS =================
 const SPAM_THRESHOLD = 5;   // default; each server sets its own (spam_threshold, 3–15)
 const SPAM_WINDOW = 5000;
 const CAPS_RATIO = 0.7;
-const EMOJI_RATIO = 0.75;
+const EMOJI_MIN = 10;       // a rain of emoji: at least 10, and three times more than the letters around them
 const MENTION_LIMIT = 6;    // default; each server sets its own (mention_limit, 3–20)
 const clampInt = (v, min, max, dflt) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt; };
 
@@ -51,7 +52,7 @@ function migrateFilterSettings(db) {
     try {
         if (!db.prepare("SELECT 1 FROM bot_state WHERE key = 'automod_settings_live'").get()) {
             db.transaction(() => {
-                db.prepare('UPDATE server_settings SET spam_threshold = ?, mention_limit = ?, link_filter_enabled = 1, invite_filter_enabled = 1').run(SPAM_THRESHOLD, MENTION_LIMIT);
+                db.prepare('UPDATE server_settings SET spam_threshold = ?, mention_limit = ?, link_filter_enabled = 1, invite_filter_enabled = 1 WHERE automod_level IS NULL').run(SPAM_THRESHOLD, MENTION_LIMIT);
                 db.prepare("INSERT OR REPLACE INTO bot_state (key, value) VALUES ('automod_settings_live', '1')").run();
             })();
             console.log('[AUTOMOD] Saved spam, mention, link and invite settings aligned with what AutoMod enforced');
@@ -60,7 +61,7 @@ function migrateFilterSettings(db) {
     // 3 messages in 5 s caught people chatting fast. Servers still on 3 move to 5, once; an admin can set 3 again.
     try {
         if (db.prepare("SELECT 1 FROM bot_state WHERE key = 'automod_spam_5'").get()) return;
-        const r = db.prepare('UPDATE server_settings SET spam_threshold = 5 WHERE spam_threshold IS NULL OR spam_threshold < 5').run();
+        const r = db.prepare('UPDATE server_settings SET spam_threshold = 5 WHERE automod_level IS NULL AND (spam_threshold IS NULL OR spam_threshold < 5)').run();
         db.prepare("INSERT OR REPLACE INTO bot_state (key, value) VALUES ('automod_spam_5', '1')").run();
         console.log(`[AUTOMOD] spam threshold moved to 5 on ${r.changes} server(s)`);
     } catch (e) { console.error('[AUTOMOD] spam threshold update failed:', e.message); }
@@ -68,7 +69,7 @@ function migrateFilterSettings(db) {
 let _migrated = false;
 const REPEAT_WINDOW = 15000;
 const MAX_HISTORY = 100;
-const IMAGE_SPAM_LIMIT = 2;
+const IMAGE_SPAM_LIMIT = 5;   // messages with a picture, in a row (2 used to be enough: two screenshots cost an exclusion)
 const IMAGE_SPAM_WINDOW = 10000;
 const EVERYONE_COOLDOWN = 30000;
 
@@ -123,12 +124,11 @@ setInterval(() => {
     }
 }, 3600000);
 
-// ================= MALICIOUS PATTERNS =================
-const MALICIOUS = [
-    /discordg1ft/i, /free-nitro/i, /steanm/i, /grabify\./i, /iplogger\./i,
-    /free\s*tokens?/i, /dm\s*(me|for)\s*(nitro|reward)/i, /self[-\s]?bot/i, /massdm/i,
-    /(?:https?:\/\/)?(?:www\.)?discord(?:app)?\.(?:com|gg)\/gift\/[a-zA-Z0-9]{16,}/i,
-];
+// ================= SCAMS =================
+// The site of the link decides, never the words around it: "beware of free-nitro links" is good advice
+const SCAM_SITE = /discordg1ft|free-nitro|steanm|grabify\.|iplogger\./;
+// Words that bait, only next to a link to a site nobody knows
+const BAIT = /free\s*tokens?|dm\s*(me|for)\s*(nitro|reward)/i;
 // Invites are caught with or without https:// ("discord.gg/abc" alone used to slip through)
 const INVITE_RE = /(?:discord\.gg|discord(?:app)?\.com\/invite)\/[a-zA-Z0-9_-]+/gi;
 const ANY_LINK_RE = /https?:\/\/[^\s<>"`{}|\[\]]+/gi;
@@ -218,6 +218,13 @@ function isDomainWhitelisted(content, customWhitelist) {
     return true;
 }
 
+// Does this message hold a trap? allowed: the sites this server's admins allow
+function scamLink(content, allowed) {
+    const links = content.match(ANY_LINK_RE);
+    return !!links && (links.map(extractDomain).some((host) => SCAM_SITE.test(host) && !onSites(host, allowed)) || fakeDiscordLink(content, allowed)
+        || fakeSteamLink(content, allowed) || (BAIT.test(content) && !isDomainWhitelisted(content, allowed)));
+}
+
 function parseDomainWhitelist(str) {
     if (!str) return [];
     return str.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
@@ -226,10 +233,14 @@ function parseDomainWhitelist(str) {
 function key(uid, gid) { return `${uid}:${gid}`; }
 
 // Strikes are AutoMod's warnings (id AM-…, kept 30 days). They used to live only in memory and vanished after 10 minutes
-// of silence or a restart, so the escalation the member is told about (1 h, 24 h, 7 days, ban) almost never happened.
-function amStrikes(db, gid, uid) {
+// of silence or a restart, so the escalation the member is told about almost never happened.
+// kind: 'scam' or 'fault', which have their own steps (lib/automod-levels.js); without it, all of them. What Discord
+// blocked before anyone saw it used to count too: those old strikes are left out.
+const SCAM_REASON = 'AutoMod: Phishing/scam URL detected';
+function amStrikes(db, gid, uid, kind) {
     try {
-        return db.prepare("SELECT COUNT(*) AS n FROM warnings WHERE guild_id = ? AND user_id = ? AND id LIKE 'AM-%' AND active = 1 AND (expires_at IS NULL OR expires_at > strftime('%s','now'))").get(String(gid), String(uid))?.n || 0;
+        return db.prepare(`SELECT COUNT(*) AS n FROM warnings WHERE guild_id = ? AND user_id = ? AND id LIKE 'AM-%' AND active = 1 AND (expires_at IS NULL OR expires_at > strftime('%s','now'))
+            AND reason NOT LIKE 'Discord AutoMod:%' ${kind ? `AND reason ${kind === 'scam' ? '=' : '<>'} '${SCAM_REASON}'` : ''}`).get(String(gid), String(uid)).n;
     } catch { return 0; }
 }
 
@@ -296,10 +307,8 @@ async function checkToxicity(text) {
     return null;
 }
 
-const C = { BLURPLE: 0x5865F2, RED: 0xED4245, GREEN: 0x3BA55D, YELLOW: 0xFAA61A, GREY: 0x2F3136, DARK: 0x202225 };
+const C = { BLURPLE: 0x5865F2, RED: 0xED4245, GREEN: 0x3BA55D, YELLOW: 0xFAA61A, ORANGE: 0xE67E22, GREY: 0x2F3136, DARK: 0x202225 };
 const ICON = 'https://cdn.discordapp.com/embed/avatars/0.png';
-function fmtDur(ms) { return ms >= 86400000 ? `${Math.round(ms/86400000)} day${Math.round(ms/86400000)>1?'s':''}` : `${Math.round(ms/3600000)} hour${Math.round(ms/3600000)>1?'s':''}`; }
-function strikeBar(wc) { const f = Math.min(wc, 4), e = 4 - f; return `${'●'.repeat(f)}${'○'.repeat(e)}`; }
 
 function isElevated(member) {   // about the person AutoMod looks at, not who runs a command (access-ok)
     if (!member) return false;
@@ -524,81 +533,74 @@ function ruleReason(v, t) {
     } catch { return v?.reason || ''; }
 }
 
-// One spam burst = one strike. The messages of a burst arrive together and each one used to add a strike
-// (a 6-message flood could go straight to a ban). After a strike, the member's next messages for a short
-// while are only deleted.
+// One burst = one strike. Its messages arrive together, and each one used to add a strike (a 6-message flood could go straight
+// to a ban). While a flood is being handled, everything that person sends is deleted (entry.flooding, see scanMessage).
+// Then, for a short while, a new violation is only removed too, with two exceptions: someone who was warned and goes on at
+// the speed of a flood takes the next step, and a scam is never covered by a simple fault.
 const STRIKE_GRACE = 15000;
+// Under 1.5 s between two messages: a flood, or a bot. Slower, it's someone who hasn't read the warning yet
+const fast = (v) => v.burst?.length > 1 && (v.burst.at(-1).ts - v.burst[0].ts) / (v.burst.length - 1) < 1500;
+// Removes the message, and the whole burst it belongs to, in every channel it touched
+function sweep(message, violations) {
+    const burst = new Map(), gone = [message.delete().catch(() => {})];
+    for (const m of new Set(violations.flatMap((v) => v.burst || []))) if (m.mid !== message.id) burst.set(m.channelId, [...(burst.get(m.channelId) || []), m.mid]);
+    for (const [cid, ids] of burst) {
+        const ch = message.guild.channels.cache.get(cid);
+        // alone, a message goes through messages.delete: the server log then knows ARCHON removed it (lib/server-log.js)
+        gone.push((ids.length > 1 ? ch?.bulkDelete?.(ids, true) : ch?.messages?.delete?.(ids[0]))?.catch(() => {}));
+    }
+    return Promise.all(gone);
+}
 const _ownerPings = new Map();   // gid:whyNot -> last time the owner was told
+// true when it was punished, false when it was only removed
 async function takeAction(message, violations, client, db) {
     const uid = message.author.id, gid = message.guild.id;
     const k = key(uid, gid);
     const entry = history.get(k) || { messages: [], warns: 0, last: Date.now() };
-    if (entry.graceUntil && Date.now() < entry.graceUntil) {
+    const scam = violations.find((v) => v.type === 'malicious link');
+    if (entry.graceUntil && Date.now() < entry.graceUntil && !(entry.warned && violations.some(fast)) && !(scam && !entry.scam)) {
+        entry.messages = [];
         history.set(k, entry);
-        await message.delete().catch(() => {});
-        return;
+        await sweep(message, violations);
+        return false;
     }
-    entry.graceUntil = Date.now() + STRIKE_GRACE;   // set before any await, so messages handled in parallel see it
-    entry.warns = amStrikes(db, gid, uid) + 1;   // this one is saved at the end
+    // set before any await, so messages handled in parallel see it. flooding ends by itself if something goes wrong here
+    Object.assign(entry, { graceUntil: Date.now() + STRIKE_GRACE, scam: !!scam, warned: false, flooding: violations.some((v) => v.burst) ? Date.now() + 10000 : 0 });
 
-    // ── FIX 1: Store violation metadata so the tribunal embed can show real evidence ──
-    entry.lastMessageContent = message.content?.substring(0, 1800) || '(attachment / image)';
-    entry.lastViolation = violations[0]?.type || 'unknown';
-    entry.lastViolationTime = Date.now();
+    // What it costs: the steps of the server's level, or those of a scam whatever else the message broke
+    if (scam) violations = [scam, ...violations.filter((v) => v !== scam)];
+    const settings = client.getServerSettings?.(gid) || {};
+    const steps = scam ? levels.SCAM : levels.stepsOf(settings.automodLevel);
+    const n = Math.min(amStrikes(db, gid, uid, scam ? 'scam' : 'fault') + 1, steps.length);
+    const step = steps[n - 1], duration = Math.max(0, step) * 60000;
+    const action = step === levels.BAN ? 'ban' : step ? 'timeout' : 'warn';
+    const strike = `AM-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    try { db.prepare(`INSERT INTO warnings (id,guild_id,user_id,moderator_id,reason,expires_at,active) VALUES (?,?,?,?,?,?,1)`).run(strike, gid, uid, client.user.id, `AutoMod: ${violations[0].reason}`, Math.floor(Date.now()/1000)+2592000); } catch (e) { console.log(`[AUTOMOD] strike not recorded, escalation will not advance: ${e.message}`); }
 
-    history.set(k, entry);
-    const wc = entry.warns;
-    const displayWc = Math.min(wc, 4);
-
-    const hasMalicious = violations.some(v => v.type.includes('malicious') || v.type.includes('phishing'));
-    const hasEveryoneSpam = violations.some(v => v.type.includes('everyone') || v.type.includes('here'));
-    let action = 'timeout', duration = 3600000;
-    if (wc === 1) { action = 'timeout'; duration = 3600000; }
-    else if (wc === 2) { action = 'timeout'; duration = 86400000; }
-    else if (wc === 3) { action = 'timeout'; duration = 604800000; }
-    else { action = 'ban'; duration = 0; }
-    if (hasMalicious && wc >= 2) { action = 'ban'; duration = 0; }
-    // @everyone no longer triggers timeout — warning only
-
-    // ── FIX 1 continued: Store action taken for tribunal context ──
-    entry.lastAction = action;
-    entry.lastDuration = duration;
+    // What the appeal card shows
+    Object.assign(entry, {
+        warns: n, lastStrike: strike, lastAction: action, lastDuration: duration, lastViolationTime: Date.now(),
+        lastMessageContent: message.content?.substring(0, 1800) || '(attachment / image)', lastViolation: violations[0]?.type || 'unknown',
+    });
     history.set(k, entry);
 
-    await message.delete().catch(() => {});
-
-    const repeatV = violations.find(v => v.channels);
-    if (repeatV?.channels) {
-        for (const cid of repeatV.channels) {
-            if (cid === message.channel.id) continue;
-            const ch = message.guild.channels.cache.get(cid);
-            if (!ch) continue;
-            const matching = entry.messages.filter(m => m.channelId === cid && Date.now() - m.ts <= REPEAT_WINDOW);
-            for (const m of matching) {
-                try { const msg = await ch.messages.fetch(m.mid).catch(() => null); if (msg) await msg.delete().catch(() => {}); }
-                catch (e) {}
-            }
-        }
-    }
-    // The burst is handled: start counting from zero, or the very next message would count as spam again
-    entry.messages = [];
+    const repeatV = violations.find(v => v.channels), gone = sweep(message, violations);   // not waited for: whoever floods is stopped first
 
     const member = await message.guild.members.fetch(uid).catch(() => null);
     const _L = require('../lib/botPerms').langOf({ guild: message.guild, client });
-    const _t = (k, v) => require('../lib/i18n').t('automod.' + k, _L, v);
+    const _t = (k, v) => require('../lib/i18n').t('automod.' + k, _L, v), _c = (k, v) => require('../lib/i18n').t('automod_cards.' + k, _L, v);
     const _n = (base, n) => _t(Number(n) === 1 ? base + 'One' : base + 'Many', { n });
-    const _dur = (ms) => ms >= 86400000 ? _n('days', Math.round(ms / 86400000)) : _n('hours', Math.round(ms / 3600000));
-    const _next = (wc) => _t(wc >= 4 ? 'strikeNextMax' : wc === 1 ? 'strikeNext1Day' : wc === 2 ? 'strikeNext7Days' : 'strikeNextBan');
+    const _dur = (ms) => ms >= 86400000 ? _n('days', Math.round(ms / 86400000)) : ms >= 3600000 ? _n('hours', Math.round(ms / 3600000)) : _c('minutes', { n: Math.round(ms / 60000) });
     let actionText = _t('strikeActWarn'), actionColor = C.GREY, outcome = 'warn', whyNot = null;
     try {
-        if (action === 'timeout' && member?.moderatable) {
+        if (action === 'warn') {   // the message is gone and the member is told: that's all
+            actionText = _c('actWarning'); actionColor = C.YELLOW;
+        } else if (action === 'timeout' && member?.moderatable) {
             await member.timeout(duration, `AutoMod: ${violations[0].reason}`);
-            actionText = _t('strikeActTimeout', { duration: _dur(duration) }); outcome = 'timeout';
-            actionColor = duration >= 604800000 ? C.RED : C.YELLOW;
+            actionText = _c('actOut', { time: levels.short(step, _c) }); outcome = 'timeout'; actionColor = C.ORANGE;
         } else if (action === 'ban' && member?.bannable) {
             await member.ban({ reason: `AutoMod: ${violations[0].reason}`, deleteMessageSeconds: 86400 });
             actionText = _t('strikeActBan'); actionColor = C.RED; outcome = 'ban';
-            history.delete(k);
         } else {
             // could not punish: the member only gets a warning, the owner and the log get the reason and the fix
             whyNot = require('../lib/botPerms').whyNotActed(message.guild, member, action, message.author.username, _L);
@@ -611,27 +613,7 @@ async function takeAction(message, violations, client, db) {
     // ── FIX 2: DM to user now includes an "Appeal This Action" button ──
     try {
         const appealContact = message.guild.ownerId ? `<@${message.guild.ownerId}>` : _t('strikeContactFallback');
-        const actionEmoji = outcome === 'ban' ? (resolveEmoji('banAlert', client) || '🔨') : outcome === 'timeout' ? (resolveEmoji('lock', client) || '⏳') : (resolveEmoji('warning', client) || em('ic_warn', '⚠️'));
-        const strikeNext = _next(displayWc);
         const _v2 = require('../lib/games/v2');
-        const _E  = require('../config/emojis');
-
-        // Header emoji + translated title (lang keys kept, string interpolation preserved)
-        const _titleKey = outcome === 'ban' ? 'strikeDmTitleBan' : outcome === 'timeout' ? 'strikeDmTitleTimeout' : 'strikeDmTitleWarn';
-        const _titleText = _t(_titleKey);
-
-        // Reuse the existing strikeDmDesc but strip emoji + title (they go in the header)
-        const _body = _t('strikeDmDesc', {
-            emoji: '',
-            title: '',
-            rule: ruleName(violations[0], _t),
-            violation: ruleReason(violations[0], _t),
-            action: (outcome === 'timeout' || outcome === 'ban') ? actionText : _t('strikeMemberWarn'),
-            bar: strikeBar(displayWc),
-            n: displayWc,
-            next: strikeNext,
-            contact: appealContact,
-        }).replace(/^\s*[\n\r]+/, '').replace(/\n{3,}/g, '\n\n').trim();
 
         const appealRow = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
@@ -660,14 +642,14 @@ async function takeAction(message, violations, client, db) {
         const _whyKey = 'why_human_' + _slug(violations[0]?.type);
         const _whyHuman = _usable(_t(_whyKey), _whyKey, ruleReason(violations[0], _t));
         const _quote = (message.content || '').trim().slice(0, 300);
-        const _dots = [0, 1, 2, 3].map(i => i < displayWc ? (i === 3 ? (_E2.dot_red || '🔴') : (_E2.dot_yellow || '🟡')) : (_E2.dot_empty || '⚪')).join(' ');
+        const _dots = steps.map((st, i) => i >= n ? (_E2.dot_empty || '⚪') : st === levels.BAN ? (_E2.dot_red || '🔴') : (_E2.dot_yellow || '🟡')).join(' ');
         const _items = [
             { text: `## ${_titleTxt}` },
             { text: _whyHuman },
         ];
         if (_quote) _items.push({ text: _quote.split('\n').slice(0, 4).map(l => `> ${l}`).join('\n') });
         _items.push({ rule: true });
-        _items.push({ text: `${_dots}\n-# ${_t('cardLadder')}` });
+        _items.push({ text: `${_dots}\n-# ${levels.ladder(steps, _c)}` });
         _items.push({ text: `-# ${_t('cardClears')} ${_t('cardContact', { contact: appealContact })}` });
         _items.push({ row: appealRow });
         _items.push({ text: `-# ${_E2.eagle || '🦅'} ARCHON CG-223` });
@@ -689,16 +671,11 @@ async function takeAction(message, violations, client, db) {
         if (notif) setTimeout(() => notif.delete().catch(() => {}), 10000);
     } catch (e) {}
 
-    const settings = client.getServerSettings?.(gid) || {};
     const logId = logChannelOf(settings);
     if (logId) {
         const logCh = message.guild.channels.cache.get(logId);
         if (logCh && require('../lib/canPost').log(message.guild, logCh, message.guild.members.me, 'automod-log').ok) {
-            const bar = strikeBar(displayWc);
-            const next = _next(displayWc);
             const _v2 = require('../lib/games/v2');
-            const _E  = require('../config/emojis');
-
             const _extra = [];
             if (repeatV?.channels?.length > 1) _extra.push(`**${_t('strikeLabelCross')}** · ${repeatV.channels.map(c => `<#${c}>`).join(' ')}`);
             if (whyNot) _extra.push(`**${_t('strikeLabelWhy')}** · ${whyNot}`);
@@ -708,7 +685,7 @@ async function takeAction(message, violations, client, db) {
             const _ico = outcome === 'ban' ? (_E3.ic_ban || '🔨') : outcome === 'timeout' ? (_E3.ic_wait || '⏳') : (_E3.ic_warn || '⚠️');
             const _q = (message.content || '').trim().slice(0, 200).split('\n')[0];
             const _logItems = [
-                { text: `${_ico} <t:${Math.floor(Date.now() / 1000)}:t> · ${message.author} · **${actionText}** · ${ruleName(violations[0], _t)} · <#${message.channel.id}> · ${_t('logStrike', { n: displayWc })}` },
+                { text: `${_ico} <t:${Math.floor(Date.now() / 1000)}:t> · ${message.author} · **${actionText}** · ${ruleName(violations[0], _t)} · <#${message.channel.id}> · ${_c('strike', { n, max: steps.length })}` },
             ];
             if (_q) _logItems.push({ text: `> ${_q}` });
             if (_extra.length) _logItems.push({ text: _extra.join('\n') });
@@ -732,7 +709,7 @@ async function takeAction(message, violations, client, db) {
                 { text: `## ${actionText}` },
                 { text: _t('strikeOwnerDesc', { server: message.guild.name }) },
                 { rule: true },
-                { text: `**${_t('strikeLabelMember')}** · ${message.author} (\`${uid}\`)\n**${_t('strikeLabelRule')}** · ${ruleName(violations[0], _t)}\n**${_t('strikeLabelChannel')}** · <#${message.channel.id}>\n**${_t('strikeLabelStrike')}** · ${displayWc}/4` },
+                { text: `**${_t('strikeLabelMember')}** · ${message.author} (\`${uid}\`)\n**${_t('strikeLabelRule')}** · ${ruleName(violations[0], _t)}\n**${_t('strikeLabelChannel')}** · <#${message.channel.id}>\n**${_t('strikeLabelStrike')}** · ${n}/${steps.length}` },
                 { text: `**${_t('strikeLabelMessage')}**\n\`\`\`${message.content.substring(0, 1800) || _t('strikeAttachment')}\`\`\`` }
             ];
             if (whyNot) _dmItems.push({ text: `**${_t('strikeLabelWhy')}** · ${whyNot}` });
@@ -742,13 +719,36 @@ async function takeAction(message, violations, client, db) {
     } catch (e) {}
 
     try { db.prepare(`INSERT INTO moderation_logs (guild_id,user_id,moderator_id,action,reason,timestamp) VALUES (?,?,?,?,?,?)`).run(gid, uid, client.user.id, (outcome === 'ban' || outcome === 'timeout') ? outcome : 'warn', `AutoMod: ${violations[0].reason}`, Math.floor(Date.now() / 1000)); } catch (e) { console.log(`[AUTOMOD] moderation log not written: ${e.message}`); }   // what really happened, not what was planned
-    try { db.prepare(`INSERT INTO warnings (id,guild_id,user_id,moderator_id,reason,expires_at,active) VALUES (?,?,?,?,?,?,1)`).run(`AM-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,6)}`, gid, uid, client.user.id, `AutoMod: ${violations[0].reason}`, Math.floor(Date.now()/1000)+2592000); } catch (e) { console.log(`[AUTOMOD] strike not recorded, escalation will not advance: ${e.message}`); }
 
     const cc = repeatV ? '[CROSS] ' : '';
-    console.log(`[AUTOMOD] ${cc}${action.toUpperCase()} | ${message.author.tag} | ${violations.map(v=>v.type).join(', ')} | Strike ${displayWc}/4`);
+    console.log(`[AUTOMOD] ${cc}${action.toUpperCase()} | ${message.author.tag} | ${violations.map(v=>v.type).join(', ')} | Strike ${n}/${steps.length}`);
+
+    // Handled, and the member told: the count starts from zero, and one more flood is one more fault
+    await gone;
+    Object.assign(entry, { messages: [], flooding: 0, warned: action === 'warn' });
+    return true;
 }
 
-// ── Advanced AutoMod is a Premium feature: image spam, attachment-only spam and @everyone-with-attachments detection ──
+// Who and what AutoMod leaves alone: the owner, the staff, exempt roles, ignored channels (and the threads inside them)
+function spared(guild, member, channelId, threadOf, ss) {
+    if (guild.ownerId === member?.id || isElevated(member)) return true;
+    if (String(ss.autoModWhitelist || '').split(',').some((id) => id && member?.roles.cache.has(id))) return true;
+    const ignored = ignoredChannels(ss);
+    return ignored.includes(channelId) || (!!threadOf && ignored.includes(threadOf));
+}
+
+// A scam Discord blocked before anyone saw it (lib/native-automod.js): the same steps as one ARCHON removes itself, but only
+// for a real trap. Discord also blocks "is grabify.link safe?", and that is a good question. true when it was punished.
+// The notice in the channel is left out: nobody there saw a message.
+async function scamBlocked(ex, client) {
+    const ss = client.getServerSettings?.(ex.guild.id), member = ex.member || await ex.guild.members.fetch(ex.userId).catch(() => null);
+    if (!ss?.autoModEnabled || !(ss.automodRules || []).includes('scam') || !member || member.user.bot || spared(ex.guild, member, ex.channelId, null, ss)) return false;
+    if (!scamLink(ex.content || '', parseDomainWhitelist(ss.autoModDomains))) return false;
+    return takeAction({ guild: ex.guild, author: member.user, member, content: ex.content, channel: { id: ex.channelId, send: async () => null }, delete: async () => {} },
+        [{ type: 'malicious link', reason: 'Phishing/scam URL detected', source: 'discord' }], client, client.db);
+}
+
+// ── Advanced AutoMod is a Premium feature: picture bursts and @everyone with attachments ──
 // Premium is looked up at most once a minute per server (a purchase or an expiry takes up to a minute to apply).
 const _advCache = new Map();   // guildId -> { on, ts }
 function advancedAutomodOn(db, gid) {
@@ -766,23 +766,15 @@ async function scanMessage(message, client, db) {
     const ss = client.getServerSettings?.(message.guild.id);
     if (!ss?.autoModEnabled) return false;
     const member = message.member;
-    // Skip owner and elevated users entirely
-    if (message.guild.ownerId === message.author.id) return false;
-    if (isElevated(member)) return false;
-    if (ss.autoModWhitelist) {
-        const wl = ss.autoModWhitelist.split(',');
-        if (wl.some(rid => member?.roles.cache.has(rid))) return false;
-    }
-    // ignored channels (and threads inside them): no check at all, no strike, no warning
-    const ignored = ignoredChannels(ss);
-    if (ignored.length && (ignored.includes(message.channel.id) || (message.channel.isThread?.() && ignored.includes(message.channel.parentId)))) return false;
+    if (message.guild.ownerId === message.author.id || spared(message.guild, member, message.channel.id, message.channel.isThread?.() ? message.channel.parentId : null, ss)) return false;
 
     const uid = message.author.id, gid = message.guild.id;
     const k = key(uid, gid), now = Date.now();
-    const advanced = advancedAutomodOn(db, gid);   // Premium: image spam, attachment spam, @everyone spam
+    const advanced = advancedAutomodOn(db, gid);   // Premium: picture bursts, @everyone with attachments
     if (!history.has(k)) history.set(k, { messages: [], warns: 0, last: now });
     const entry = history.get(k);
     entry.last = now;
+    if (entry.flooding > now) { await message.delete().catch(() => {}); return true; }   // the rest of a flood being handled
 
     const record = { ts: now, content: message.content, channelId: message.channel.id, mid: message.id, hasLinks: HAS_LINK_RE.test(message.content), norm: normalize(message.content), attachments: message.attachments.size };
     entry.messages.push(record);
@@ -796,16 +788,18 @@ async function scanMessage(message, client, db) {
     const seen = new Set();
     const spamLimit = clampInt(ss?.spamThreshold, 3, 15, SPAM_THRESHOLD);
     const mentionLimit = clampInt(ss?.mentionLimit, 3, 20, MENTION_LIMIT);
+    const on = (rule) => (ss.automodRules || []).includes(rule);   // lib/automod-levels.js
+    const allowed = parseDomainWhitelist(ss?.autoModDomains);
 
 
-    // 1. Message spam (same channel)
-    if (recent.filter(m => m.channelId === message.channel.id).length >= spamLimit && !seen.has('spam')) {
-        violations.push({ type: 'message spam', reason: `${spamLimit}+ messages in ${SPAM_WINDOW/1000}s`, source: 'spam' });
-        seen.add('spam');
+    // 1. Message spam (same channel). burst: the messages that make the flood, all removed by takeAction
+    const here = recent.filter(m => m.channelId === message.channel.id);
+    if (on('flood') && here.length >= spamLimit) {
+        violations.push({ type: 'message spam', reason: `${spamLimit}+ messages in ${SPAM_WINDOW / 1000}s`, source: 'spam', burst: here });
     }
 
     // 2. Caps flood
-    if (message.content.length > 15) {
+    if (on('caps') && message.content.length > 15) {
         const letters = (message.content.match(/[A-Za-z]/g) || []).length;
         const caps = (message.content.match(/[A-Z]/g) || []).length;
         if (letters >= 15 && caps / letters > CAPS_RATIO && !seen.has('caps')) {
@@ -814,13 +808,13 @@ async function scanMessage(message, client, db) {
         }
     }
 
-    // 3. Emoji flood
-    if (message.content.length > 20) {
-        const emojis = (message.content.match(/\p{Emoji_Presentation}|\p{Extended_Pictographic}/gu) || []).length;
-        const nonSpace = message.content.replace(/\s/g, '').length || 1;
-        if (emojis >= 8 && emojis / nonSpace > EMOJI_RATIO && !seen.has('emoji')) {
-            violations.push({ type: 'emoji flood', reason: `${emojis} emoji (${Math.round(emojis/nonSpace*100)}%)`, source: 'emoji' });
-            seen.add('emoji');
+    // 3. Emoji flood. Counted as people see them: server emojis too, and a family drawn as one emoji is one (JavaScript counts 11)
+    if (on('emoji')) {
+        const own = /<a?:\w+:\d+>/g, seenAs = [...new Intl.Segmenter('en').segment(message.content.replace(own, ''))].map((g) => g.segment).filter((g) => g.trim());
+        const drawn = seenAs.filter((g) => /\p{Extended_Pictographic}|\p{RI}/u.test(g)).length;
+        const emojis = drawn + (message.content.match(own) || []).length, rest = seenAs.length - drawn;
+        if (emojis >= EMOJI_MIN && emojis > rest * 3) {
+            violations.push({ type: 'emoji flood', reason: `${emojis} emoji (${Math.round(emojis / (emojis + rest) * 100)}%)`, source: 'emoji' });
         }
     }
 
@@ -839,13 +833,13 @@ async function scanMessage(message, client, db) {
     });
     const everyoneCount = (message.content.match(/@here|@everyone/g) || []).length;
     const mentions = filteredUsers.size + filteredRoles.size + everyoneCount;
-    if (mentions > mentionLimit && !seen.has('mention')) {
+    if (on('mentions') && mentions > mentionLimit) {
         violations.push({ type: 'mass mention', reason: `${mentions} mentions`, source: 'mention' });
         seen.add('mention');
     }
 
     // ── FIX 3: @everyone/@here — only flag when combined with 2+ attachments (spam pattern) ──
-    if (advanced && !seen.has('everyone')) {
+    if (advanced && on('mentions')) {
         const hasEveryoneText = message.content.includes('@everyone') || message.content.includes('@here');
         const hasEveryoneResolved = message.mentions.everyone === true;
         const hasEveryone = hasEveryoneText || hasEveryoneResolved;
@@ -867,91 +861,58 @@ async function scanMessage(message, client, db) {
 
     // 5. @here/@everyone + link
     // Only for links outside the allowed sites: @everyone with a YouTube link used to cost a strike too
-    if ((message.content.includes('@here') || message.content.includes('@everyone') || message.mentions.everyone) && record.hasLinks && !seen.has('promo')
-        && !isDomainWhitelisted(message.content, parseDomainWhitelist(ss?.autoModDomains))) {
+    if (on('scam') && (message.content.includes('@here') || message.content.includes('@everyone') || message.mentions.everyone) && record.hasLinks
+        && !isDomainWhitelisted(message.content, allowed)) {
         violations.push({ type: 'promotional spam', reason: '@here/@everyone + external link', source: 'promo', crossChannel: true });
         seen.add('promo');
     }
 
     // 6. Malicious links, then invites (an invite needs no https:// to work, so it is checked on every message)
-    const allowed = parseDomainWhitelist(ss?.autoModDomains);
-    const mal = record.hasLinks && (MALICIOUS.some(p => p.test(message.content)) || fakeDiscordLink(message.content, allowed)
-        || fakeSteamLink(message.content, allowed));
+    const mal = on('scam') && scamLink(message.content, allowed);
     const inv = message.content.match(INVITE_RE);
     if (mal && !seen.has('malicious')) { violations.push({ type: 'malicious link', reason: 'Phishing/scam URL detected', source: 'malicious' }); seen.add('malicious'); }
-    else if (inv?.length && ss?.inviteFilterEnabled && !seen.has('invite')) { violations.push({ type: 'unauthorized invite', reason: 'External Discord invite', source: 'invite' }); seen.add('invite'); }
+    else if (inv?.length && on('invites')) { violations.push({ type: 'unauthorized invite', reason: 'External Discord invite', source: 'invite' }); seen.add('invite'); }
 
     // 7. Global link blocker
-    if (ss?.linkFilterEnabled && record.hasLinks && !seen.has('malicious') && !seen.has('invite') && !seen.has('global_link')) {
-        if (!isElevated(member)) {
-            const customDomains = parseDomainWhitelist(ss?.autoModDomains);
-            if (!isDomainWhitelisted(message.content, customDomains)) {
-                violations.push({ type: 'unauthorized link', reason: 'Link domain not permitted', source: 'global_link' });
-                seen.add('global_link');
-            }
-        }
+    if (on('links') && record.hasLinks && !seen.has('malicious') && !seen.has('invite') && !isDomainWhitelisted(message.content, allowed)) {
+        violations.push({ type: 'unauthorized link', reason: 'Link domain not permitted', source: 'global_link' });
     }
 
-    // ── Image/attachment spam ──
-    if (advanced && !seen.has('image_spam')) {
-        const imageRecent = h.filter(m =>
-            now - m.ts <= IMAGE_SPAM_WINDOW &&
-            m.channelId === message.channel.id &&
-            m.attachments > 0
-        );
-        const totalImages = imageRecent.reduce((sum, m) => sum + m.attachments, 0);
-
-        // ── FIX 5: Also catch a single message that contains multiple attachments ──
-        const singleMsgImages = message.attachments.size;
-
-        if (totalImages >= IMAGE_SPAM_LIMIT || singleMsgImages >= IMAGE_SPAM_LIMIT) {
-            violations.push({ type: 'image spam', reason: `${Math.max(totalImages, singleMsgImages)} images in ${IMAGE_SPAM_WINDOW/1000}s`, source: 'image_spam' });
-            seen.add('image_spam');
-        }
-    }
-
-    // ── Attachment-only spam ──
-    if (advanced && !seen.has('attachment_spam') && message.attachments.size > 0) {
-        const textContent = message.content.trim();
-        const hasOnlyMentions = textContent.length > 0 && /^[@<>:!&\s\d]+$/.test(textContent);
-        if (textContent.length === 0 || hasOnlyMentions) {
-            const attachmentRecent = h.filter(m =>
-                now - m.ts <= IMAGE_SPAM_WINDOW &&
-                m.channelId === message.channel.id &&
-                m.attachments > 0 &&
-                (m.content.trim().length === 0 || /^[@<>:!&\s\d]+$/.test(m.content.trim()))
-            );
-            if (attachmentRecent.length >= 2) {
-                violations.push({ type: 'attachment spam', reason: 'Multiple image-only posts', source: 'attachment_spam' });
-                seen.add('attachment_spam');
-            }
+    // ── Picture spam (Premium, part of the flood rule): several messages with a picture in a row, in the same channel ──
+    if (advanced && on('flood') && message.attachments.size) {
+        const pics = h.filter(m => now - m.ts <= IMAGE_SPAM_WINDOW && m.channelId === message.channel.id && m.attachments > 0);
+        if (pics.length >= IMAGE_SPAM_LIMIT) {
+            violations.push({ type: 'image spam', reason: `${pics.reduce((n, m) => n + m.attachments, 0)} images in ${IMAGE_SPAM_WINDOW / 1000}s`, source: 'image_spam', burst: pics });
         }
     }
 
     // 8. Cross-channel duplicate
     const crossRecent = h.filter(m => now - m.ts <= REPEAT_WINDOW);
-    if (!seen.has('repeat')) {
+    if (on('flood')) {
         const contentMap = new Map();
         for (const m of crossRecent) { if (m.norm.length < 5) continue; if (!contentMap.has(m.norm)) contentMap.set(m.norm, new Set()); contentMap.get(m.norm).add(m.channelId); }
         for (const [norm, channels] of contentMap) {
             if (channels.size >= 2) {
-                const hasLinks = /https?:\/\//i.test(norm);
+                const hasLinks = /https?:\/\//i.test(norm) && !isDomainWhitelisted(norm, allowed);   // the same YouTube video in two channels is not spam
                 const thresh = hasLinks ? 2 : 3;
-                if (channels.size >= thresh) { violations.push({ type: 'cross-channel spam', reason: `Same message in ${channels.size} channels${hasLinks ? ' (contains links)' : ''}`, source: 'repeat', crossChannel: true, channels: [...channels] }); seen.add('repeat'); break; }
+                if (channels.size >= thresh) { violations.push({ type: 'cross-channel spam', reason: `Same message in ${channels.size} channels${hasLinks ? ' (contains links)' : ''}`, source: 'repeat', crossChannel: true, channels: [...channels], burst: crossRecent.filter(m => m.norm === norm) }); seen.add('repeat'); break; }
             }
         }
     }
 
-    // 9. Rapid fire across channels
-    if (!seen.has('rapid')) {
-        const rapid = h.filter(m => now - m.ts <= SPAM_WINDOW);
-        if (rapid.length >= 3) { const uc = new Set(rapid.map(m => m.channelId)); if (uc.size >= 2) { violations.push({ type: 'rapid fire', reason: `${rapid.length} messages across ${uc.size} channels in ${SPAM_WINDOW/1000}s`, source: 'rapid', crossChannel: true, channels: [...uc] }); seen.add('rapid'); } }
+    // 9. Rapid fire across channels: the flood limit spread over several channels, or four channels at once (nobody types
+    // that fast). It used to take three short answers in two channels
+    if (on('flood')) {
+        const where = [...new Set(recent.map(m => m.channelId))];
+        if ((where.length >= 2 && recent.length >= spamLimit) || where.length >= 4) {
+            violations.push({ type: 'rapid fire', reason: `${recent.length} messages across ${where.length} channels in ${SPAM_WINDOW / 1000}s`, source: 'rapid', crossChannel: true, channels: where, burst: recent });
+        }
     }
 
     // 10. AI toxicity (Premium). It runs in the background: the message handler used to wait for the AI (up to 5 s)
     // before any command or XP was processed, so every command felt slow on Premium servers. Commands are not sent to it.
     const _prefix = ss?.prefix || '.';
-    if (violations.length === 0 && message.content.length > 10 && !message.content.startsWith(_prefix) && require('./premium.js').isPremium(db, message.guild?.id)) {
+    if (on('ai') && violations.length === 0 && message.content.length > 10 && !message.content.startsWith(_prefix) && require('./premium.js').isPremium(db, message.guild?.id)) {
         checkToxicity(message.content).then((ai) => {
             if (ai?.toxic) return takeAction(message, [{ type: ai.type || 'toxic content', reason: ai.reason || 'AI detected', source: 'ai' }], client, db);
         }).catch((e) => console.error('[AUTOMOD] AI check failed:', e.message));
@@ -969,7 +930,7 @@ async function scanMessage(message, client, db) {
 function strikeGuilds(client, uid) {
     try {
         return client.db.prepare("SELECT guild_id, COUNT(*) AS n FROM warnings WHERE user_id = ? AND id LIKE 'AM-%' AND active = 1 AND (expires_at IS NULL OR expires_at > strftime('%s','now')) GROUP BY guild_id").all(String(uid))
-            .map((r) => ({ guild: client.guilds.cache.get(r.guild_id), warns: Math.min(r.n, 4) }))
+            .map((r) => ({ guild: client.guilds.cache.get(r.guild_id), warns: r.n }))
             .filter((a) => a.guild);
     } catch { return []; }
 }
@@ -1018,16 +979,16 @@ async function submitAppeal(client, user, targetGuild, reason, lang, kind = '') 
             new ButtonBuilder().setCustomId(`appeal_reject_${appealId}`).setLabel(_tS('appeal_btnReject')).setEmoji(icon('no')).setStyle(ButtonStyle.Danger),
             new ButtonBuilder().setCustomId(`appeal_ban_${appealId}`).setLabel(_tS('appeal_btnBan')).setEmoji(iconObj('ic_ban', null, '🔨')).setStyle(ButtonStyle.Secondary)
         );
-        const _tn = (k, n) => _tS(Number(n) === 1 ? k + 'One' : k + 'Many', { n });
-        const _dur = (ms) => ms >= 86400000 ? _tn('days', Math.round(ms / 86400000)) : _tn('hours', Math.round(ms / 3600000));
+        const _tn = (k, n) => _tS(Number(n) === 1 ? k + 'One' : k + 'Many', { n }), _cS = (k, v) => require('../lib/i18n').t('automod_cards.' + k, _gl, v);
+        const _dur = (ms) => ms >= 86400000 ? _tn('days', Math.round(ms / 86400000)) : ms >= 3600000 ? _tn('hours', Math.round(ms / 3600000)) : _cS('minutes', { n: Math.round(ms / 60000) });
         const _v2 = require('../lib/games/v2');
-        const strikes = Math.min(amStrikes(client.db, targetGuild.id, user.id) || 1, 4);
+        const strikes = amStrikes(client.db, targetGuild.id, user.id) || 1;
         // The motive comes first and in _tS, the server's language: the owner reads it in their own, whatever the member wrote in.
         const facts = [
             kind ? _tS('appeal_kind_' + kind) : null,
             violationType === 'unknown' ? null : ruleName({ type: violationType }, _tS),
             entry?.lastViolationTime ? violationTime : null,
-            entry?.lastAction ? (entry.lastAction === 'ban' ? _tS('strikeActBan') : _tS('tb_timedOut', { duration: _dur(entry.lastDuration) })) : null,
+            entry?.lastAction ? (entry.lastAction === 'ban' ? _tS('strikeActBan') : entry.lastAction === 'warn' ? _cS('actWarning') : _tS('tb_timedOut', { duration: _dur(entry.lastDuration) })) : null,
         ].filter(Boolean).join(' · ');
         // A quoted message the owner never asked to read: a slur, or a scam link they could tap by reflex in their own
         // DMs. Those two kinds go to a container of their own, marked as a spoiler, so reading them is a deliberate
@@ -1073,7 +1034,7 @@ async function submitAppeal(client, user, targetGuild, reason, lang, kind = '') 
         }
         appealTribunal.set(appealId, {
             guildId: targetGuild.id, userId: user.id, ownerId: owner?.id || targetGuild.ownerId || null,
-            status: 'pending', messageId: sent?.id || null, channelId: sent?.channel?.id || null,
+            status: 'pending', action: entry?.lastAction || null, strike: entry?.lastStrike || null, messageId: sent?.id || null, channelId: sent?.channel?.id || null,
             expiresAt: now + 7 * 86400000, reason, kind, deliveryMethod, userTag: user.tag, evidence, violationType,
         });
         appealCooldowns.set(cdKey, now);
@@ -1233,130 +1194,16 @@ function appealModal(userId, guildId, user) {
         );
 }
 
-// ═══════════════════════════════════════════════════════
-//  STATUS CARD (Components V2) — build once, use for slash + prefix
-// ═══════════════════════════════════════════════════════
-// One line about Discord's own AutoMod rules (lib/native-automod.js status), for the status card
-function nativeLine(st, on, _T) {
-    if (!on) return _T('native_statusOff');
-    if (!st.canManage) return _T('native_statusNoPerm');
-    const n = (k) => st.rules.filter((r) => r.state === k).length;
-    const parts = [_T('native_statusOn', { n: n('on') })];
-    if (n('covered')) parts.push(_T('native_statusCovered', { n: n('covered') }));
-    if (n('full')) parts.push(_T('native_statusFull', { n: n('full') }));
-    if (n('missing')) parts.push(_T('native_statusMissing', { n: n('missing') }));
-    return parts.join(' · ');
-}
-
-// What AutoMod did on this server in the last 7 days (its own actions and Discord's rules), most frequent first
-function weekActivity(client, guildId) {
-    try {
-        const since = Math.floor(Date.now() / 1000) - 7 * 86400;
-        const rows = client.db.prepare("SELECT reason FROM moderation_logs WHERE guild_id = ? AND moderator_id = ? AND timestamp >= ? AND (reason LIKE 'AutoMod:%' OR reason LIKE 'Discord AutoMod:%')")
-            .all(guildId, client.user.id, since);
-        const by = new Map();
-        for (const r of rows) {
-            const k = String(r.reason).startsWith('Discord AutoMod:') ? '__native' : typeFromReason(r.reason);
-            by.set(k, (by.get(k) || 0) + 1);
-        }
-        return { total: rows.length, top: [...by].sort((a, b) => b[1] - a[1]).slice(0, 3) };
-    } catch { return { total: 0, top: [] }; }
-}
-
-// The /automod card. Off: what it does and one button to turn it on. On: what it did this week, what it watches,
-// and its settings as Discord menus (log channel, exempt roles, ignored channels). Lines and buttons only show
-// when they apply. Its buttons are routed by id (automod_status_* / automod_select_*), so they work after a restart.
-function buildStatusCard(client, guild, ss, opts = {}) {
-    const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, RoleSelectMenuBuilder, ChannelSelectMenuBuilder, ChannelType } = require('discord.js');
-    const _L = require('../lib/botPerms').langOf({ guild, client });
-    const _T = (k, v) => require('../lib/i18n').t('automod.' + k, _L, v);
-    const on = !!ss?.autoModEnabled;
-    const pending = formatPendingAppeals(guild.id).length;
-    const dashBtn = new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(_T('card_btnDashboard')).setURL(`https://archon223.com/dashboard/${guild.id}`);
-    const appealsBtn = () => new ButtonBuilder().setCustomId('automod_status_appeals').setLabel(_T('admin_btnAppeals')).setEmoji(iconObj('staff', null, '⚖️')).setStyle(ButtonStyle.Secondary);
-
-    if (!on) {
-        const row = new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId('automod_status_enable').setLabel(_T('admin_btnEnable')).setEmoji(icon('ok')).setStyle(ButtonStyle.Success),
-            ...(pending ? [appealsBtn()] : []),
-            dashBtn,
-        );
-        const view = v2card(0x95a5a6, [
-            { text: `## ${ui.em('automod', '🛡️')} ${_T('card_offTitle')}\n${_T('card_offBody')}` },
-            ...(pending ? [{ text: `-# ${_T(pending === 1 ? 'card_appealsOne' : 'card_appeals', { n: pending })}` }] : []),
-            { row },
-        ]);
-        return { ...view, flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
-    }
-
-    if (client.db) migrateIgnoredChannels(client.db);
-    const channelsNotice = client.db ? takeChannelsNotice(client.db, guild.id) : false;
-    const logId = logChannelOf(ss);
-    const exempt = String(ss?.autoModWhitelist || '').split(',').map((r) => r.trim()).filter((r) => r && guild.roles.cache.has(r));
-    const ignored = ignoredChannels(ss).filter((c) => guild.channels.cache.has(c));
-    const domains = parseDomainWhitelist(ss?.autoModDomains);
-    const week = weekActivity(client, guild.id);
-
-    // this week
-    const weekText = week.total
-        ? `${_T(week.total === 1 ? 'card_weekOne' : 'card_week', { n: week.total })}\n-# ${_T('card_weekTop', {
-            list: week.top.map(([k, n]) => `${k === '__native' ? _T('native_statusLabel') : ruleName({ type: k }, _T)} ${n}`).join(' · ') })}`
-        : `-# ${_T('card_weekNone')}`;
-
-    // what it watches
-    const watch = [
-        ss?.linkFilterEnabled
-            ? `**${_T('card_linksLabel')}** · ${_T(domains.length ? 'card_linksOnPlus' : 'card_linksOn', { n: domains.length })}`
-            : `**${_T('card_linksLabel')}** · ${_T('card_linksOff')}`,
-        ...(ss?.inviteFilterEnabled ? [`**${_T('card_invitesLabel')}** · ${_T('card_invitesOn')}`] : []),
-        ...(opts.native ? [`**${_T('native_statusLabel')}** · ${nativeLine(opts.native, on, _T)}`] : []),
-    ].join('\n');
-
-    const textTypes = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
-    const logSel = new ChannelSelectMenuBuilder().setCustomId('automod_select_logch').setPlaceholder(_T('card_logPick'))
-        .setChannelTypes(textTypes).setMinValues(0).setMaxValues(1);
-    if (logId && guild.channels.cache.has(String(logId))) logSel.setDefaultChannels(String(logId));
-    const exemptSel = new RoleSelectMenuBuilder().setCustomId('automod_select_exempt').setPlaceholder(_T('card_exemptPick')).setMinValues(0).setMaxValues(20);
-    if (exempt.length) exemptSel.setDefaultRoles(...exempt.slice(0, 20));
-    const ignoreSel = new ChannelSelectMenuBuilder().setCustomId('automod_select_ignore').setPlaceholder(_T('card_ignorePick'))
-        .setChannelTypes([...textTypes, ChannelType.GuildForum, ChannelType.GuildVoice]).setMinValues(0).setMaxValues(25);
-    if (ignored.length) ignoreSel.setDefaultChannels(...ignored.slice(0, 25));
-
-    const buttons = new ActionRowBuilder().addComponents(
-        ...(ss?.linkFilterEnabled ? [new ButtonBuilder().setCustomId('automod_status_domains').setLabel(_T('admin_btnDomains')).setEmoji(icon('globe')).setStyle(ButtonStyle.Secondary)] : []),
-        new ButtonBuilder().setCustomId('automod_status_raid').setLabel(_T('admin_btnRaid')).setEmoji(iconObj('shield', null, '🛡️')).setStyle(ButtonStyle.Secondary),
-        ...(pending ? [appealsBtn()] : []),
-        dashBtn,
-        new ButtonBuilder().setCustomId('automod_status_disable').setLabel(_T('admin_btnDisable')).setEmoji(icon('no')).setStyle(ButtonStyle.Danger),
-    );
-
-    const view = v2card(0x2ecc71, [
-        { text: `## ${ui.em('automod', '🛡️')} AutoMod\n-# ${_T('card_onSub')}` },
-        ...(channelsNotice ? [{ text: `> ${_T('admin_channelsChanged')}` }] : []),
-        { rule: true },
-        { text: weekText },
-        ...(pending ? [{ text: _T(pending === 1 ? 'card_appealsOne' : 'card_appeals', { n: pending }) }] : []),
-        { rule: true },
-        { text: watch },
-        { rule: true },
-        { text: `**${_T('card_logLabel')}**${logId ? '' : `\n-# ${_T('card_logNone')}`}` },
-        { row: new ActionRowBuilder().addComponents(logSel) },
-        { text: `**${_T('card_exemptLabel')}**\n-# ${_T('card_exemptHint')}` },
-        { row: new ActionRowBuilder().addComponents(exemptSel) },
-        { text: `**${_T('card_ignoreLabel')}**` },
-        { row: new ActionRowBuilder().addComponents(ignoreSel) },
-        { rule: true },
-        { row: buttons },
-    ]);
-    return { ...view, flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
-}
-
-// The card with fresh settings and the state of Discord's own rules
-async function statusView(client, guild) {
+// The /automod card and its pages (lib/automod-card.js), with fresh settings. page: main, rules or except
+async function statusView(client, guild, page = 'main') {
     client.settings?.delete?.(guild.id);
-    const ss = client.getServerSettings(guild.id);
-    const native = ss?.autoModEnabled ? await require('../lib/native-automod').status(guild).catch(() => null) : null;
-    return buildStatusCard(client, guild, ss, { native });
+    const ss = client.getServerSettings(guild.id), cards = require('../lib/automod-card');
+    if (page !== 'main' && ss?.autoModEnabled) return cards[page](client, guild, { ss, logId: logChannelOf(ss) });
+    if (client.db) migrateIgnoredChannels(client.db);
+    return cards.main(client, guild, {
+        ss, logId: logChannelOf(ss), pending: formatPendingAppeals(guild.id).length, notice: !!client.db && !!ss?.autoModEnabled && takeChannelsNotice(client.db, guild.id),
+        native: ss?.autoModEnabled ? await require('../lib/native-automod').status(guild).catch(() => null) : null,
+    });
 }
 
 // Turns AutoMod on or off (the setting, then Discord's own rules). { already } | { missing: [...] } | { ok }
@@ -1370,9 +1217,10 @@ async function setEnabled(client, guild, en) {
     }
     client.db.prepare('INSERT OR IGNORE INTO server_settings (guild_id) VALUES (?)').run(guild.id);
     require('../lib/switches').save(client.db, guild.id, 'automod_enabled', en);
+    if (en) levels.start(client.db, guild);   // the first time: the level that fits the server
     client.settings.delete(guild.id);
     await syncRules(guild, en ? 'create' : 'delete', client.getServerSettings(guild.id));
-    return { ok: true };
+    return { ok: true, level: client.getServerSettings(guild.id)?.automodLevel };
 }
 
 
@@ -1443,8 +1291,8 @@ async function handleAppealButton(interaction, client) {
         const k = key(vote.userId, vote.guildId);
         const entry = history.get(k);
         if (entry && entry.warns > 0) { entry.warns = Math.max(0, entry.warns - 1); history.set(k, entry); }
-        // An approved appeal removes the latest strike for good
-        try { client.db.prepare("UPDATE warnings SET active = 0 WHERE id = (SELECT id FROM warnings WHERE guild_id = ? AND user_id = ? AND id LIKE 'AM-%' AND active = 1 ORDER BY created_at DESC LIMIT 1)").run(String(vote.guildId), String(vote.userId)); } catch (e) { console.log(`[AUTOMOD] appeal: could not clear the strike: ${e.message}`); }
+        // An approved appeal removes the strike it is about for good (the latest one when ARCHON no longer knows which)
+        try { client.db.prepare("UPDATE warnings SET active = 0 WHERE id = COALESCE(?, (SELECT id FROM warnings WHERE guild_id = ? AND user_id = ? AND id LIKE 'AM-%' AND active = 1 ORDER BY created_at DESC LIMIT 1))").run(vote.strike || null, String(vote.guildId), String(vote.userId)); } catch (e) { console.log(`[AUTOMOD] appeal: could not clear the strike: ${e.message}`); }
 
         if (guild) {
             try {
@@ -1466,7 +1314,7 @@ async function handleAppealButton(interaction, client) {
 
         if (targetUser) {
             const _tU = (k, v) => require('../lib/i18n').t('automod.' + k, _L, v);
-            const lifted = banLifted ? _tU('appeal_approvedBanLifted', { server: guild?.name || '' }) : timeoutLifted ? _tU('appeal_approvedTimeoutLifted') : _tU('appeal_approvedTimeoutExpired');
+            const lifted = banLifted ? _tU('appeal_approvedBanLifted', { server: guild?.name || '' }) : timeoutLifted ? _tU('appeal_approvedTimeoutLifted') : vote.action === 'warn' ? '' : _tU('appeal_approvedTimeoutExpired');
             await targetUser.send(toV2({ embeds: [new EmbedBuilder()
                 .setColor(C.GREEN)
                 .setTitle(`${_E.verified || em('ic_ok', '✅')} ${_tU('appeal_approvedTitle')}`)
@@ -1550,223 +1398,101 @@ function formatPendingAppeals(guildId) {
 
 
 
-// ═══════════════════════════════════════════════════════
-//  ADMIN CARDS (V2) — Domains / Channels / Log / Raid
-// ═══════════════════════════════════════════════════════
-function _adminLang(client, guild) { return require('../lib/botPerms').langOf({ guild, client }); }
-function _adminT(client, guild, k, v) { return require('../lib/i18n').t('automod.' + k, _adminLang(client, guild), v); }
-
-function buildDomainsCard(client, guild, ss) {
-    const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
-    const _T = (k, v) => _adminT(client, guild, k, v);
-    const list = parseDomainWhitelist(ss?.autoModDomains);
-    const customList = list.length > 0 ? list.join(', ') : _T('admin_domainsCustomNone');
-    const row1 = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('automod_domains_add').setLabel(_T('admin_btnAdd')).setEmoji(iconObj('ic_add', null, '➕')).setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('automod_domains_remove').setLabel(_T('admin_btnRemove')).setEmoji(iconObj('ic_remove', null, '➖')).setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('automod_domains_reset').setLabel(_T('admin_btnReset')).setEmoji(icon('refresh')).setStyle(ButtonStyle.Danger),
-    );
-    const row2 = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('automod_status_back').setLabel(_T('admin_btnBack')).setEmoji(iconObj('ic_back', null, '↩️')).setStyle(ButtonStyle.Secondary),
-    );
-    const view = v2card(0x2ecc71, [
-        { text: `## ${ui.em('globe', '🌐')} ${_T('admin_domainsTitle')}\n*${_T('card_domainsSub')}*` },
-        { rule: true },
-        { text: `**${_T('admin_domainsDefaultLabel')}**\n${[...DEFAULT_DOMAIN_WHITELIST].slice(0, 12).join(', ')}, …\n\n**${_T('admin_domainsCustomLabel')}**\n${customList}` },
-        { rule: true },
-        { text: `-# ${_T('admin_domainsHint')}` },
-        { row: row1 },
-        { row: row2 },
-    ]);
-    return { ...view, flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
+// ═══ What the cards' buttons, menus and forms do (lib/automod-card.js) ═══
+// Each one checks the person first: a card can be on everyone's screen, or outlive the right to use it.
+const _deny = (ix) => require('../lib/access').deny(ix.member, 'automod', require('../lib/botPerms').langOf(ix));
+const _refuse = (ix, why) => ix.reply({ content: why, flags: 64, allowedMentions: { parse: [] } });
+const _adminT = (client, guild, k, v) => require('../lib/i18n').t('automod.' + k, require('../lib/botPerms').langOf({ guild, client }), v);
+// Answers at once, does the work, then shows the page again as it is now
+async function _redraw(ix, client, page, work) {
+    await ix.deferUpdate().catch(() => {});
+    if (work) await work();
+    return ix.editReply(await statusView(client, ix.guild, page));
 }
 
-function buildRaidCard(client, guild, db) {
-    const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+async function handleStatusButton(interaction, client) {
+    const no = _deny(interaction); if (no) return _refuse(interaction, no);
+    const id = interaction.customId.replace('automod_status_', ''), guild = interaction.guild;
     const _T = (k, v) => _adminT(client, guild, k, v);
-    const s = db.prepare('SELECT raid_enabled, raid_threshold, raid_window, raid_min_age_days FROM server_settings WHERE guild_id = ?').get(guild.id) || {};
-    const enabled = !!s.raid_enabled;
-    const row1 = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('automod_raid_enable').setLabel(_T('admin_btnEnable')).setEmoji(icon('ok')).setStyle(ButtonStyle.Success).setDisabled(enabled),
-        new ButtonBuilder().setCustomId('automod_raid_disable').setLabel(_T('admin_btnDisable')).setEmoji(icon('no')).setStyle(ButtonStyle.Danger).setDisabled(!enabled),
-    );
-    const row2 = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('automod_raid_threshold').setLabel(_T('admin_btnThreshold')).setEmoji(iconObj('ic_settings', null, '⚙️')).setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('automod_raid_minage').setLabel(_T('admin_btnMinAge')).setEmoji(iconObj('ic_minage', null, '👶')).setStyle(ButtonStyle.Primary),
-    );
-    const row3 = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('automod_status_back').setLabel(_T('admin_btnBack')).setEmoji(iconObj('ic_back', null, '↩️')).setStyle(ButtonStyle.Secondary),
-    );
-    const view = v2card(enabled ? 0x2ecc71 : 0x95a5a6, [
-        { text: `## ${ui.em('eagle', '🛡️')} ${_T('admin_raidTitle')}\n*${_T('card_raidSub')}*` },
-        { rule: true },
-        { text: `**${_T('admin_raidStatusLabel')}** · ${enabled ? _T('admin_raidEnabled') : _T('admin_raidDisabled')}\n**${_T('admin_raidTriggerLabel')}** · ${s.raid_threshold || 5} joins / ${s.raid_window || 30}s\n**${_T('admin_raidMinAgeLabel')}** · ${s.raid_min_age_days ? _T('admin_raidDays', { n: s.raid_min_age_days }) : _T('admin_raidMinAgeDisabled')}` },
-        { rule: true },
-        { row: row1 },
-        { row: row2 },
-        { row: row3 },
-    ]);
-    return { ...view, flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
+    // raid, domains, channels and log are on cards from before the levels
+    const page = { rules: 'rules', raid: 'rules', except: 'except', domains: 'except', back: 'main', channels: 'main', log: 'main' }[id];
+    if (page) return _redraw(interaction, client, page);
+    if (id === 'limits') return interaction.showModal(require('../lib/automod-card').limitsForm(client, guild, client.getServerSettings(guild.id)));
+    if (id === 'enable' || id === 'disable') {
+        let r = {};
+        await _redraw(interaction, client, 'main', async () => { r = await setEnabled(client, guild, id === 'enable'); });
+        if (r.missing) await interaction.followUp({ content: _T('admin_enableMissing', { list: r.missing.map((p) => '`' + p + '`').join(', ') }), flags: 64 }).catch(() => {});
+        return true;
+    }
+    if (id !== 'appeals') return false;
+    const pending = formatPendingAppeals(guild.id);
+    const items = [{ text: `## ${ui.em('mod_sign', '📬')} ${_T('admin_appealsHeader', { n: pending.length })}\n-# ${_T('card_appealsSub')}` }, { rule: true }];
+    if (!pending.length) items.push({ text: `-# ${_T('admin_appealsEmpty')}` });
+    for (const a of pending.slice(0, 8)) {
+        const when = a.lastViolationTime ? `<t:${Math.floor(a.lastViolationTime / 1000)}:R> · ` : '';
+        items.push({ text: `**${a.userTag}** · ${ruleName({ type: a.violationType || '—' }, _T)}\n-# ${when}${a.reason?.substring(0, 90) || '—'}` });
+    }
+    items.push({ rule: true }, { row: new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('automod_status_back').setLabel(_T('admin_btnBack')).setEmoji(icon('page_prev')).setStyle(ButtonStyle.Secondary)) });
+    return interaction.update({ ...v2card(null, items), flags: (1 << 15) | 64 });
 }
 
 async function handleAdminButton(interaction, client) {
-    { const _no = require('../lib/access').deny(interaction.member, 'automod', require('../lib/botPerms').langOf(interaction)); if (_no) return interaction.reply({ content: _no, flags: 64, allowedMentions: { parse: [] } }); }
-    const id = interaction.customId;
-    const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, ChannelSelectMenuBuilder, ChannelType } = require('discord.js');
+    const no = _deny(interaction); if (no) return _refuse(interaction, no);
+    const id = interaction.customId, gid = interaction.guild.id;
     const _T = (k, v) => _adminT(client, interaction.guild, k, v);
-    const ss = client.getServerSettings(interaction.guild.id);
-
-    // ── Domains ──
-    if (id === 'automod_domains_add') {
-        return interaction.showModal(new ModalBuilder().setCustomId('automod_modal_domains_add').setTitle(_T('admin_domainsModalAddTitle')).addComponents(
-            new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('domain').setLabel(_T('admin_domainsModalAddLabel')).setPlaceholder(_T('admin_domainsModalAddHint')).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(80))));
+    if (id === 'automod_domains_add' || id === 'automod_domains_remove') {
+        const { ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
+        const k = id === 'automod_domains_add' ? 'admin_domainsModalAdd' : 'admin_domainsModalRemove';
+        return interaction.showModal(new ModalBuilder().setCustomId(id.replace('automod_', 'automod_modal_')).setTitle(_T(`${k}Title`)).addComponents(
+            new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('domain').setLabel(_T(`${k}Label`)).setPlaceholder(_T(`${k}Hint`)).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(80))));
     }
-    if (id === 'automod_domains_remove') {
-        return interaction.showModal(new ModalBuilder().setCustomId('automod_modal_domains_remove').setTitle(_T('admin_domainsModalRemoveTitle')).addComponents(
-            new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('domain').setLabel(_T('admin_domainsModalRemoveLabel')).setPlaceholder(_T('admin_domainsModalRemoveHint')).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(80))));
-    }
-    if (id === 'automod_domains_reset') {
-        client.updateServerSetting(interaction.guild.id, 'automoddomains', null);
-        client.settings.delete(interaction.guild.id);
-        return interaction.update(buildDomainsCard(client, interaction.guild, client.getServerSettings(interaction.guild.id)));
-    }
-
-    // Channels and log are menus on the card now: an old card's buttons just open the new card
-    if (id.startsWith('automod_channels_') || id.startsWith('automod_log_')) {
-        await interaction.deferUpdate().catch(() => {});
-        return interaction.editReply(await statusView(client, interaction.guild));
-    }
-
-    // ── Raid ──
     if (id === 'automod_raid_enable' || id === 'automod_raid_disable') {
-        require('../lib/switches').save(client.db, interaction.guild.id, 'raid_enabled', id === 'automod_raid_enable');
-        return interaction.update(buildRaidCard(client, interaction.guild, client.db));
+        return _redraw(interaction, client, 'main', () => require('../lib/switches').save(client.db, gid, 'raid_enabled', id === 'automod_raid_enable'));
     }
-    if (id === 'automod_raid_threshold') {
-        return interaction.showModal(new ModalBuilder().setCustomId('automod_modal_raid_threshold').setTitle(_T('admin_raidModalThresholdTitle')).addComponents(
-            new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('value').setLabel(_T('admin_raidModalThresholdLabel')).setPlaceholder(_T('admin_raidModalThresholdHint')).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(3))));
-    }
-    if (id === 'automod_raid_minage') {
-        return interaction.showModal(new ModalBuilder().setCustomId('automod_modal_raid_minage').setTitle(_T('admin_raidModalMinAgeTitle')).addComponents(
-            new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('value').setLabel(_T('admin_raidModalMinAgeLabel')).setPlaceholder(_T('admin_raidModalMinAgeHint')).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(3))));
-    }
-    return false;
+    // anything else is a button from a card before the levels: show where that setting is now
+    return _redraw(interaction, client, id.startsWith('automod_raid_') ? 'rules' : 'except');
 }
 
 async function handleAdminModal(interaction, client) {
-    { const _no = require('../lib/access').deny(interaction.member, 'automod', require('../lib/botPerms').langOf(interaction)); if (_no) return interaction.reply({ content: _no, flags: 64, allowedMentions: { parse: [] } }); }
-    const id = interaction.customId;
-    const _T = (k, v) => _adminT(client, interaction.guild, k, v);
+    const no = _deny(interaction); if (no) return _refuse(interaction, no);
+    const id = interaction.customId, guild = interaction.guild;
+    const _T = (k, v) => _adminT(client, guild, k, v);
     const raw = (k) => String(interaction.fields.getTextInputValue(k) || '').trim();
 
-    if (id === 'automod_modal_domains_add' || id === 'automod_modal_domains_remove') {
-        const domain = raw('domain').toLowerCase().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-        if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain)) {
-            return interaction.reply({ content: _T('admin_domainsInvalid'), flags: 64 });
-        }
-        const ss = client.getServerSettings(interaction.guild.id);
-        const list = parseDomainWhitelist(ss?.autoModDomains);
-        if (id === 'automod_modal_domains_add') {
-            if (list.includes(domain)) return interaction.reply({ content: _T('admin_domainsAlready', { domain }), flags: 64 });
-            const nw = ss?.autoModDomains ? `${ss.autoModDomains},${domain}` : domain;
-            client.updateServerSetting(interaction.guild.id, 'automoddomains', nw);
-        } else {
-            if (!list.includes(domain)) return interaction.reply({ content: _T('admin_domainsNotFound', { domain }), flags: 64 });
-            const nw = list.filter(d => d !== domain).join(',');
-            client.updateServerSetting(interaction.guild.id, 'automoddomains', nw || null);
-        }
-        client.settings.delete(interaction.guild.id);
-        await interaction.update(buildDomainsCard(client, interaction.guild, client.getServerSettings(interaction.guild.id)));
-        return interaction.followUp({ content: id === 'automod_modal_domains_add' ? _T('admin_domainsAdded', { domain }) : _T('admin_domainsRemoved', { domain }), flags: 64 });
+    if (id === 'automod_modal_limits') {
+        return _redraw(interaction, client, 'rules', () => {
+            require('../lib/automod-card').saveLimits(client.db, guild, raw);
+            require('../lib/native-automod').schedule(client, guild.id);   // Discord's own mention limit follows
+        });
     }
-
-    if (id === 'automod_modal_raid_threshold' || id === 'automod_modal_raid_minage') {
-        const n = parseInt(raw('value'), 10);
-        if (!Number.isFinite(n) || n < 0 || n > 999) return interaction.reply({ content: em('ic_off', '❌') + ' 0–999', flags: 64 });
-        if (id === 'automod_modal_raid_threshold') {
-            client.db.prepare('UPDATE server_settings SET raid_threshold = ? WHERE guild_id = ?').run(n, interaction.guild.id);
-        } else {
-            client.db.prepare('UPDATE server_settings SET raid_min_age_days = ? WHERE guild_id = ?').run(n, interaction.guild.id);
-        }
-        await interaction.update(buildRaidCard(client, interaction.guild, client.db));
-        return interaction.followUp({ content: id === 'automod_modal_raid_threshold' ? _T('admin_raidThresholdSet', { n }) : _T('admin_raidMinAgeSet', { n }), flags: 64 });
-    }
-    return false;
+    if (id !== 'automod_modal_domains_add' && id !== 'automod_modal_domains_remove') return _redraw(interaction, client, 'main');
+    const add = id === 'automod_modal_domains_add';
+    const domain = raw('domain').toLowerCase().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain)) return interaction.reply({ content: _T('admin_domainsInvalid'), flags: 64 });
+    const list = parseDomainWhitelist(client.getServerSettings(guild.id)?.autoModDomains);
+    if (add === list.includes(domain)) return interaction.reply({ content: _T(add ? 'admin_domainsAlready' : 'admin_domainsNotFound', { domain }), flags: 64 });
+    return _redraw(interaction, client, 'except', () => client.updateServerSetting(guild.id, 'automoddomains', (add ? [...list, domain] : list.filter((d) => d !== domain)).join(',') || null));
 }
 
 async function handleAdminSelect(interaction, client) {
-    { const _no = require('../lib/access').deny(interaction.member, 'automod', require('../lib/botPerms').langOf(interaction)); if (_no) return interaction.reply({ content: _no, flags: 64, allowedMentions: { parse: [] } }); }
-    const id = interaction.customId;
-    const gid = interaction.guild.id;
-    const values = interaction.values || [];
-    const KEYS = { automod_select_logch: 'automodlog', automod_select_exempt: 'automodwhitelist', automod_select_ignore: 'automodchannels' };
-    await interaction.deferUpdate().catch(() => {});
-    // An empty choice clears the setting (no log channel, no exempt role, no ignored channel).
-    // The card's menus set the whole list; Discord's own rules follow by themselves (lib/native-automod.schedule).
-    if (KEYS[id]) client.updateServerSetting(gid, KEYS[id], values.length ? values.join(',') : null);
-    // anything else is a menu from an older card: show the new one
-    return interaction.editReply(await statusView(client, interaction.guild));
-}
-
-// ═══════════════════════════════════════════════════════
-//  STATUS BUTTONS — Manage domains / View appeals
-// ═══════════════════════════════════════════════════════
-async function handleStatusButton(interaction, client) {
-    { const _no = require('../lib/access').deny(interaction.member, 'automod', require('../lib/botPerms').langOf(interaction)); if (_no) return interaction.reply({ content: _no, flags: 64, allowedMentions: { parse: [] } }); }
-    const id = interaction.customId;
-    const STATUS_IDS = ['automod_status_domains', 'automod_status_channels', 'automod_status_log', 'automod_status_raid', 'automod_status_appeals', 'automod_status_back', 'automod_status_enable', 'automod_status_disable'];
-    if (!STATUS_IDS.includes(id)) return false;
-
-    const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
-    const ss = client.getServerSettings(interaction.guild.id);
-    const _L = require('../lib/botPerms').langOf({ guild: interaction.guild, client });
-    const _T = (k, v) => require('../lib/i18n').t('automod.' + k, _L, v);
-
-    const backBtn = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('automod_status_back').setLabel(_T('admin_domainsBack')).setEmoji(iconObj('ic_back', null, '↩️')).setStyle(ButtonStyle.Secondary)
-    );
-
-    // Turn on / off from the card; the card redraws itself
-    if (id === 'automod_status_enable' || id === 'automod_status_disable') {
-        await interaction.deferUpdate().catch(() => {});
-        const r = await setEnabled(client, interaction.guild, id === 'automod_status_enable');
-        if (r.missing) await interaction.followUp({ content: _T('admin_enableMissing', { list: r.missing.map((p) => '`' + p + '`').join(', ') }), flags: 64 }).catch(() => {});
-        return interaction.editReply(await statusView(client, interaction.guild));
+    const no = _deny(interaction); if (no) return _refuse(interaction, no);
+    const id = interaction.customId.replace('automod_select_', ''), values = interaction.values || [], guild = interaction.guild;
+    // An empty choice clears the setting (no exempt role, no ignored channel). Discord's own rules follow by themselves
+    const key = { logch: 'automodlog', logmain: 'automodlog', exempt: 'automodwhitelist', ignore: 'automodchannels' }[id];
+    if (key) return _redraw(interaction, client, id === 'logmain' ? 'main' : 'except', () => client.updateServerSetting(guild.id, key, values.length ? values.join(',') : null));
+    if (!client.getServerSettings(guild.id)?.autoModEnabled) return _redraw(interaction, client, 'main');   // turned off since this card was drawn
+    if (id === 'level' && levels.LEVELS[values[0]]) {
+        return _redraw(interaction, client, 'main', () => { levels.setLevel(client.db, guild.id, values[0]); return syncRules(guild, 'create'); });
     }
-
-    // Back, and the old Channels / Log buttons (now menus on the card)
-    if (id === 'automod_status_back' || id === 'automod_status_channels' || id === 'automod_status_log') {
-        await interaction.deferUpdate().catch(() => {});
-        return interaction.editReply(await statusView(client, interaction.guild));
+    if (id === 'rules' && values.length) {
+        return _redraw(interaction, client, 'rules', () => {
+            // the AI rule only shows with Premium: without it, it stays as it was
+            const ai = require('./premium.js').isPremium(client.db, guild.id) ? [] : (client.getServerSettings(guild.id)?.automodRules || []).filter((r) => r === 'ai');
+            levels.setRules(client.db, guild.id, [...values, ...ai]);
+            return syncRules(guild, 'create');
+        });
     }
-
-    if (id === 'automod_status_domains') {
-        return interaction.update(buildDomainsCard(client, interaction.guild, ss));
-    }
-
-    if (id === 'automod_status_raid') {
-        return interaction.update(buildRaidCard(client, interaction.guild, client.db));
-    }
-
-    if (id === 'automod_status_appeals') {
-        const pending = formatPendingAppeals(interaction.guild.id);
-        const items = [
-            { text: `## ${ui.em('mod_sign', '⚖️')} ${_T('admin_appealsHeader', { n: pending.length })}\n*${_T('card_appealsSub')}*` },
-            { rule: true },
-        ];
-        if (pending.length === 0) {
-            items.push({ text: `-# ${_T('admin_appealsEmpty')}` });
-        } else {
-            for (const a of pending.slice(0, 8)) {
-                const when = a.lastViolationTime ? `<t:${Math.floor(a.lastViolationTime / 1000)}:R>` : null;
-                items.push({ text: `**${a.userTag}** · ${a.violationType || '—'}\n${when ? `-# ${when} · ` : '-# '}${a.reason?.substring(0, 90) || '—'}` });
-            }
-        }
-        items.push({ rule: true }, { row: backBtn });
-        const view = v2card(0x2ecc71, items);
-        return interaction.update({ ...view, flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral });
-    }
-    return false;
+    return _redraw(interaction, client, 'main');
 }
 
 module.exports = {
@@ -1989,5 +1715,6 @@ function startDigest(client, db) {
 }
 module.exports.startDigest = startDigest;
 module.exports.syncRules = syncRules;
+module.exports.scamBlocked = scamBlocked;   // lib/native-automod.js
 module.exports.setEnabled = setEnabled;   // lib/express-setup.js turns AutoMod on the same way as /automod enable
 module.exports.DEFAULT_DOMAIN_WHITELIST = DEFAULT_DOMAIN_WHITELIST;   // lib/native-automod.js: the same sites stay allowed on Discord's side

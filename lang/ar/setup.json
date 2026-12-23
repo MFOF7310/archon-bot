@@ -183,7 +183,7 @@
     "express_welcomeCreated": "قناة جديدة للقراءة فقط لبطاقات الترحيب: {channel}",
     "express_goodbye": "بطاقة الوداع: {channel}",
     "express_levelup": "رسائل المستوى: {channel}",
-    "express_automod": "تم تفعيل AutoMod بقواعده الافتراضية",
+    "express_automod": "تم تفعيل AutoMod بمستوى {level} (يمكن تغييره عبر /automod)",
     "express_raid": "تم تفعيل درع الغارات (ينبهك؛ والإجراءات الأقوى في لوحة التحكم)",
     "express_nothing": "لا شيء لإكماله: الأساسيات مضبوطة مسبقًا.",
     "express_missing": "ينقص ARCHON صلاحية لإكمال الباقي: {perms}. امنحها لدوره ثم اضغط مجددًا.",

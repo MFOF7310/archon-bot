@@ -183,7 +183,7 @@
     "express_welcomeCreated": "新建只读的欢迎频道：{channel}",
     "express_goodbye": "告别卡片：{channel}",
     "express_levelup": "升级消息：{channel}",
-    "express_automod": "自动审核已开启，使用默认规则",
+    "express_automod": "AutoMod 已开启，级别：{level}（可用 /automod 更改）",
     "express_raid": "防突袭保护已开启（会提醒你；更强的处理方式在控制台中设置）",
     "express_nothing": "无需补充：基础设置已经完成。",
     "express_missing": "ARCHON 缺少完成其余设置的权限：{perms}。请把权限给 ARCHON 的身份组，然后再点一次。",

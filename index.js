@@ -890,6 +890,16 @@ try {
     db.prepare('ALTER TABLE server_settings ADD COLUMN log_msgs_asked INTEGER').run();
 } catch (_) { /* already there */ }
 for (const c of ['log_events', 'log_ignore']) { try { db.prepare(`ALTER TABLE server_settings ADD COLUMN ${c} TEXT`).run(); } catch (_) {} }
+// AutoMod's levels (lib/automod-levels.js). On the boot that creates the columns, a server already using AutoMod keeps its
+// own rules, and its first fault becomes a warning. The emoji rule is left out: a miscount kept it from ever catching much.
+try {
+    db.transaction(() => {
+        db.prepare('ALTER TABLE server_settings ADD COLUMN automod_level TEXT').run();
+        db.prepare('ALTER TABLE server_settings ADD COLUMN automod_rules TEXT').run();
+        const kept = db.prepare("UPDATE server_settings SET automod_level = 'community', automod_rules = 'scam,flood,mentions,ai,hate,swear,caps' WHERE automod_enabled = 1").run().changes;
+        console.log(`${green}[MIGRATION]${reset} AutoMod levels: ${kept} server(s) keep their own rules`);
+    })();
+} catch (e) { if (!/duplicate column/i.test(e.message)) console.log(`${red}[MIGRATION]${reset} AutoMod levels: ${e.message}`); }
 let sweepMsgLogs = false;
 try { db.prepare('ALTER TABLE server_settings ADD COLUMN log_msgs_cleared INTEGER').run(); sweepMsgLogs = true; } catch (_) { /* swept already */ }
 if (sweepMsgLogs) {
@@ -2093,6 +2103,8 @@ client.once(Events.ClientReady, async () => {
     setInterval(() => { require('./lib/dodo-subscription').retryPending(db).catch((e) => console.error('[DODO] retry sweep:', e.message)); }, 5 * 60 * 1000).unref?.();
     // Raid mode: pick up a raid that was active when the bot stopped
     Promise.resolve(require('./plugins/automod.js').resumeRaids?.(client, db)).catch((e) => console.error('[RAID] resume failed:', e.message));
+    // Discord's own AutoMod rules: brought up to date once, when what ARCHON writes there has changed
+    setTimeout(() => { require('./lib/native-automod').refresh(client).catch((e) => console.error('[AUTOMOD NATIVE] refresh:', e.message)); }, 75000).unref?.();
     // AutoMod: one summary a day for each server owner (21:00 Bamako time)
     try { require('./plugins/automod.js').startDigest?.(client, db); } catch (e) { console.error('[AUTOMOD] digest start failed:', e.message); }
     // The dashboard's "create ticket channels" button used to put custom-emoji codes in channel names, which Discord
@@ -3832,7 +3844,7 @@ const isTicketComponent = (interaction.isButton() && interaction.customId.starts
 // ║  🦅 GUILD CREATE — OWNER WELCOME SYSTEM                            ║
 // ║  Sends professional onboarding DM when ARCHON joins a new server   ║
 // ╚══════════════════════════════════════════════════════════════════════╝
-// Discord's own AutoMod blocked a message with one of ARCHON's rules: it counts as an AutoMod strike (lib/native-automod.js)
+// Discord's own AutoMod blocked a message with one of ARCHON's rules: it goes to the logs, and a scam is punished (lib/native-automod.js)
 safeOn(Events.AutoModerationActionExecution, (execution) => require('./lib/native-automod').onExecution(execution, client));
 
 safeOn(Events.GuildCreate, async (guild) => {

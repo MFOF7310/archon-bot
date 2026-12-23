@@ -310,6 +310,7 @@ confirm.define('setup.reset', {
         await ix.deferUpdate();
         await ix.followUp({ content: T(lang, 'check.reset_copy'), files: [exportFile(client, guild)], flags: 1 << 6 });
         client.db.prepare('DELETE FROM server_settings WHERE guild_id = ?').run(guild.id);
+        require('../lib/native-automod').remove(guild).catch(() => {});   // the rules ARCHON wrote in Discord's own AutoMod go too
         try { client.db.prepare('DELETE FROM server_command_settings WHERE guild_id = ?').run(guild.id); } catch { /* no table */ }
         try { client.settings?.delete?.(guild.id); client.invalidateGuildCache?.(guild.id); } catch { /* reloads on next read */ }
         return { payload: back(`${icon('ok', guild)} ${T(lang, 'check.reset_done')}`) };
@@ -565,7 +566,7 @@ module.exports = {
             const opts = action === 'xlogs' ? { logs: pick } : action === 'xwel' ? { welcome: pick } : {};
             let r = { done: [], missing: [] };
             try { r = await require('../lib/express-setup').run(client, guild, opts); } catch (e) { console.error('[SETUP] express:', e.message); }
-            const lines = r.done.map((d) => `${icon('ok', guild)} ${C(`express_${d.key}`, d.vars || {})}`);
+            const lines = r.done.map((d) => `${icon('ok', guild)} ${C(`express_${d.key}`, d.vars?.level ? { level: i18n.t(`automod_cards.${d.vars.level}`, lang) } : d.vars || {})}`);
             for (const w of r.warn || []) lines.push(`${icon('warn', guild)} ${w.why ? C('fix_failed', { ...w.vars, why: C(`fix_why_${w.why}`) }) : w.key === 'logsPublic' ? T(lang, 'logPublic') : C(`express_${w.key}`, w.vars || {})}`);
             const perm = canPost.localize([canPost.PERMS.view[0]], lang)[0];   // named as /postcheck names it: what the admin reads in Discord
             const asks = (r.asks || []).flatMap((a) => [{ text: `${icon('warn', guild)} ${C(askKey(a), { channel: `<#${a.channel}>`, perm })}` }, ...askRows(lang, guild, sid, a).map((row) => ({ row }))]);
