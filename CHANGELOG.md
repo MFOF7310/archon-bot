@@ -4,6 +4,27 @@ What changed in ARCHON CG-223, in plain language. These are the same notes `/cha
 (in English, French, Chinese and Arabic). This file is generated from `config/changelog.json`: edit that file,
 then run `node scripts/changelog-md.js`.
 
+## 3.5.0 · 2026-11-29
+
+_ARCHON AI, free captcha and smarter tickets_
+
+**New**
+- Lydia is now ARCHON AI: /archon replaces /lydia.
+- Captcha verification and raid protection are now free for every server.
+- Tickets: ARCHON AI can answer first, right away or after 2, 5 or 10 minutes without staff (Premium, with a free trial), and the member gets the transcript.
+- Appeals: a member sanctioned by ARCHON can appeal from their DMs.
+- Server log: deleted and edited messages, and bans or kicks done outside ARCHON.
+
+**Improved**
+- /setup asks only what's missing and can restore a copy of your settings.
+- /ban is simpler, /unban finds the person by name, and /warn fits on one record card.
+- Vote leaderboard (this month or all time), and vote rewards show in /credit balance.
+- /anime and /tts are gone: almost nobody used them.
+
+**Fixed**
+- /claim, /mute, /ban and /slowmode no longer show "The application did not respond".
+- Games no longer give XP where levels are turned off.
+
 ## 3.4.0 · 2026-11-19
 
 _Archon AI everywhere: in your DMs and on any message_
@@ -13,7 +34,7 @@ _Archon AI everywhere: in your DMs and on any message_
 - Add ARCHON to your account: /avatar, /lyrics, /translate, /define, /anime, /meme, /slap and more work in your DMs and in any server.
 - New /rules: a panel that updates itself, a Translate button, an optional accept role, and icons in your rules. Archon can sum up the rules when asked.
 - /global: your balance across servers and sending credits from one server to another (5 % fee).
-- The raid shield can act on its own: time out, kick or ban new arrivals during a raid (dashboard, Premium).
+- The raid shield can act on its own: time out, kick or ban new arrivals during a raid (dashboard; free for every server since 3.5.0).
 
 **Improved**
 - Fresh cards for /image, /lyrics, /quote, /use, /define, /calc, /youtube, /qr, /url, /contact, /autoreply, .pin and the server info commands. Their buttons no longer stop working after a minute.

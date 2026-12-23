@@ -1,0 +1,44 @@
+# Pushing a tag like v3.6.0 creates its page in the Releases tab. Nothing is deployed here: that stays webhook.js's job.
+# A page that already exists is never changed.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "A tag already pushed that has no page yet, like v3.6.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Publish the release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::$TAG already has its page: nothing was changed."
+            exit 0
+          fi
+          node scripts/release-notes.js "$TAG" > "$RUNNER_TEMP/page.md"
+          tail -n +3 "$RUNNER_TEMP/page.md" > "$RUNNER_TEMP/notes.md"
+          EXTRA=()
+          if [[ "$TAG" == *-* ]]; then EXTRA+=(--prerelease); fi
+          gh release create "$TAG" --verify-tag --title "$(head -n 1 "$RUNNER_TEMP/page.md")" --notes-file "$RUNNER_TEMP/notes.md" "${EXTRA[@]}"
