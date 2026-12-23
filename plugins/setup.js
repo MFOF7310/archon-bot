@@ -220,7 +220,7 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
     let left = STEPS.length;
     try { left = missingSteps(client, guild).length; } catch { /* ask everything */ }
     const hint = left === STEPS.length ? C('wizardHint', { total: STEPS.length, start: T(lang, 'start') })
-        : left ? C('wizardHintLeft', { n: left, start: T(lang, 'start') })
+        : left ? C(left === 1 ? 'wizardHintLeftOne' : 'wizardHintLeft', { n: left, start: T(lang, 'start') })
         : C('wizardAllSet', { total: STEPS.length, redo: T(lang, 'redo') });
     items.push({ rule: true }, { text: hint });
     items.push({ row: new ActionRowBuilder().addComponents(

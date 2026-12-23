@@ -154,6 +154,9 @@
   "sumChannelsOk": "Les {n} salons fonctionnent",
   "sumPermsOk": "Les {n} permissions sont en place",
   "sumRolesOk": "Les {n} rôles sont en place",
+  "sumChannelsOkOne": "Le salon fonctionne",
+  "sumPermsOkOne": "La permission est en place",
+  "sumRolesOkOne": "Le rôle est en place",
   "fixChannels": "Change un salon avec {cmd}",
   "fixRoles": "Choisis un autre rôle avec {cmd}",
   "roleUnset": "pas défini, alors que le reste de la série l'est"

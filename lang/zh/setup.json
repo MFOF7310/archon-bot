@@ -106,6 +106,7 @@
     "levelAllDone": "全部 {n} 项已就绪",
     "alsoDone": "已就绪：{list}",
     "wizardHintLeft": "**还剩 {n} 个问题**：{start} 只会问这些。",
+    "wizardHintLeftOne": "**还剩 1 个问题**：{start} 只会问这个。",
     "wizardAllSet": "向导的 {total} 项基本设置都已完成。点 **{redo}** 可以修改。",
     "levelAllDoneOne": "已就绪",
     "restore_title": "恢复 {server} 的设置",

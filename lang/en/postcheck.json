@@ -154,6 +154,9 @@
   "sumChannelsOk": "All {n} channels work",
   "sumPermsOk": "All {n} permissions are in place",
   "sumRolesOk": "All {n} roles are in place",
+  "sumChannelsOkOne": "The channel works",
+  "sumPermsOkOne": "The permission is in place",
+  "sumRolesOkOne": "The role is in place",
   "fixChannels": "Change a channel with {cmd}",
   "fixRoles": "Pick another role with {cmd}",
   "roleUnset": "not set, while the rest of its series is"
