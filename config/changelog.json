@@ -20,7 +20,7 @@
         {
           "en": "AutoMod: pick one of three levels, Essential, Community or Strict. Servers already set up keep their rules.",
           "fr": "AutoMod : choisis un niveau parmi trois, Essentiel, Communauté ou Strict. Les serveurs déjà réglés gardent leurs règles.",
-          "zh": "AutoMod：基础、社区、严格， 三个级别任你选。已设置好的服务器保持原有规则。",
+          "zh": "AutoMod：基础、社区、严格，三个级别任你选。已设置好的服务器保持原有规则。",
           "ar": "AutoMod: اختر واحدًا من ثلاثة مستويات، أساسي أو مجتمع أو صارم. الخوادم المُعدّة سابقًا تحتفظ بقواعدها."
         },
         {
@@ -40,7 +40,7 @@
         {
           "en": "AutoMod is gentler: outside Strict, a first fault is only a warning. Scams are still timed out at once.",
           "fr": "AutoMod est moins sévère : hors du niveau Strict, la première faute n'est qu'un avertissement. Les arnaques restent sanctionnées tout de suite.",
-          "zh": "AutoMod 更宽容：除 严格 级别外，首次违规只会警告。诈骗仍会立即处罚。",
+          "zh": "AutoMod 更宽容：除“严格”级别外，首次违规只会警告。诈骗仍会立即处罚。",
           "ar": "AutoMod أكثر تسامحًا: خارج مستوى صارم، المخالفة الأولى مجرد تحذير. أما الاحتيال فيُعاقَب عليه فورًا."
         },
         {

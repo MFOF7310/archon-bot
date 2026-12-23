@@ -8,5 +8,6 @@
   "dashboard": "Dashboard",
   "support": "Support server",
   "posted": "ARCHON was just updated. Members can see this any time with /changelog.",
+  "pickChannel": "To get the next ones in a channel of your choice, pick it with /channels.",
   "none": "No release notes yet."
 }

@@ -8,5 +8,6 @@
   "dashboard": "控制面板",
   "support": "支持服务器",
   "posted": "ARCHON 刚刚更新。成员随时可以用 /changelog 查看。",
+  "pickChannel": "想在指定频道收到以后的更新？用 /channels 选择频道。",
   "none": "暂无更新说明。"
 }

@@ -6608,37 +6608,6 @@ apiApp.post('/api/vote', (req, res) => {
     }
 });
 
-// Broadcast endpoint
-apiApp.post("/api/broadcast", requireAdmin, (req, res) => {
-    const { message, target, guildIds } = req.body;
-    if (!message) return res.status(400).json({ error: "Message required" });
-    let count = 0;
-    const allGuilds = client.guilds.cache;
-
-    // Filter by specific guilds if needed
-    const targetGuilds = (target === "specific" && guildIds?.length)
-        ? new Map([...allGuilds].filter(([id]) => guildIds.includes(id)))
-        : allGuilds;
-
-    targetGuilds.forEach(async (guild) => {
-        try {
-            const channel = guild.systemChannel ||
-                guild.channels.cache.find(c => c.type === 0 && c.permissionsFor(guild.members.me)?.has("SendMessages"));
-            if (channel) {
-                const { EmbedBuilder } = require("discord.js");
-                const embed = new EmbedBuilder()
-                    .setColor(0x00f0ff)
-                    .setAuthor({ name: "// ARCHON BROADCAST //", iconURL: client.user.displayAvatarURL() })
-                    .setDescription(message)
-                    .setFooter({ text: `BAMAKO_223 🇲🇱 • Sent to ${targetGuilds.size} server${targetGuilds.size !== 1 ? "s" : ""}` })
-                    .setTimestamp();
-                await channel.send({ embeds: [embed] });
-                count++;
-            }
-        } catch(e) {}
-    });
-    setTimeout(() => res.json({ success: true, guildCount: count, total: targetGuilds.size }), 2000);
-});
 // ─── COMMANDS (par guild) ──────────────────────────────
 apiApp.get('/api/channels/:guildId', (req, res) => {
     const { guildId } = req.params;
