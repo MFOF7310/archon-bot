@@ -102,12 +102,41 @@ function suggestFor(guild, step) {
 // EXPRESS: the checklist items lib/express-setup.js can fill in one tap
 const EXPRESS = new Set(['modlog', 'rules', 'general', 'welcome', 'goodbye', 'levelup', 'automod', 'raid']);
 
+// The questions the express setup leaves to the admin (lib/express-setup.js, asks), worded for what ARCHON can do there
+function askKey(a) {
+    const key = a.key === 'logs' ? 'express_askLogs' : 'express_askWelcome';
+    if (!a.channel) return `${key}Unknown`;
+    if (a.reach === 'blocked') return `${key}Blocked`;
+    return a.reach === 'hidden' ? key + ({ first: 'Guide', again: 'Still' }[a.tried] || 'Hidden') : key;
+}
+function askRows(lang, guild, sid, a) {
+    const C = (k, v) => T(lang, `check.${k}`, v);
+    const act = a.key === 'logs' ? 'xlogs' : 'xwel';
+    const btn = (label, ...args) => new ButtonBuilder().setCustomId(cid(sid, act, ...args)).setLabel(label.slice(0, 80));
+    const ch = a.channel && guild.channels.cache.get(a.channel);
+    const outside = a.reach === 'hidden';   // ARCHON isn't in that channel yet
+    const btns = [];
+    if (ch) btns.push(outside && a.tried ? btn(C('express_useDone'), 'use', ch.id, 'again')
+        : btn(require('../lib/server-audit').nameKnown(ch) ? C('express_useLogs', { name: safeName(ch.name) }) : C('express_useStaff'), 'use', ch.id));
+    if (a.create) btns.push(btn(C(a.key === 'logs' ? 'express_newLogs' : 'express_newWelcome'), 'new'));
+    // the coloured button comes first and works right now: a channel ARCHON isn't in needs the admin's hand before it can
+    if (outside && !a.tried) btns.reverse();
+    const rows = btns.length ? [new ActionRowBuilder().addComponents(...btns.map((b, n) => b.setStyle(n ? ButtonStyle.Secondary : ButtonStyle.Primary)))] : [];
+    if (a.menu) rows.push(new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId(cid(sid, act, 'pick')).setPlaceholder(T(lang, 'placeholderChannel'))
+        .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1)));
+    return rows;
+}
+
 // more: the admin asked to see the rare buttons (a copy of the settings, and the reset). They stay off the first
 // screen — an owner opening /setup has something to set up, not to export or erase.
-function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub = false, note = null, noteRow = null, more = false) {
+function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub = false, note = null, asks = null, more = false) {
     const { card } = require('../lib/games/v2');
     const { progressBar } = require('../lib/games/ui');
     const C = (k, v) => T(lang, `check.${k}`, v);
+    // While ARCHON is asking, the one-tap button would only ask the same thing again and the rare buttons can wait.
+    // It also keeps the card under the 40 components Discord accepts: one more and it refuses the whole card.
+    const asking = !!asks?.length;
+    if (asking) more = false;
     let res = { items: [], doneCount: 0, total: 0, coreLeft: 0 };
     try { res = require('../lib/setup-checklist').compute(client, guild); } catch (e) { console.error('[SETUP] checklist:', e.message); }
     const cmd = (name) => { try { return require('../lib/cmd').slash(client, name, { guild }); } catch { return `/${name}`; } };
@@ -124,13 +153,13 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
     const items = [{ text: `-# ARCHON · ${T(lang, 'title')}\n## ${icon('ch_title', guild)} ${C('heading', { server: safeName(guild.name) })}\n${C('progress', { done: res.doneCount, total: res.total })}${res.coreLeft ? ` · ${C(res.coreLeft === 1 ? 'coreLeftOne' : 'coreLeft', { n: res.coreLeft })}` : ` · ${C('coreDone')}`}\n${progressBar(res.doneCount, res.total, 8)}` }];
     // what the express setup just did (or why it couldn't), right under the progress
     if (note) items.push({ rule: true }, { text: note });
-    for (const row of [].concat(noteRow || [])) items.push({ row });   // choices the express setup left to the admin
+    if (asking) items.push({ rule: true }, ...asks);   // the questions the express setup left to the admin, each above its own buttons
     // ── one clic: everything ARCHON can do by itself, in one block ──────────────────────────────
     // express: fill in the essentials that are missing (lib/express-setup.js)
     // access:  unblock ARCHON in a channel that is set but closed to it (lib/setup-fix.js); the permission
     //          names ARCHON and no role, so nothing changes for the members
     // One line each and the buttons side by side: an owner reads where the server stands before reading an offer.
-    const canExpress = res.items.some((it) => !it.done && EXPRESS.has(it.key) && it.problem !== 'off');
+    const canExpress = !asking && res.items.some((it) => !it.done && EXPRESS.has(it.key) && it.problem !== 'off');
     // 'private' is left out: Discord refuses every edit to a channel ARCHON can't see, so there is no button for it
     const blocked = res.items.filter((it) => it.problem === 'perm' && it.detail && it.feature);
     if (canExpress || blocked.length) {
@@ -495,31 +524,21 @@ module.exports = {
                 .catch((e) => console.error('[SETUP] fix card:', e.message));
         }
         // "Set up the essentials for me" (lib/express-setup.js): fills what's missing, then the checklist again with what it did.
-        // xlogs / xwel: the admin's answer when ARCHON asked where the logs or the welcome cards go (use that channel, or create one)
+        // xlogs / xwel: the admin's answer when ARCHON asked where the logs or the welcome cards go (use that channel, pick one, or create one)
         if ((action === 'express' || action === 'xlogs' || action === 'xwel') && idx === -1) {
             const C = (k, v) => T(lang, `check.${k}`, v);
             await i.deferUpdate().catch(() => {});
-            const pick = args[0] === 'use' ? { use: args[1] } : { create: true };
+            const pick = args[0] === 'use' ? { use: args[1], again: args[2] === 'again' } : args[0] === 'pick' ? { use: i.values?.[0] } : { create: true };
             const opts = action === 'xlogs' ? { logs: pick } : action === 'xwel' ? { welcome: pick } : {};
             let r = { done: [], missing: [] };
             try { r = await require('../lib/express-setup').run(client, guild, opts); } catch (e) { console.error('[SETUP] express:', e.message); }
             const lines = r.done.map((d) => `${icon('ok', guild)} ${C(`express_${d.key}`, d.vars || {})}`);
-            for (const w of r.warn || []) lines.push(`${icon('warn', guild)} ${C(`express_${w.key}`, w.vars || {})}`);
-            // what ARCHON left to the admin: one question and two buttons each (use the found channel, or create one)
-            const rows = [];
-            for (const a of r.asks || []) {
-                const name = safeName(guild.channels.cache.get(a.channel)?.name || '?');
-                const act = a.key === 'logs' ? 'xlogs' : 'xwel';
-                lines.push(`${icon('warn', guild)} ${C(a.key === 'logs' ? 'express_askLogs' : 'express_askWelcome', { channel: `<#${a.channel}>` })}`);
-                rows.push(new ActionRowBuilder().addComponents(
-                    new ButtonBuilder().setCustomId(cid(sid, act, 'use', a.channel)).setLabel(C('express_useLogs', { name }).slice(0, 80)).setStyle(ButtonStyle.Primary),
-                    new ButtonBuilder().setCustomId(cid(sid, act, 'new')).setLabel(C(a.key === 'logs' ? 'express_newLogs' : 'express_newWelcome').slice(0, 80)).setStyle(ButtonStyle.Secondary),
-                ));
-            }
-            if (!lines.length) lines.push(C('express_nothing'));
+            for (const w of r.warn || []) lines.push(`${icon('warn', guild)} ${w.why ? C('fix_failed', { ...w.vars, why: C(`fix_why_${w.why}`) }) : w.key === 'logsPublic' ? T(lang, 'logPublic') : C(`express_${w.key}`, w.vars || {})}`);
+            const asks = (r.asks || []).flatMap((a) => [{ text: `${icon('warn', guild)} ${C(askKey(a), { channel: `<#${a.channel}>` })}` }, ...askRows(lang, guild, sid, a).map((row) => ({ row }))]);
             if (r.missing.length) lines.push(`${icon('warn', guild)} ${C('express_missing', { perms: canPost.localize(r.missing, lang).join(', ') })}`);
-            if (!rows.length) lines.push(`-# ${C('express_next')}`);
-            return i.editReply(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, `### ${C('express_doneTitle')}\n${lines.join('\n')}`, rows, !!session.data.more)).catch((e) => console.error('[SETUP] express card:', e.message));
+            if (!lines.length && !asks.length) lines.push(C('express_nothing'));
+            if (!asks.length) lines.push(`-# ${C('express_next')}`);
+            return i.editReply(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, lines.length ? `### ${C('express_doneTitle')}\n${lines.join('\n')}` : null, asks, !!session.data.more)).catch((e) => console.error('[SETUP] express card:', e.message));
         }
         // "More": the same card with the rare buttons shown. Kept in the session so every later redraw keeps them.
         if (action === 'more' && idx === -1) {
