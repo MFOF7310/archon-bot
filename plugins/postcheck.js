@@ -34,9 +34,12 @@ function oneChannel(guild, channel, lang, hint, where) {
     const thread = !!channel?.isThread?.();
     const core = [], extra = [], missing = [];
     if (perms) {
-        for (const [key, use] of LIST) {
+        const seen = !!perms.has(cp.PERMS.view[1]);   // in a channel ARCHON can't see, nothing else works either
+        const voice = [2, 13].includes(channel.type);   // a voice or stage channel: its chat only opens to those who can connect
+        for (const [key, use] of voice ? [LIST[0], ['connect', 'useCore'], ...LIST.slice(1)] : LIST) {
+            if (key === 'emojis' && !require('../lib/emoji-check').anyOnServer()) continue;   // its own app emojis work everywhere
             const p = key === 'send' && thread ? cp.PERMS.sendThreads : cp.PERMS[key];
-            const has = !!perms.has(p[1]);
+            const has = seen && !!perms.has(p[1]);
             if (!has) missing.push(p);
             (use === 'useCore' ? core : extra).push({ has, name: cp.localize([p[0]], lang)[0], use });
         }
@@ -58,7 +61,9 @@ function oneChannel(guild, channel, lang, hint, where) {
     const head = (title) => ({ text: `### ${title}\n-# ${sub}` });
 
     // first: can ARCHON post here at all?
-    const coreCheck = cp.diagnose(guild, channel, me, [cp.PERMS.view, cp.PERMS.send]);
+    let coreCheck = cp.diagnose(guild, channel, me, [cp.PERMS.view, cp.PERMS.send]);
+    // a channel it can't see: everything it will use there is named now, so the admin goes to the settings once
+    if (coreCheck.reason === 'private' && missing.length) coreCheck = cp.diagnose(guild, channel, me, missing);
     if (!coreCheck.ok) return card(RED, [head(`${icon('no', where)} ${T('noTitle', lang, { channel: target })}`), ...list, { rule: true }, { text: explain(coreCheck) }, foot]);
     if (!missing.length) return card(GREEN, [head(`${icon('ok', where)} ${T('okTitle', lang, { channel: target })}`), ...list, foot]);
     // it posts, but some things will not work here: name what blocks them

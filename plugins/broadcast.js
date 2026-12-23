@@ -24,18 +24,19 @@ function findBroadcastChannel(guild, strategy = 'first') {
     
     const botMember = guild.members.me;
     if (!botMember) return null;
+    // lib/canPost, not the raw Send Messages: a channel ARCHON can't see still "has" it, was picked first, and the message was lost
+    const open = (c) => !!c && require('../lib/canPost').diagnose(guild, c, botMember).ok;
     
     switch (strategy) {
         case 'system':
             // System channel (set in server settings) - BEST FOR MAIN CHAT
-            if (guild.systemChannel && 
-                guild.systemChannel.permissionsFor(botMember).has(PermissionFlagsBits.SendMessages)) {
+            if (open(guild.systemChannel)) {
                 return guild.systemChannel;
             }
             // Fallback to first available
             return guild.channels.cache.find(c => 
                 c.type === ChannelType.GuildText && 
-                c.permissionsFor(botMember).has(PermissionFlagsBits.SendMessages)
+                open(c)
             );
             
         case 'general':
@@ -45,13 +46,13 @@ function findBroadcastChannel(guild, strategy = 'first') {
                 (c.name.includes('general') || c.name.includes('général') || 
                  c.name.includes('main') || c.name.includes('chat') ||
                  c.name.includes('discussion')) &&
-                c.permissionsFor(botMember).has(PermissionFlagsBits.SendMessages)
+                open(c)
             );
             if (generalChannel) return generalChannel;
             // Fallback to first available
             return guild.channels.cache.find(c => 
                 c.type === ChannelType.GuildText && 
-                c.permissionsFor(botMember).has(PermissionFlagsBits.SendMessages)
+                open(c)
             );
             
         case 'announcements':
@@ -60,7 +61,7 @@ function findBroadcastChannel(guild, strategy = 'first') {
                 c.type === ChannelType.GuildText && 
                 (c.name.includes('announce') || c.name.includes('annonce') || 
                  c.name.includes('news') || c.name.includes('update')) &&
-                c.permissionsFor(botMember).has(PermissionFlagsBits.SendMessages)
+                open(c)
             );
             if (announcementChannel) return announcementChannel;
             // Fallback to general
@@ -71,7 +72,7 @@ function findBroadcastChannel(guild, strategy = 'first') {
             // First available text channel - prioritizes channels with recent activity
             const channels = guild.channels.cache
                 .filter(c => c.type === ChannelType.GuildText && 
-                       c.permissionsFor(botMember).has(PermissionFlagsBits.SendMessages))
+                       open(c))
                 .sort((a, b) => (b.lastMessageId ? 1 : 0) - (a.lastMessageId ? 1 : 0)); // Active channels first
             
             const pick = channels.first();

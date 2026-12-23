@@ -9,7 +9,7 @@
   "howToUnpin": "Reply to a pinned message with `.unpin` (or give its ID).",
   "alreadyPinned": "This message is already pinned.",
   "limit": "This channel has reached Discord’s pin limit. Unpin an old one first.",
-  "noBotPerm": "I need the Manage Messages permission in this channel to pin.",
+  "noBotPerm": "I need the **Pin Messages** permission in this channel. Since February 2026, Discord no longer includes it in Manage Messages.",
   "failed": "That didn’t work. Try again in a moment.",
   "pinned": "Pinned.",
   "pinnedArchived": "Pinned and copied to {channel}.",

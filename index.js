@@ -5821,8 +5821,7 @@ function canBotSend(guild, channel) {
 }
 
 function isMemberVisible(guild, channel) {
-    const everyone = channel.permissionsFor(guild.roles.everyone);
-    return !!everyone && everyone.has('ViewChannel');
+    return require('./lib/canPost').isPublic(guild, channel);
 }
 
 

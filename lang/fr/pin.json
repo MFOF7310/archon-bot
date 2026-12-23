@@ -9,7 +9,7 @@
   "howToUnpin": "Réponds à un message épinglé avec `.unpin` (ou donne son ID).",
   "alreadyPinned": "Ce message est déjà épinglé.",
   "limit": "Ce salon a atteint la limite d’épingles de Discord. Désépingle un ancien message d’abord.",
-  "noBotPerm": "J’ai besoin de la permission Gérer les messages dans ce salon pour épingler.",
+  "noBotPerm": "J’ai besoin de la permission **Épingler des messages (Pin Messages)** dans ce salon. Depuis février 2026, Discord ne l’inclut plus dans Gérer les messages.",
   "failed": "Ça n’a pas marché. Réessaie dans un instant.",
   "pinned": "Épinglé.",
   "pinnedArchived": "Épinglé et copié dans {channel}.",

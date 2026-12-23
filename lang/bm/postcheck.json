@@ -5,7 +5,7 @@
   "whyPrivate": "N tɛ se ka nin salon ye.",
   "whyRoleBlock": "**{role}** bɛ **{perms}** bali yan.",
   "whyMissingPerm": "**{bot}** role tɛ **{perms}** sɔrɔ server bɛɛ la.",
-  "fixPrivate": "Ka a ɲɛ:\n1. Aw ye salon paramɛtɛr wuli → Permission\n2. Aw ye **{bot}** role fara a kan\n3. Aw ye **{perms}** di a ma\n4. Aw ye nin check kura",
+  "fixPrivate": "Ka a ɲɛ:\n1. Aw ye salon paramɛtɛr wuli → Permission\n2. Aw ye **{bot}** sɔrɔ (walima fara a kan)\n3. Aw ye **{perms}** di a ma\n4. Aw ye nin check kura",
   "fixRoleBlock": "Ka a ɲɛ:\n1. Aw ye salon paramɛtɛr wuli → Permission\n2. Aw ye **{bot}** sɔrɔ (walima fara a kan) ka **{perms}** di a ma\n3. Aw ye nin check kura",
   "fixMissingPerm": "Ka a ɲɛ:\n1. Aw ye server paramɛtɛr wuli → Role\n2. Aw ye **{bot}** wuli ka **{perms}** di a ma\n3. Aw ye nin check kura",
   "someRole": "role dɔ",

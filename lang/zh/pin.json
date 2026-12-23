@@ -9,7 +9,7 @@
   "howToUnpin": "回复已置顶的消息并输入 `.unpin`（或提供 ID）。",
   "alreadyPinned": "这条消息已经置顶。",
   "limit": "该频道已达到 Discord 的置顶上限，请先取消一条旧的。",
-  "noBotPerm": "我需要此频道的“管理消息”权限才能置顶。",
+  "noBotPerm": "我在此频道需要**置顶消息 (Pin Messages)** 权限。自 2026 年 2 月起，Discord 不再把它包含在“管理消息”里。",
   "failed": "操作失败，请稍后再试。",
   "pinned": "已置顶。",
   "pinnedArchived": "已置顶并复制到 {channel}。",

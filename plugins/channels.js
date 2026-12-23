@@ -200,8 +200,7 @@ function applyOne(client, guild, key, channelId, lang, actorId) {
     if (channelId && ['log_channel', 'mod_log_channel'].includes(slot.col)) {
         try {
             const ch = guild.channels.cache.get(String(channelId));
-            const everyone = guild.roles.everyone;
-            if (ch && everyone && ch.permissionsFor(everyone)?.has(PermissionFlagsBits.ViewChannel)) warn = `\n${L('public_warning', lang)}`;
+            if (ch && canPost.isPublic(guild, ch)) warn = `\n${L('public_warning', lang)}`;
         } catch { /* a channel whose permissions cannot be read gets no warning rather than a wrong one */ }
     }
     return { notice: channelId ? L('saved', lang, { label: L(`label_${key}`, lang), channel: `<#${channelId}>` }) + warn : L('cleared', lang, { label: L(`label_${key}`, lang) }) };
