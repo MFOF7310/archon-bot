@@ -237,9 +237,12 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
         // the rare ones ride in the same row until they are asked for, which saves a row of its own
         ...(more ? [] : [new ButtonBuilder().setCustomId(cid(sid, 'more')).setLabel(C('btn_more')).setStyle(ButtonStyle.Secondary)])) });
     // a copy of the settings, and a way back to zero (it asks first)
+    const canReset = more && hasSettings(client, guild);
     if (more) items.push({ row: new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(cid(sid, 'export')).setLabel(C('btn_export')).setStyle(ButtonStyle.Secondary).setEmoji(icon('file', guild)),
-        new ButtonBuilder().setCustomId(cid(sid, 'reset')).setLabel(C('btn_reset')).setStyle(ButtonStyle.Danger).setEmoji(icon('refresh', guild))) });
+        // nothing saved, nothing to erase: greyed out until the first setting
+        canReset ? new ButtonBuilder().setCustomId(cid(sid, 'reset')).setLabel(C('btn_reset')).setStyle(ButtonStyle.Danger).setEmoji(icon('refresh', guild))
+            : new ButtonBuilder().setCustomId(cid(sid, 'reset')).setLabel(C('btn_resetEmpty')).setStyle(ButtonStyle.Secondary).setDisabled(true)) });
     return card(res.coreLeft ? AMBER : GREEN, items);
 }
 
@@ -252,6 +255,22 @@ function exportFile(client, guild) {
     const clean = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== null && v !== ''));
     const body = { server: { id: guild.id, name: guild.name }, exportedAt: new Date().toISOString(), settings: clean, commands };
     return { attachment: Buffer.from(JSON.stringify(body, null, 2), 'utf-8'), name: `archon-settings-${guild.id}.json` };
+}
+
+// Is there anything to erase? A setting counts when it isn't empty and isn't the table's own default: a row full of
+// defaults appears by itself as soon as ARCHON reads a server's settings.
+function hasSettings(client, guild) {
+    const db = client.db;
+    try {
+        const row = db.prepare('SELECT * FROM server_settings WHERE guild_id = ?').get(guild.id) || {};
+        const plain = (v) => String(v ?? '').replace(/^'(.*)'$/, '$1');
+        for (const { name, dflt_value: d } of db.prepare('PRAGMA table_info(server_settings)').all()) {
+            if (['guild_id', 'updated_at'].includes(name) || row[name] === null || row[name] === undefined || row[name] === '') continue;
+            const same = d !== null && (plain(d) === String(row[name]) || (plain(d) !== '' && Number(plain(d)) === Number(row[name])));
+            if (!same && !(name === 'prefix' && row.prefix === (process.env.PREFIX || '.'))) return true;
+        }
+    } catch (e) { console.error('[SETUP] anything to reset:', e.message); return true; }   // unsure: the button stays
+    try { return !!db.prepare('SELECT 1 FROM server_command_settings WHERE guild_id = ? LIMIT 1').get(guild.id); } catch { return false; }
 }
 
 // ── restore: put back a copy made with Export, on the same server only ──
@@ -268,18 +287,23 @@ function settingName(col, lang) {
 
 // The two actions that can't be undone go through lib/confirm: one "are you sure?" card, checked again at the
 // click (Administrator or owner, lib/access 'reset'), written in the moderation log
-function backToOverview(client, guild, userId, lang, pub) {
+function backToOverview(client, guild, userId, lang, pub, note = null) {
     const sid = components.create(client.db, { kind: 'setup', userId, guildId: guild.id, idleMs: IDLE_MS, data: { lang, idx: -1, state: {}, pub } });
-    return welcomeScreen(lang, guild, client, userId, sid, pub);
+    return welcomeScreen(lang, guild, client, userId, sid, pub, note);
 }
 confirm.define('setup.reset', {
     access: 'reset',
     run: async (ix, client, data, lang) => {
         const guild = ix.guild;
+        const back = (note) => backToOverview(client, guild, ix.user.id, lang, !!data.pub, note);
+        if (!hasSettings(client, guild)) return { payload: back(null), skipped: true };   // already erased from another card
+        // The copy goes out first, to this admin only. If it can't be sent this throws, and nothing is erased.
+        await ix.deferUpdate();
+        await ix.followUp({ content: T(lang, 'check.reset_copy'), files: [exportFile(client, guild)], flags: 1 << 6 });
         client.db.prepare('DELETE FROM server_settings WHERE guild_id = ?').run(guild.id);
         try { client.db.prepare('DELETE FROM server_command_settings WHERE guild_id = ?').run(guild.id); } catch { /* no table */ }
         try { client.settings?.delete?.(guild.id); client.invalidateGuildCache?.(guild.id); } catch { /* reloads on next read */ }
-        return { payload: backToOverview(client, guild, ix.user.id, lang, !!data.pub), notice: T(lang, 'check.reset_done') };
+        return { payload: back(`${icon('ok', guild)} ${T(lang, 'check.reset_done')}`) };
     },
     log: (lang) => T(lang, 'check.log_reset'),
 });
@@ -556,6 +580,7 @@ module.exports = {
         }
         if (action === 'reset' && idx === -1) {
             const C = (k, v) => T(lang, `check.${k}`, v);
+            if (!hasSettings(client, guild)) return i.update(welcomeScreen(lang, guild, client, userId, sid, !!session.data.pub, null, null, true)).catch(() => {});
             return i.update(confirm.card(client, {
                 action: 'setup.reset', userId, guild, lang, where: guild, danger: true,
                 title: C('reset_title', { server: safeName(guild.name) }), body: `${C('reset_gone')}\n-# ${C('reset_kept')}`, warn: C('reset_tip'),
