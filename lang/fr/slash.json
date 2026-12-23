@@ -271,7 +271,7 @@
  "rules show": "Voir le règlement (toi seul le vois)",
  "rules panel": "Publier ou mettre à jour le règlement dans son salon (admin)",
  "rules edit": "Écrire ou modifier le règlement (admin)",
- "rules settings": "Rôle d'acceptation, couleur, qui a accepté (admin)",
+ "rules settings": "Écrire le règlement avec l'IA, le publier, choisir son style (admin)",
  "scrim": "🎯 Planning des scrims",
  "scrim create": "Programmer un scrim",
  "scrim create:date": "Choisis un jour, ou écris demain, 25/12, 2026-12-25",

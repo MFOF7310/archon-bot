@@ -1476,7 +1476,7 @@ async function handleAdminModal(interaction, client) {
 
 async function handleAdminSelect(interaction, client) {
     const no = _deny(interaction); if (no) return _refuse(interaction, no);
-    const id = interaction.customId.replace('automod_select_', ''), values = interaction.values || [], guild = interaction.guild;
+    const id = interaction.customId.replace('automod_select_', '').split(':')[0], values = interaction.values || [], guild = interaction.guild;
     // An empty choice clears the setting (no exempt role, no ignored channel). Discord's own rules follow by themselves
     const key = { logch: 'automodlog', logmain: 'automodlog', exempt: 'automodwhitelist', ignore: 'automodchannels' }[id];
     if (key) return _redraw(interaction, client, id === 'logmain' ? 'main' : 'except', () => client.updateServerSetting(guild.id, key, values.length ? values.join(',') : null));
@@ -1484,7 +1484,16 @@ async function handleAdminSelect(interaction, client) {
     if (id === 'level' && levels.LEVELS[values[0]]) {
         return _redraw(interaction, client, 'main', () => { levels.setLevel(client.db, guild.id, values[0]); return syncRules(guild, 'create'); });
     }
-    if (id === 'rules' && values.length) {
+    if (id === 'switch' && values.length) {
+        return _redraw(interaction, client, 'rules', () => {
+            const want = Object.fromEntries(values.map((v) => v.split(':'))), cur = client.getServerSettings(guild.id)?.automodRules || [];
+            const next = levels.RULES.filter((r) => (want[r] ? want[r] === 'on' : cur.includes(r)));
+            levels.setRules(client.db, guild.id, next);
+            // the last rule goes, and AutoMod with it: on with nothing to stop, it would only look like it works
+            return levels.anyWorks(client.db, guild.id, next) ? syncRules(guild, 'create') : setEnabled(client, guild, false);
+        });
+    }
+    if (id === 'rules' && values.length) {   // a card from before the switches: its menu holds the whole list
         return _redraw(interaction, client, 'rules', () => {
             // the AI rule only shows with Premium: without it, it stays as it was
             const ai = require('./premium.js').isPremium(client.db, guild.id) ? [] : (client.getServerSettings(guild.id)?.automodRules || []).filter((r) => r === 'ai');

@@ -271,7 +271,7 @@
  "rules show": "查看规则（仅你可见）",
  "rules panel": "在规则频道发布或更新规则（管理员）",
  "rules edit": "编写或修改规则（管理员）",
- "rules settings": "同意后的身份组、颜色、已同意名单（管理员）",
+ "rules settings": "用 AI 撰写规则、发布并设置样式（管理员）",
  "scrim": "🎯 训练赛安排",
  "scrim create": "安排一场训练赛",
  "scrim create:date": "选择日期，或输入 明天、25/12、2026-12-25",

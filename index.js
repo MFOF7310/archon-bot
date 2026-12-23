@@ -3914,7 +3914,8 @@ const PURGE_SQL = [
     'DELETE FROM scrim_signups WHERE scrim_id IN (SELECT id FROM scrims WHERE guild_id = ?)',
     'DELETE FROM scrim_noshows WHERE scrim_id IN (SELECT id FROM scrims WHERE guild_id = ?)',
     ...['scrims', 'member_builds', 'clan_wars', 'server_settings', 'users', 'warnings', 'moderation_logs',
-        'server_command_settings', 'global_server_stats', 'server_economy_settings', 'tempvoice_hubs', 'tempvoice_rooms']
+        'server_command_settings', 'global_server_stats', 'server_economy_settings', 'tempvoice_hubs', 'tempvoice_rooms',
+        'server_rules', 'rules_acceptance', 'rules_translations', 'rules_ai_usage', 'rules_versions', 'rules_drafts']
         .map(t => `DELETE FROM ${t} WHERE guild_id = ?`)
 ];
 function purgeGuildData(gid) {
@@ -4141,6 +4142,8 @@ safeOn(Events.GuildMemberUpdate, async (before, after) => {
 safeOn(Events.GuildMemberRemove, async (member) => {
     // verify: free pending captcha timer + collector
     try { const _vp = require('./plugins/verify.js'); _vp?.onMemberLeave?.(member); } catch (e) { console.error(`[VERIFY] leave guild=${member.guild.id} user=${member.id}:`, e.message); }
+    // rules: someone who left no longer counts among the members who accepted
+    try { require('./plugins/rules.js').onMemberLeave(member); } catch (e) { console.error(`[RULES] leave guild=${member.guild.id} user=${member.id}:`, e.message); }
     if (member.user.bot) return;
     if (rateLimit(`goodbye:${member.guild.id}`, 10, 30000)) return;
     // ── Sync guild stats ──
