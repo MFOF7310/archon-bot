@@ -2,6 +2,88 @@
   "_note": "Release notes shown by /changelog, posted in each server's updates channel, and read by Lydia and the updater. Newest first. Plain language, for members: no commit jargon, no security details. Each line: en, fr, zh, ar (bm falls back to en). Bump version.txt to the same version.",
   "releases": [
     {
+      "version": "3.6.0",
+      "date": "2026-12-23",
+      "headline": {
+        "en": "Rules and an AutoMod that fit your server",
+        "fr": "Des règles et un AutoMod à l'image de ton serveur",
+        "zh": "贴合你服务器的规则与 AutoMod",
+        "ar": "قوانين و AutoMod على مقاس خادمك"
+      },
+      "new": [
+        {
+          "en": "/rules: a new card that keeps your own layout, rules written with AI that say why, and a button to go back to the previous version.",
+          "fr": "/rules : une nouvelle carte qui garde ta mise en forme, des règles écrites avec l'IA qui disent pourquoi, et un bouton pour revenir à la version d'avant.",
+          "zh": "/rules：全新卡片保留你自己的排版，AI 撰写的规则会说明原因，还能一键恢复上一个版本。",
+          "ar": "‎/rules: بطاقة جديدة تحافظ على تنسيقك، وقوانين يكتبها الذكاء الاصطناعي وتشرح السبب، وزر للعودة إلى النسخة السابقة."
+        },
+        {
+          "en": "AutoMod: pick one of three levels, Essential, Community or Strict. Servers already set up keep their rules.",
+          "fr": "AutoMod : choisis un niveau parmi trois, Essentiel, Communauté ou Strict. Les serveurs déjà réglés gardent leurs règles.",
+          "zh": "AutoMod：基础、社区、严格， 三个级别任你选。已设置好的服务器保持原有规则。",
+          "ar": "AutoMod: اختر واحدًا من ثلاثة مستويات، أساسي أو مجتمع أو صارم. الخوادم المُعدّة سابقًا تحتفظ بقواعدها."
+        },
+        {
+          "en": "Dashboard: a short list shows what isn't set up yet, next to what is broken.",
+          "fr": "Dashboard : une courte liste montre ce qui n'est pas encore réglé, à côté de ce qui est en panne.",
+          "zh": "控制面板：一份简短清单会列出尚未设置的项目，与故障分开显示。",
+          "ar": "لوحة التحكم: قائمة قصيرة تعرض ما لم يُضبط بعد، بجانب ما هو معطّل."
+        },
+        {
+          "en": "Level-up messages change with the moment: a first level, a new rank, several levels at once.",
+          "fr": "Les messages de niveau changent selon le moment : premier niveau, nouveau rang, plusieurs niveaux d'un coup.",
+          "zh": "升级消息会随情况变化：首次升级、新段位、连升几级。",
+          "ar": "رسائل المستوى تتغير حسب اللحظة: أول مستوى، رتبة جديدة، عدة مستويات دفعة واحدة."
+        }
+      ],
+      "improved": [
+        {
+          "en": "AutoMod is gentler: outside Strict, a first fault is only a warning. Scams are still timed out at once.",
+          "fr": "AutoMod est moins sévère : hors du niveau Strict, la première faute n'est qu'un avertissement. Les arnaques restent sanctionnées tout de suite.",
+          "zh": "AutoMod 更宽容：除 严格 级别外，首次违规只会警告。诈骗仍会立即处罚。",
+          "ar": "AutoMod أكثر تسامحًا: خارج مستوى صارم، المخالفة الأولى مجرد تحذير. أما الاحتيال فيُعاقَب عليه فورًا."
+        },
+        {
+          "en": "/setup is fully in Chinese and Arabic, and sends you a copy of your settings before a reset.",
+          "fr": "/setup est entièrement en chinois et en arabe, et t'envoie une copie de tes réglages avant une réinitialisation.",
+          "zh": "/setup 已完整支持中文和阿拉伯语，并会在重置前把设置备份发给你。",
+          "ar": "‎/setup متاح بالكامل بالصينية والعربية، ويرسل إليك نسخة من إعداداتك قبل إعادة الضبط."
+        },
+        {
+          "en": "/scrim: a new card, and dates written your way, like \"9 PM\" or \"tomorrow\".",
+          "fr": "/scrim : une nouvelle carte, et des dates écrites comme tu veux, par exemple « 21h30 » ou « demain ».",
+          "zh": "/scrim：全新卡片，时间可以随意写，例如“9 PM”或“21:30”。",
+          "ar": "‎/scrim: بطاقة جديدة، وتواريخ تكتبها بطريقتك، مثل \"9 PM\" أو \"21:30\"."
+        },
+        {
+          "en": "Giveaways are set up in a single form.",
+          "fr": "Les giveaways se règlent dans un seul formulaire.",
+          "zh": "抽奖活动只需填写一张表单即可设置。",
+          "ar": "إعداد السحوبات أصبح في نموذج واحد."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "The streak shield really protects one missed day now.",
+          "fr": "Le bouclier de série protège vraiment un jour manqué.",
+          "zh": "连续签到护盾现在真的能保护错过的一天。",
+          "ar": "درع السلسلة يحمي الآن فعلًا يومًا فائتًا."
+        },
+        {
+          "en": "Replying to one of ARCHON AI's messages gets an answer again on every server.",
+          "fr": "Répondre à un message d'ARCHON AI marche de nouveau sur tous les serveurs.",
+          "zh": "在所有服务器上，回复 ARCHON AI 的消息又能得到回答了。",
+          "ar": "الرد على رسائل ARCHON AI يعمل من جديد في كل الخوادم."
+        },
+        {
+          "en": "Ordinary links ending in .ml, .ga or .ru are no longer taken for scams.",
+          "fr": "Les liens ordinaires en .ml, .ga ou .ru ne sont plus pris pour des arnaques.",
+          "zh": "以 .ml、.ga 或 .ru 结尾的普通链接不再被当作诈骗。",
+          "ar": "الروابط العادية المنتهية بـ ‎.ml أو ‎.ga أو ‎.ru لم تعد تُعتبر احتيالًا."
+        }
+      ]
+    },
+    {
       "version": "3.5.0",
       "date": "2026-11-29",
       "headline": {

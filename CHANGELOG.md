@@ -4,6 +4,27 @@ What changed in ARCHON CG-223, in plain language. These are the same notes `/cha
 (in English, French, Chinese and Arabic). This file is generated from `config/changelog.json`: edit that file,
 then run `node scripts/changelog-md.js`.
 
+## 3.6.0 · 2026-12-23
+
+_Rules and an AutoMod that fit your server_
+
+**New**
+- /rules: a new card that keeps your own layout, rules written with AI that say why, and a button to go back to the previous version.
+- AutoMod: pick one of three levels, Essential, Community or Strict. Servers already set up keep their rules.
+- Dashboard: a short list shows what isn't set up yet, next to what is broken.
+- Level-up messages change with the moment: a first level, a new rank, several levels at once.
+
+**Improved**
+- AutoMod is gentler: outside Strict, a first fault is only a warning. Scams are still timed out at once.
+- /setup is fully in Chinese and Arabic, and sends you a copy of your settings before a reset.
+- /scrim: a new card, and dates written your way, like "9 PM" or "tomorrow".
+- Giveaways are set up in a single form.
+
+**Fixed**
+- The streak shield really protects one missed day now.
+- Replying to one of ARCHON AI's messages gets an answer again on every server.
+- Ordinary links ending in .ml, .ga or .ru are no longer taken for scams.
+
 ## 3.5.0 · 2026-11-29
 
 _ARCHON AI, free captcha and smarter tickets_
