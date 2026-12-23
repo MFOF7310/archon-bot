@@ -123,7 +123,7 @@
     "restore_failed": "La restauration n'a pas pu se faire. Réessaie dans un instant.",
     "log_reset": "Tous les réglages d'ARCHON sur ce serveur ont été effacés.",
     "log_restore": "{n} réglages ont été restaurés depuis la copie du {when}.",
-    "item_raid": "Raid shield",
+    "item_raid": "Bouclier anti-raid",
     "item_updates": "Salon des nouveautés ARCHON",
     "found": "J’ai trouvé {channel} : choisis-le dans {where}",
     "roles_title": "Rôles",
