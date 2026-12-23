@@ -257,17 +257,26 @@ function exportFile(client, guild) {
     return { attachment: Buffer.from(JSON.stringify(body, null, 2), 'utf-8'), name: `archon-settings-${guild.id}.json` };
 }
 
-// Is there anything to erase? A setting counts when it isn't empty and isn't the table's own default: a row full of
-// defaults appears by itself as soon as ARCHON reads a server's settings.
+// Is there anything to erase? A setting counts when it isn't empty and isn't what a brand new row holds: that row
+// appears by itself as soon as ARCHON reads a server's settings. SQLite writes the new row itself, then takes it back:
+// reading the defaults from the table's description missed the ones older versions of the table wrote differently.
+const OWN_MARKS = ['guild_id', 'updated_at', 'log_msgs_asked', 'log_msgs_cleared'];   // ARCHON's own notes, not an admin's choice
+function freshRow(db) {
+    db.exec('SAVEPOINT fresh_row');
+    try {
+        db.prepare("INSERT INTO server_settings (guild_id) VALUES ('fresh')").run();
+        return db.prepare("SELECT * FROM server_settings WHERE guild_id = 'fresh'").get();
+    } finally { db.exec('ROLLBACK TO fresh_row; RELEASE fresh_row'); }
+}
 function hasSettings(client, guild) {
     const db = client.db;
     try {
-        const row = db.prepare('SELECT * FROM server_settings WHERE guild_id = ?').get(guild.id) || {};
-        const plain = (v) => String(v ?? '').replace(/^'(.*)'$/, '$1');
-        for (const { name, dflt_value: d } of db.prepare('PRAGMA table_info(server_settings)').all()) {
-            if (['guild_id', 'updated_at'].includes(name) || row[name] === null || row[name] === undefined || row[name] === '') continue;
-            const same = d !== null && (plain(d) === String(row[name]) || (plain(d) !== '' && Number(plain(d)) === Number(row[name])));
-            if (!same && !(name === 'prefix' && row.prefix === (process.env.PREFIX || '.'))) return true;
+        const row = db.prepare('SELECT * FROM server_settings WHERE guild_id = ?').get(guild.id);
+        if (row) {
+            const fresh = freshRow(db);
+            const changed = Object.keys(row).find((k) => !OWN_MARKS.includes(k) && row[k] !== null && row[k] !== '' && row[k] !== fresh[k]
+                && !(k === 'prefix' && row.prefix === (process.env.PREFIX || '.')));
+            if (changed) return true;
         }
     } catch (e) { console.error('[SETUP] anything to reset:', e.message); return true; }   // unsure: the button stays
     try { return !!db.prepare('SELECT 1 FROM server_command_settings WHERE guild_id = ? LIMIT 1').get(guild.id); } catch { return false; }
