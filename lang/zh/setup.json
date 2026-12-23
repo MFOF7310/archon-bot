@@ -92,6 +92,7 @@
     "problem_logGone": "它的日志频道已被删除",
     "panel_automod": "/automod",
     "problem_notOn": "未开启",
+    "problem_byTeam": "已由你的团队关闭",
     "btn_export": "导出",
     "btn_reset": "全部重置",
     "btn_resetEmpty": "没有可重置的内容",

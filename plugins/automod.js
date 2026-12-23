@@ -127,7 +127,6 @@ setInterval(() => {
 const MALICIOUS = [
     /discordg1ft/i, /free-nitro/i, /steanm/i, /grabify\./i, /iplogger\./i,
     /free\s*tokens?/i, /dm\s*(me|for)\s*(nitro|reward)/i, /self[-\s]?bot/i, /massdm/i,
-    /\.(ru|tk|ml|ga|cf)\//i,
     /(?:https?:\/\/)?(?:www\.)?discord(?:app)?\.(?:com|gg)\/gift\/[a-zA-Z0-9]{16,}/i,
 ];
 // Invites are caught with or without https:// ("discord.gg/abc" alone used to slip through)
@@ -140,13 +139,32 @@ const HAS_LINK_RE = /https?:\/\/[^\s<>"`{}|\[\]]/i;
 // Fake Discord sites (dlscord-gift.com, discord-nitro.ru...): a link whose site name looks like Discord but isn't one of
 // Discord's own. It used to be any text "discord." followed by something, which also flagged "discord.js" in a sentence.
 const DISCORD_HOSTS = new Set(['discord.com', 'discord.gg', 'discordapp.com', 'discordapp.net', 'discord.media', 'discord.dev',
-    'discord.new', 'discord.gift', 'discord.gifts', 'discord.co', 'discordstatus.com', 'discord.store', 'dis.gd']);
-function fakeDiscordLink(content) {
+    'discord.new', 'discord.gift', 'discord.gifts', 'discord.co', 'discordstatus.com', 'discord.store', 'dis.gd',
+    'discordsays.com', 'discordactivities.com', 'discord-activities.com', 'discordquests.com', 'discordmerch.com',
+    // not Discord's, but real sites about it: a link to the discord.js docs used to end in a ban
+    'discord.js.org', 'discordjs.guide', 'discordjs.dev', 'discordpy.readthedocs.io', 'discord.bots.gg', 'discordbotlist.com',
+    'discordservers.com', 'discord.me', 'discord.id', 'discordlookup.com', 'discord.fandom.com', 'discordextremelist.xyz', 'discordemoji.com']);
+const onSites = (host, sites) => sites.some(d => host === d || host.endsWith('.' + d));
+// allowed: the domains this server's admins allow, never a trap
+function fakeDiscordLink(content, allowed = []) {
     for (const link of content.match(ANY_LINK_RE) || []) {
         const host = extractDomain(link).replace(/^www\./, '');
         if (!/d[i1l!|]sc[o0]rd/i.test(host)) continue;
-        const official = [...DISCORD_HOSTS].some(d => host === d || host.endsWith('.' + d));
+        const official = onSites(host, [...DISCORD_HOSTS, ...allowed]);
         if (!official) return true;
+    }
+    return false;
+}
+
+// Fake Steam sites (steamcommunlty.com, stearncommunity.ru...): a name close to the two sites people sign in on, letters
+// that look alike included. They used to be guessed from the end of the address (.ru, .ml...), and google.ml was a scam.
+function fakeSteamLink(content, allowed = []) {
+    for (const link of content.match(ANY_LINK_RE) || []) {
+        const host = extractDomain(link);
+        if (onSites(host, ['steamcommunity.com', 'steampowered.com', 'akamaihd.net', ...allowed])) continue;   // akamaihd: Steam's pictures
+        const words = host.replace(/rn/g, 'm').replace(/[1l]/g, 'i').replace(/0/g, 'o').split(/[.-]/);
+        if (words.some(w => w.includes('steamcommunity') || (/^st[ea]{2,3}[mn]/.test(w)
+            && (similarity(w, 'steamcommunity') >= 0.72 || similarity(w, 'steampowered') >= 0.85)))) return true;
     }
     return false;
 }
@@ -672,7 +690,7 @@ async function takeAction(message, violations, client, db) {
     } catch (e) {}
 
     const settings = client.getServerSettings?.(gid) || {};
-    const logId = settings.autoModLogChannel || settings.automodlog || settings.modlog || settings.log;
+    const logId = logChannelOf(settings);
     if (logId) {
         const logCh = message.guild.channels.cache.get(logId);
         if (logCh && require('../lib/canPost').log(message.guild, logCh, message.guild.members.me, 'automod-log').ok) {
@@ -856,7 +874,9 @@ async function scanMessage(message, client, db) {
     }
 
     // 6. Malicious links, then invites (an invite needs no https:// to work, so it is checked on every message)
-    const mal = record.hasLinks && (MALICIOUS.some(p => p.test(message.content)) || fakeDiscordLink(message.content));
+    const allowed = parseDomainWhitelist(ss?.autoModDomains);
+    const mal = record.hasLinks && (MALICIOUS.some(p => p.test(message.content)) || fakeDiscordLink(message.content, allowed)
+        || fakeSteamLink(message.content, allowed));
     const inv = message.content.match(INVITE_RE);
     if (mal && !seen.has('malicious')) { violations.push({ type: 'malicious link', reason: 'Phishing/scam URL detected', source: 'malicious' }); seen.add('malicious'); }
     else if (inv?.length && ss?.inviteFilterEnabled && !seen.has('invite')) { violations.push({ type: 'unauthorized invite', reason: 'External Discord invite', source: 'invite' }); seen.add('invite'); }
@@ -1044,7 +1064,7 @@ async function submitAppeal(client, user, targetGuild, reason, lang, kind = '') 
         }
         if (!sent) {
             const settings = client.getServerSettings?.(targetGuild.id) || {};
-            const logId = settings.autoModLogChannel || settings.automodlog || settings.modlog;
+            const logId = logChannelOf(settings);
             const logCh = logId ? targetGuild.channels.cache.get(logId) : null;
             if (logCh && require('../lib/canPost').log(targetGuild, logCh, targetGuild.members.me, 'automod-appeals').ok) {
                 sent = await logCh.send(tribunal(owner ? `<@${owner.id}>` : null)).catch(() => null);
@@ -1271,7 +1291,7 @@ function buildStatusCard(client, guild, ss, opts = {}) {
 
     if (client.db) migrateIgnoredChannels(client.db);
     const channelsNotice = client.db ? takeChannelsNotice(client.db, guild.id) : false;
-    const logId = resolveSetting(ss, 'autoModLogChannel', 'automodlog', 'modlog', 'log');
+    const logId = logChannelOf(ss);
     const exempt = String(ss?.autoModWhitelist || '').split(',').map((r) => r.trim()).filter((r) => r && guild.roles.cache.has(r));
     const ignored = ignoredChannels(ss).filter((c) => guild.channels.cache.has(c));
     const domains = parseDomainWhitelist(ss?.autoModDomains);
@@ -1349,7 +1369,7 @@ async function setEnabled(client, guild, en) {
         if (missing.length) return { missing };
     }
     client.db.prepare('INSERT OR IGNORE INTO server_settings (guild_id) VALUES (?)').run(guild.id);
-    client.db.prepare("UPDATE server_settings SET automod_enabled = ?, updated_at = strftime('%s','now') WHERE guild_id = ?").run(en ? 1 : 0, guild.id);
+    require('../lib/switches').save(client.db, guild.id, 'automod_enabled', en);
     client.settings.delete(guild.id);
     await syncRules(guild, en ? 'create' : 'delete', client.getServerSettings(guild.id));
     return { ok: true };
@@ -1513,7 +1533,9 @@ async function syncRules(guild, action, settings) {
     } catch (e) { console.log(`[AUTOMOD NATIVE] ${e.message}`); return false; }
 }
 
-function resolveSetting(s, ...keys) { for (const k of keys) { if (s?.[k] != null && s[k] !== '') return s[k]; } return null; }
+// Where AutoMod reports: its own channel, else the moderation log, like Discord's own alerts (lib/native-automod.js).
+// It used to ask for settings named "modlog" and "log", which don't exist: with the log /setup sets, it wrote nowhere.
+const logChannelOf = (ss) => ss?.autoModLogChannel || ss?.modLogChannel || null;
 
 // ================= FIX 4 HELPER: Format pending appeals for /automod appeals ──
 function formatPendingAppeals(guildId) {
@@ -1617,8 +1639,7 @@ async function handleAdminButton(interaction, client) {
 
     // ── Raid ──
     if (id === 'automod_raid_enable' || id === 'automod_raid_disable') {
-        const en = id === 'automod_raid_enable' ? 1 : 0;
-        client.db.prepare('UPDATE server_settings SET raid_enabled = ? WHERE guild_id = ?').run(en, interaction.guild.id);
+        require('../lib/switches').save(client.db, interaction.guild.id, 'raid_enabled', id === 'automod_raid_enable');
         return interaction.update(buildRaidCard(client, interaction.guild, client.db));
     }
     if (id === 'automod_raid_threshold') {

@@ -92,6 +92,7 @@
     "problem_logGone": "its log channel was deleted",
     "panel_automod": "/automod",
     "problem_notOn": "not turned on",
+    "problem_byTeam": "turned off by your team",
     "btn_export": "Export",
     "btn_reset": "Reset everything",
     "btn_resetEmpty": "Nothing to reset",

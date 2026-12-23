@@ -92,6 +92,7 @@
     "problem_logGone": "تم حذف قناة سجله",
     "panel_automod": "/automod",
     "problem_notOn": "غير مفعّل",
+    "problem_byTeam": "أوقفه فريقك",
     "btn_export": "تصدير",
     "btn_reset": "إعادة ضبط الكل",
     "btn_resetEmpty": "لا شيء لإعادة ضبطه",

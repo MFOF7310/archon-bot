@@ -146,7 +146,7 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
     const line = (i) => {
         if (i.done) return `${icon('ok', guild)} ${C(`item_${i.key}`)}`;
         const why = i.problem ? C(`problem_${i.problem}`) : C('notSet');
-        const head = `${i.problem && i.problem !== 'notOn' ? icon('warn', guild) : i.level === 'core' ? icon('off', guild) : icon('unset', guild)} ${C(`item_${i.key}`)} · ${why}`;
+        const head = `${i.problem && i.problem !== 'notOn' && i.problem !== 'byTeam' ? icon('warn', guild) : i.level === 'core' ? icon('off', guild) : icon('unset', guild)} ${C(`item_${i.key}`)} · ${why}`;
         if (i.found) return `${head}\n-# ${C('found', { channel: `<#${i.found}>`, where: fixLabel(i.panel) })}`;
         return i.level === 'core' ? `${head}\n-# ${C('fixIn', { where: fixLabel(i.panel) })}` : head;
     };
@@ -159,7 +159,7 @@ function welcomeScreen(lang, guild, client, userId = '0', sid = 'preview', pub =
     // access:  unblock ARCHON in a channel that is set but closed to it (lib/setup-fix.js); the permission
     //          names ARCHON and no role, so nothing changes for the members
     // One line each and the buttons side by side: an owner reads where the server stands before reading an offer.
-    const canExpress = !asking && res.items.some((it) => !it.done && EXPRESS.has(it.key) && it.problem !== 'off');
+    const canExpress = !asking && res.items.some((it) => !it.done && EXPRESS.has(it.key) && it.problem !== 'off' && it.problem !== 'byTeam');
     // 'private' is left out: Discord refuses every edit to a channel ARCHON can't see, so there is no button for it
     const blocked = res.items.filter((it) => it.problem === 'perm' && it.detail && it.feature);
     if (canExpress || blocked.length) {

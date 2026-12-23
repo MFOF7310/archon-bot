@@ -92,6 +92,7 @@
     "problem_logGone": "son salon de journal a été supprimé",
     "panel_automod": "/automod",
     "problem_notOn": "pas activé",
+    "problem_byTeam": "coupé par ton équipe",
     "btn_export": "Exporter",
     "btn_reset": "Tout réinitialiser",
     "btn_resetEmpty": "Rien à réinitialiser",

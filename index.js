@@ -785,6 +785,9 @@ try {
         { name: 'ticket_limit_per_user', type: 'INTEGER DEFAULT 1' },
         { name: 'ticket_panel_message_id', type: 'TEXT' },
         { name: 'automod_channels', type: 'TEXT' },
+        // 1 when someone turned AutoMod or the raid shield off, so /setup doesn't turn it back on (lib/switches.js)
+        { name: 'automod_off', type: 'INTEGER' },
+        { name: 'raid_off', type: 'INTEGER' },
     ];
     
     let addedCount = 0;
