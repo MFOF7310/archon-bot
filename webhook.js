@@ -376,7 +376,26 @@ const server = http.createServer((req, res) => {
     });
 });
 
+// ─── watch: is the bot alive? ───
+// Checked every minute. After 3 misses in a row Telegram says so, and says when it is back. A normal restart takes
+// far less than that, so it stays silent.
+const HEALTH = process.env.BOT_HEALTH_URL || 'http://127.0.0.1:5000/api/health';
+const watch = { misses: 0, since: 0, told: false };
+async function checkBot() {
+    let alive = false;
+    try { alive = (await fetch(HEALTH, { signal: AbortSignal.timeout(10000) })).ok; } catch { /* no answer */ }
+    if (alive) {
+        if (watch.told) tgNotify(`✅ <b>ARCHON is back</b>\nIt was down for ${ago(Date.now() - watch.since)}.`);
+        Object.assign(watch, { misses: 0, since: 0, told: false });
+        return;
+    }
+    if (!watch.misses++) watch.since = Date.now();
+    if (watch.misses < 3 || watch.told) return;
+    watch.told = !!(await tgNotify('🔴 <b>ARCHON is down</b>\nIt has not answered for 3 checks in a row. To see why:\n<code>pm2 logs Architect-CG223 --lines 50</code>'));
+}
+
 if (require.main === module) {
+    setInterval(checkBot, 60000);
     server.listen(PORT, () => console.log(`[WEBHOOK] Listening on port ${PORT}`));
 }
-module.exports = { server, TARGETS };
+module.exports = { server, TARGETS, checkBot };

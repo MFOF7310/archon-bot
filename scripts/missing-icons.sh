@@ -170,4 +170,11 @@ make ic_eye_off eye-off
 # /roles: a setting left empty on purpose (grey, seen on light and dark themes)
 make ic_minus minus "#888780"
 
+# start-up DM and welcome card
+make ic_new sparkles
+make ic_plug_off plug-connected-x
+make ic_telegram brand-telegram
+make ic_book book-2
+make ic_chat message-circle
+
 echo "Done. Now run: pm2 restart Architect-CG223"

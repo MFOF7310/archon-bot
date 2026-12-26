@@ -197,8 +197,8 @@ async function handleWelcome(member, client, db, opts = {}) {
     const _exists = (id) => id && member.guild.channels.cache.has(String(id));
     const _rules = _exists(cfg.rulesChannel) ? cfg.rulesChannel : _exists(member.guild.rulesChannelId) ? member.guild.rulesChannelId : null;
     const steps = [];
-    if (_rules) steps.push({ id: _rules, emoji: em('rules', '📜'), text: 'card_do_rules', button: 'btn_open' });
-    if (_exists(cfg.generalChannel)) steps.push({ id: cfg.generalChannel, emoji: em('ic_general', '💬'), text: 'card_do_general', button: 'btn_chat' });
+    if (_rules) steps.push({ id: _rules, emoji: em('ic_book', '📖'), text: 'card_do_rules', button: 'btn_open' });
+    if (_exists(cfg.generalChannel)) steps.push({ id: cfg.generalChannel, emoji: em('ic_chat', '💬'), text: 'card_do_general', button: 'btn_chat' });
 
     // ── Greeting: the server's own message, else ARCHON's ──
     let hello = cfg.welcomeMessage
