@@ -165,146 +165,74 @@ async function handleWelcome(member, client, db, opts = {}) {
     // Proxy ensures avatar URL works in all contexts
     const safeMember = createMemberProxy(member);
 
-    // ── STATIC welcome banner (no canvas) ──
-    const _fs = require('fs');
-    const _path = require('path');
-    // One banner at random: the classic one, plus the PNGs in assets/welcome-banners/ (kept in git)
-    const _banners = [_path.join(__dirname, '..', 'assets', 'welcome', 'welcome.png')];
+    // ── Banner drawn for this member. If that fails: the fixed gold one, with their picture beside the text ──
+    let banner = null, drawn = true;
     try {
-        const _dir = _path.join(__dirname, '..', 'assets', 'welcome-banners');
-        for (const f of _fs.readdirSync(_dir)) if (/\.png$/i.test(f)) _banners.push(_path.join(_dir, f));
-    } catch { /* no extra banners yet */ }
-    const _found = _banners.filter((p) => _fs.existsSync(p));
-    if (!_found.length) {
-        console.error('[WELCOME] no welcome banner found — aborting welcome card');
-        return;
+        banner = await require('../lib/welcome-banner').render({ user: member.user, count, lang, accent: cfg.welcomeAccent });
+    } catch (e) {
+        drawn = false;
+        console.error('[WELCOME] banner:', e.message);
+        try { banner = require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'welcome-banners', 'welcome-gold.png')); } catch { /* a card without a banner */ }
     }
-    const _bannerPath = _found[Math.floor(Math.random() * _found.length)];
-    const attachment = new AttachmentBuilder(_fs.readFileSync(_bannerPath), { name: 'welcome.png' });
 
-    // ── Compact content (Ephi style — 2 lignes) ──
-    cfg.lang = lang;
-    // The badge shows a real role only: not @everyone, nor the roles ARCHON gives everyone (verification, member role)
-    const _ss = ssRaw || {};
-    const _plain = new Set([member.guild.id, _ss.verify_unverified_role_id, _ss.verify_role_id, _ss.auto_role_id, _ss.member_role, _ss.memberRole].filter(Boolean).map(String));
-    const _topRole = member.roles?.highest;
-    const _badge = (_topRole && !_plain.has(String(_topRole.id))) ? ` · ${_topRole.name}` : '';
-    const _greet = `### ${t('welcome.card_heading', lang, { user: member.user })}${_badge ? `\n-# ${_badge.slice(3)}` : ''}`;
-    const _memberLine = t('welcome.card_member_count', lang, { count: Style.ordinal(count, lang), guild: member.guild.name });
-
-    // "Get started": the rules and the chat channel when the server has them, else the friendly intro line
+    // ── Steps: only for channels that exist on this server, each with its own button ──
     const _exists = (id) => id && member.guild.channels.cache.has(String(id));
     const _rules = _exists(cfg.rulesChannel) ? cfg.rulesChannel : _exists(member.guild.rulesChannelId) ? member.guild.rulesChannelId : null;
-    const _steps = [];
-    if (_rules) _steps.push(t('welcome.card_step_rules', lang, { channel: `<#${_rules}>` }));
-    if (_exists(cfg.generalChannel)) _steps.push(t('welcome.card_step_general', lang, { channel: `<#${cfg.generalChannel}>` }));
-    // compact: one step is a single line; two get a small title
-    const _start = _steps.length === 1 ? `→ ${_steps[0]}`
-        : _steps.length ? `-# ${t('welcome.card_start_title', lang)}\n${_steps.map((x, i) => `\`${i + 1}\` ${x}`).join('\n')}`
-        : t('welcome.card_intro', lang);
-    // A custom message replaces the default greeting (it used to be stacked on top of it, so members got two welcomes)
-    let content = cfg.welcomeMessage
-        ? `${Style.formatTemplate(cfg.welcomeMessage, member, count)}${/\{(count|membercount)\}/i.test(cfg.welcomeMessage) ? '' : `\n${_memberLine}`}\n\n${_start}`
-        : `${_greet}\n${_memberLine}\n\n${_start}`;
+    const steps = [];
+    if (_rules) steps.push({ id: _rules, emoji: em('rules', '📜'), text: 'card_do_rules', button: 'btn_open' });
+    if (_exists(cfg.generalChannel)) steps.push({ id: cfg.generalChannel, emoji: em('ic_general', '💬'), text: 'card_do_general', button: 'btn_chat' });
 
-    // Embed uses attachment:// reference — NOT a base64 data URL
-    // Hybrid accent: top role if readable, else neon green
-    function _pickAccent(m, c) {
-        if (c.welcomeAccent && /^#?[0-9a-fA-F]{6}$/.test(c.welcomeAccent)) return c.welcomeAccent.replace('#', '');
-        const hex = m.roles?.highest?.hexColor || m.roles?.color?.hex;
-        if (hex && hex !== '#000000') {
-            const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
-            const lum = (r*299 + g*587 + b*114)/1000;
-            if (lum >= 40 && lum <= 220) return hex.replace('#','');
-        }
-        return '7FFF00';
+    // ── Greeting: the server's own message, else ARCHON's ──
+    let hello = cfg.welcomeMessage
+        ? Style.formatTemplate(cfg.welcomeMessage, member, count)
+        : t('welcome.card_hello', lang, { user: member.toString(), guild: member.guild.name });
+    if (!cfg.welcomeMessage && steps.length === 2) hello += ' ' + t('welcome.card_two_steps', lang);
+    if (!steps.length) hello += '\n' + t('welcome.card_intro', lang);
+
+    // ── Buttons: ARCHON AI and Profile. Help only when the AI answers nowhere on this server ──
+    cfg.lang = lang;
+    const actions = Style.getWelcomeButtons(cfg, safeMember).filter((d) => d.customId);
+    if (!actions.some((d) => d.customId === 'welcome_ai_assistant')) {
+        actions.push({ label: t('welcome.btn_help', lang), emoji: em('ic_info', 'ℹ️'), customId: 'welcome_help' });
     }
-    const _accentHex = _pickAccent(member, cfg);
+    const row = new ActionRowBuilder().addComponents(actions.map((d) => new ButtonBuilder()
+        .setCustomId(d.customId).setLabel(d.label)
+        .setEmoji(d.emoji === '👤' ? em('myprofile', '👤') : d.emoji)
+        .setStyle(d.customId === 'welcome_ai_assistant' ? ButtonStyle.Primary : ButtonStyle.Secondary)));
 
-    // Build action buttons
-    const rawDefs = Style.getWelcomeButtons(cfg, safeMember) || [];
-    // Fix: The 'AI Assistant' button was mistakenly given the 'welcome_help' ID.
-    // We rename it to 'welcome_ai_assistant' so it doesn't conflict with the new Help button.
-    const EMOJI_MAP = {
-        '📜': em('rules', '📜'),
-        '💬': em('ic_general', '💬'),
-        '🤖': em('ai_assistant', '🤖'),
-        '👤': em('myprofile', '👤'),
-        '❓': em('help', '❓'),
-        'ℹ️': em('ic_info', 'ℹ️')
-    };
-
-    const _inSteps = [_rules, _exists(cfg.generalChannel) ? cfg.generalChannel : null].filter(Boolean).map(String);
-    const buttonDefs = rawDefs
-        .filter((d) => !(d.style === 'Link' && _inSteps.some((id) => String(d.url || '').endsWith(`/${id}`))))   // already a link in the steps
-        .map((d) => ({ ...d, emoji: (d.emoji && EMOJI_MAP[d.emoji]) || d.emoji }));
-    if (!buttonDefs.some((d) => d.customId === 'welcome_help')) {
-        buttonDefs.push({ label: t('welcome.btn_help', lang), emoji: em('ic_info', 'ℹ️'), style: 'Secondary', customId: 'welcome_help' });
-    }
-    const rows = [];
-    let currentRow = new ActionRowBuilder();
-    let btnCount = 0;
-
-    for (const def of buttonDefs) {
-        if (btnCount >= 5) { rows.push(currentRow); currentRow = new ActionRowBuilder(); btnCount = 0; }
-        if (def.style === 'Link') {
-            currentRow.addComponents(
-                new ButtonBuilder().setLabel(def.label).setEmoji(def.emoji).setStyle(ButtonStyle.Link).setURL(def.url)
-            );
-        } else {
-            currentRow.addComponents(
-                new ButtonBuilder()
-                    .setLabel(def.label).setEmoji(def.emoji)
-                    .setStyle(
-                        def.style === 'Primary' ? ButtonStyle.Primary :
-                        def.style === 'Secondary' ? ButtonStyle.Secondary :
-                        def.style === 'Danger' ? ButtonStyle.Danger :
-                        ButtonStyle.Success
-                    )
-                    .setCustomId(def.customId)
-            );
-        }
-        btnCount++;
-    }
-    if (btnCount > 0) rows.push(currentRow);
-
-    // ── Inviter detection (global cache) ──
+    // ── Last lines: who invited them, and the account's age only when it is under 30 days old ──
     let _inviter = opts.inviter || null;   // noted at join time when the card waited for verification
     if (!opts.verified) try { _inviter = await require('../lib/invite-tracker').detect(member.guild); } catch {}
-
-    // ── Info line: who invited them and how old the account is (Discord shows "2 years ago" in each reader's language) ──
     const esc = (x) => String(x || '').replace(/([*_`~|\\])/g, '\\$1');
     const info = [];
     const invName = _inviter?.inviter?.username || (_inviter?.inviter?.tag || '').split('#')[0];
-    if (invName) info.push(`${em('myprofile', '👤')} ${Style.cardText(lang, 'invited', { name: esc(invName) })}`);
-    else if (_inviter?.code) info.push(`${em('ic_link', '🔗')} ${Style.cardText(lang, 'viaCode', { code: esc(_inviter.code) })}`);
-    info.push(`${em('ic_calendar', '📅')} ${Style.cardText(lang, 'created', { when: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:R>` })}`);
-
-    // ── V2 card: banner, greeting with the avatar, intro, info, buttons ──
-    const _avatar = (() => { try { return safeMember.displayAvatarURL({ size: 256, extension: 'png' }); } catch { return null; } })();
-    const [_head, ..._rest] = content.split('\n\n');
-    const _container = new ContainerBuilder()
-        .setAccentColor(parseInt(_accentHex, 16))
-        .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://welcome.png')));
-    if (_avatar) {
-        _container.addSectionComponents(new SectionBuilder()
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(_head))
-            .setThumbnailAccessory(new ThumbnailBuilder().setURL(_avatar)));
-    } else {
-        _container.addTextDisplayComponents(new TextDisplayBuilder().setContent(_head));
+    if (invName) info.push(Style.cardText(lang, 'invited', { name: esc(invName) }));
+    else if (_inviter?.code) info.push(Style.cardText(lang, 'viaCode', { code: esc(_inviter.code) }));
+    const born = member.user.createdTimestamp;
+    if (Date.now() - born < 30 * 86400000) {
+        info.push(`${em('ic_calendar', '📅')} ${t('welcome.card_new_account', lang, { when: `<t:${Math.floor(born / 1000)}:R>` })}`);
     }
-    if (_rest.length) _container.addTextDisplayComponents(new TextDisplayBuilder().setContent(_rest.join('\n\n')));
-    _container
-        .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
-        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${info.join(' · ')}`));
 
-    if (rows.length > 0) {
-        _container.addActionRowComponents(...rows);
+    // ── The card itself, with no coloured side bar ──
+    const say = (text) => new TextDisplayBuilder().setContent(text);
+    const card = new ContainerBuilder();
+    if (banner) card.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://welcome.png')));
+    if (drawn) card.addTextDisplayComponents(say(hello));
+    else card.addSectionComponents(new SectionBuilder().addTextDisplayComponents(say(hello))
+        .setThumbnailAccessory(new ThumbnailBuilder().setURL(member.user.displayAvatarURL({ size: 256, extension: 'png' }))));
+    for (const s of steps) {
+        card.addSectionComponents(new SectionBuilder()
+            .addTextDisplayComponents(say(`${s.emoji} **${t('welcome.' + s.text, lang)}**\n-# <#${s.id}>`))
+            .setButtonAccessory(new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(t('welcome.' + s.button, lang))
+                .setURL(`https://discord.com/channels/${member.guild.id}/${s.id}`)));
     }
+    card.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
+        .addActionRowComponents(row);
+    if (info.length) card.addTextDisplayComponents(say(info.map((x) => `-# ${x}`).join('\n')));
 
     await safeSend('welcome', ch, {
-        components: [_container],
-        files: [attachment],
+        components: [card],
+        files: banner ? [new AttachmentBuilder(banner, { name: 'welcome.png' })] : [],
         flags: MessageFlags.IsComponentsV2,
     });
 }
