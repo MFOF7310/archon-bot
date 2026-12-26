@@ -36,6 +36,7 @@ let TRENDS = {
 process.on('unhandledRejection', (reason, promise) => {
     console.error('\x1b[31m[ANTI-CRASH]\x1b[0m Unhandled Rejection:', reason);
     if (!global._isShuttingDown) {
+        global._stopReason = reason?.message || String(reason);
         global._isShuttingDown = true;
         console.log('\x1b[33m[ANTI-CRASH]\x1b[0m Triggering graceful shutdown to prevent data corruption...');
         setTimeout(() => {
@@ -49,6 +50,7 @@ process.on('uncaughtException', (err, origin) => {
     console.error('\x1b[31m[ANTI-CRASH]\x1b[0m Uncaught Exception:', err.message);
     console.error(err.stack);
     if (!global._isShuttingDown) {
+        global._stopReason = err.message;
         global._isShuttingDown = true;
         console.log('\x1b[33m[ANTI-CRASH]\x1b[0m Triggering graceful shutdown to prevent data corruption...');
         setTimeout(() => {
@@ -1148,7 +1150,7 @@ async function runWeeklyDatabasePurge() {
  'reaction_panels', 'shop_items', 'server_economy_settings',
  'server_command_settings', 'tiktok_notifications',
  'birthday', 'birthdays', 'daily_reminders',
- 'music_history', 'member_joins', 'group_settings'
+ 'music_history', 'member_joins', 'member_numbers', 'group_settings'
  ];
  db.transaction(() => {
  for (const table of orphanTables) {
@@ -2754,90 +2756,9 @@ setInterval(async () => {
     }
 
     // ================= SEND BOOT DM TO OWNER =================
-    // What was deployed, real checks, and one message for restarts close together (the webhook restarts on every push)
-    client._slashCount = commands.length;
-    setTimeout(() => sendBootDM().catch((e) => console.log(`${yellow}[DM]${reset}   Could not send boot DM: ${e.message}`)), 20000);
+    // lib/boot-dm.js: what was deployed, real checks, why ARCHON stopped
+    setTimeout(() => require('./lib/boot-dm').send(client, db).catch((e) => console.log(`${yellow}[DM]${reset}   Could not send boot DM: ${e.message}`)), 20000);
 });
-
-async function sendBootDM() {
-    const owner = await client.users.fetch(process.env.OWNER_ID).catch(() => null);
-    if (!owner) return;
-    const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-    const { execSync } = require('child_process');
-    const meta = (k) => { try { return db.prepare('SELECT value FROM bot_meta WHERE key = ?').get(k)?.value || null; } catch { return null; } };
-    const setMeta = (k, v) => { try { db.prepare('INSERT OR REPLACE INTO bot_meta (key, value) VALUES (?, ?)').run(k, String(v)); } catch {} };
-    const now = Date.now();
-
-    // Commits since the last start-up DM
-    let head = null, changes = [];
-    try {
-        head = execSync('git rev-parse HEAD', { cwd: __dirname }).toString().trim();
-        const last = meta('boot_dm_commit');
-        // only a real commit hash ever reaches the shell (the value comes from the database)
-        if (last && last !== head && /^[0-9a-f]{7,40}$/.test(String(last))) {
-            execSync(`git cat-file -e ${last}^{commit}`, { cwd: __dirname, stdio: 'ignore' });
-            changes = execSync(`git log --no-merges --format=%s ${last}..HEAD`, { cwd: __dirname }).toString().trim().split('\n').filter(Boolean);
-        }
-    } catch { /* not a git checkout, or the old commit is gone */ }
-
-    // Real checks
-    let dbOk = true; try { db.prepare('SELECT 1').get(); } catch { dbOk = false; }
-    const aiOk = !!process.env.OPENROUTER_API_KEY;
-    // Right after start-up Discord may not have measured the ping yet (-1): connected is what matters here
-    const ping = client.ws?.ping > 0 ? Math.round(client.ws.ping) : null;
-    const discordOk = client.ws?.status === 0 || ping != null;
-    const tg = client.telegramBridge?.status?.() || null;
-    const tgOn = !!client.telegramBridge?.enabled;
-    const failed = (client.failedPlugins || []).map((f) => String(f.file).replace(/\.js$/, ''));
-    const problems = [];
-    if (!dbOk) problems.push('The database does not answer.');
-    if (!aiOk) problems.push('AI: OPENROUTER_API_KEY is missing from the .env.');
-    if (failed.length) problems.push(`${failed.length} plugin${failed.length === 1 ? '' : 's'} did not load: ${failed.slice(0, 6).join(', ')}${failed.length > 6 ? '…' : ''}`);
-    if (tg?.configured && !tgOn) problems.push('Telegram is set up but did not start.');
-    const dot = (ok) => ok ? em('online', em('ic_on', '🟢')) : em('offline', em('ic_off', '🔴'));   // ARCHON's online / offline icons
-
-    // Restarts close together share one message
-    const lastAt = Number(meta('boot_dm_at')) || 0, lastId = meta('boot_dm_id');
-    const recent = lastId && now - lastAt < 30 * 60000;
-    const count = recent ? (Number(meta('boot_dm_count')) || 1) + 1 : 1;
-    const shown = recent ? [...changes, ...(JSON.parse(meta('boot_dm_changes') || '[]'))].slice(0, 8) : changes.slice(0, 8);
-
-    const c = new ContainerBuilder().setAccentColor(problems.length ? 0xe24b4a : 0x1d9e75);
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        `## ${problems.length ? em('ic_warn', '⚠️') : em('eagle', '🦅')} ${problems.length ? 'ARCHON restarted, with a problem' : 'ARCHON restarted'}\n` +
-        `-# v${client.version} · <t:${Math.floor(now / 1000)}:R>${count > 1 ? ` · ${count} restarts in the last 30 minutes` : ''}`));
-    if (problems.length) {
-        c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(problems.map((p) => `${em('ic_off', '🔴')} ${p}`).join('\n') + '\n-# The details are in pm2 logs Architect-CG223'));
-    }
-    if (shown.length) {
-        c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-        // A long commit title keeps its first part, cut at a word ("settings saved in data/telegram instead of /tmp (" used to end mid-way)
-        const short = (l) => { const x = l.split(/;\s|\s\(/)[0]; return x.length <= 110 ? x : x.slice(0, 110).replace(/\s+\S*$/, '') + '…'; };
-        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**What just shipped**\n${shown.map((l) => `• ${short(l)}`).join('\n')}`));
-    }
-    c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        `${dot(discordOk)} Discord${ping != null ? ` · ${ping} ms` : ''}   ${dot(dbOk)} Database   ${dot(aiOk)} AI\n` +
-        `${tg?.configured ? `${dot(tgOn)} Telegram   ` : ''}${dot(!failed.length)} ${client.commands.size} plugins loaded\n` +
-        `-# ${client.guilds.cache.size} servers · ${client._slashCount || 0} slash commands`));
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Dashboard').setURL('https://archon223.com').setEmoji(em('globe', '🌐'))));
-
-    const payload = { components: [c], flags: MessageFlags.IsComponentsV2 };
-    let sent = null;
-    if (recent) {
-        try { const dm = await owner.createDM(); const m = await dm.messages.fetch(lastId); sent = await m.edit({ components: [c] }); } catch { sent = null; }
-    }
-    if (!sent) sent = await owner.send(payload).catch(() => null);
-    if (!sent) return;
-    setMeta('boot_dm_id', sent.id);
-    setMeta('boot_dm_at', recent ? lastAt : now); // the 30-minute window starts with the first restart
-    setMeta('boot_dm_count', sent.id === lastId ? count : 1);
-    setMeta('boot_dm_changes', JSON.stringify(shown));
-    if (head) setMeta('boot_dm_commit', head);
-    console.log(`${green}[DM]${reset}   Boot DM ${sent.id === lastId ? 'updated' : 'sent'} for ${owner.tag}`);
-}
 
 // ================= MESSAGE PROCESSING (PER-SERVER PARTITIONED) =================
 // Keep users.avatar (Discord avatar hash) fresh for the dashboard. Writes only
@@ -4230,6 +4151,7 @@ async function gracefulShutdown(signal) {
     if (client.userTimeouts) { for (const [id, timeout] of client.userTimeouts) clearTimeout(timeout); client.userTimeouts.clear(); }
     if (client.userDataCache) client.userDataCache.clear(); if (client.settings) client.settings.clear(); if (client.pendingUserUpdates) client.pendingUserUpdates.clear();
     
+    try { require('./lib/boot-dm').noteStop(db, signal, global._stopReason); } catch { /* never in the way of a shutdown */ }
     try { db.exec("PRAGMA wal_checkpoint(TRUNCATE);"); db.close(); console.log(`${green}[SHUTDOWN]${reset} Database closed`); } catch (err) {}
     if (client.heapGuardian) client.heapGuardian.stop();
     console.log(`${green}[SHUTDOWN]${reset} Health systems stopped`); 

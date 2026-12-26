@@ -65,6 +65,24 @@ async function backfillJoins(db, guild) {
     } catch (e) { console.error('[WELCOME] join backfill failed:', e.message); }
 }
 
+// ================= MEMBER NUMBER =================
+// The number on the welcome card counts arrivals, not the members present: when someone left, the next newcomer used
+// to get the same number again. It starts from everyone ARCHON has seen on the server (member_joins).
+//   memberNumber(db, guild)        → the last number given
+//   memberNumber(db, guild, true)  → the next one, for a newcomer
+function memberNumber(db, guild, next = false) {
+    const gid = String(guild.id);
+    try {
+        db.prepare('CREATE TABLE IF NOT EXISTS member_numbers (guild_id TEXT PRIMARY KEY, last INTEGER NOT NULL)').run();
+        ensureJoinTable(db);
+        const last = db.prepare('SELECT last FROM member_numbers WHERE guild_id = ?').get(gid)?.last || 0;
+        const seen = db.prepare('SELECT COUNT(*) AS n FROM member_joins WHERE guild_id = ?').get(gid)?.n || 0;
+        const n = Math.max(last + (next ? 1 : 0), seen, guild.memberCount || 0);
+        if (next) db.prepare('INSERT OR REPLACE INTO member_numbers (guild_id, last) VALUES (?, ?)').run(gid, n);
+        return n;
+    } catch (e) { console.error('[WELCOME] member number:', e.message); return guild.memberCount; }
+}
+
 // ================= HELPERS =================
 function applyOwnerEnvFallback(cfg, guildId) {
     if (guildId === process.env.GUILD_ID) {
@@ -159,7 +177,7 @@ async function handleWelcome(member, client, db, opts = {}) {
     const ch = member.guild.channels.cache.get(cfg.welcomeChannel);
     if (!canSend('welcome', ch, _CARD_NEEDED, { guild: member.guild, channelId: cfg.welcomeChannel })) return;
 
-    const count = member.guild.memberCount;
+    const count = memberNumber(db || client.db, member.guild, !opts.test);   // a test uses no number
     const lang = (ssRaw.language && ssRaw.language !== 'auto') ? ssRaw.language : (client.detectLanguage ? client.detectLanguage('welcome', member.guild.id) : 'en');
 
     // Proxy ensures avatar URL works in all contexts
@@ -184,7 +202,7 @@ async function handleWelcome(member, client, db, opts = {}) {
 
     // ── Greeting: the server's own message, else ARCHON's ──
     let hello = cfg.welcomeMessage
-        ? Style.formatTemplate(cfg.welcomeMessage, member, count)
+        ? Style.formatTemplate(cfg.welcomeMessage.replaceAll('{membercount}', member.guild.memberCount), member, count)
         : t('welcome.card_hello', lang, { user: member.toString(), guild: member.guild.name });
     if (!cfg.welcomeMessage && steps.length === 2) hello += ' ' + t('welcome.card_two_steps', lang);
     if (!steps.length) hello += '\n' + t('welcome.card_intro', lang);
@@ -400,7 +418,7 @@ function panel(guild, client, lang, ownerId, notice) {
         if (row[k.message]) {
             // shown the way members will see it, with the person who opened the panel as the sample member
             let shown = row[k.message];
-            try { shown = Style.formatTemplate(shown, guild.members.cache.get(String(ownerId)) || guild.members.me, guild.memberCount); } catch { /* raw text */ }
+            try { shown = Style.formatTemplate(shown, guild.members.cache.get(String(ownerId)) || guild.members.me, kind === 'welcome' ? memberNumber(client.db, guild) : guild.memberCount); } catch { /* raw text */ }
             const ed = lastEdit(client.db, guild.id, kind);
             const when = ed?.at ? ` <t:${Math.floor(ed.at / 1000)}:R>` : '';
             const who = !ed ? WL('panel_custom', lang)
@@ -474,7 +492,7 @@ async function handleComponent(ix, client) {
         noteEdit(client.db, guild.id, kind, 'discord', ix.user.id);
         const member = await guild.members.fetch(ix.user.id).catch(() => ix.member);
         let preview = text;
-        try { preview = Style.formatTemplate(text, member, guild.memberCount); } catch { /* the raw text is preview enough */ }
+        try { preview = Style.formatTemplate(text, member, kind === 'welcome' ? memberNumber(client.db, guild) : guild.memberCount); } catch { /* the raw text is preview enough */ }
         return redraw(`> ${WL('panel_saved', lang)}\n${preview.split('\n').map((x) => `-# ${x}`).join('\n').slice(0, 900)}`);
     }
     if (action === 'test') {
