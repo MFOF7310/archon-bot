@@ -595,10 +595,10 @@ function goodbyeText(member, duration, roleCount, lang = 'en') {
 // ================= CARD TEXTS (welcome info line, goodbye card) =================
 const CARD = {
     en: { invited: 'Invited by **{name}**', viaCode: 'Joined with the link **{code}**', created: 'account created {when}',
-          left: '{name} left the server', with: '{dur} with us', joined: 'joined {when}', roles: ['{n} role', '{n} roles'], members: '{n} members now',
+          left: '{name} left the server', with: '{dur} with us', joined: 'joined {when}', roles: ['{n} role', '{n} roles'], members: '{n} members',
           bye: ['Hope our paths cross again.', 'The door stays open.', 'Safe travels, friend.', 'It mattered. Come back when it feels right.', 'Thanks for the time spent here.'] },
     fr: { invited: 'Invité par **{name}**', viaCode: 'Arrivé avec le lien **{code}**', created: 'compte créé {when}',
-          left: '{name} a quitté le serveur', with: '{dur} avec nous', joined: 'arrivée {when}', roles: ['{n} rôle', '{n} rôles'], members: '{n} membres maintenant',
+          left: '{name} a quitté le serveur', with: '{dur} avec nous', joined: 'arrivée {when}', roles: ['{n} rôle', '{n} rôles'], members: '{n} membres',
           bye: ["J'espère qu'on se reverra.", 'La porte reste ouverte.', "Bon vent, l'ami.", "Ça comptait. Reviens quand tu veux.", 'Merci pour le temps passé ici.'] },
     zh: { invited: '由 **{name}** 邀请', viaCode: '通过邀请链接 **{code}** 加入', created: '账号创建于 {when}',
           left: '{name} 离开了服务器', with: '陪伴了我们 {dur}', joined: '加入于 {when}', roles: ['{n} 个身份组', '{n} 个身份组'], members: '现有 {n} 名成员',

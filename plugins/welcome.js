@@ -148,6 +148,44 @@ async function afterVerify(member, client, db) {
     await handleWelcome(member, client, db, { verified: true, inviter }).catch((e) => console.error('[WELCOME] after verify:', e.message));
 }
 
+// The steps of the welcome card: only for channels that exist on this server
+function stepsOf(guild, cfg) {
+    const exists = (id) => id && guild.channels.cache.has(String(id));
+    const rules = exists(cfg.rulesChannel) ? cfg.rulesChannel : exists(guild.rulesChannelId) ? guild.rulesChannelId : null;
+    const steps = [];
+    if (rules) steps.push({ id: rules, emoji: em('ic_book', '📖'), text: 'card_do_rules', button: 'btn_open' });
+    if (exists(cfg.generalChannel)) steps.push({ id: cfg.generalChannel, emoji: em('ic_chat', '💬'), text: 'card_do_general', button: 'btn_chat' });
+    return steps;
+}
+
+// What the dashboard needs to draw both cards as this server really gets them: its language, colour, channels and
+// buttons. {user} and {server} stay as they are: the dashboard fills them with its example member.
+function previewData(client, gid) {
+    const guild = client.guilds.cache.get(String(gid));
+    if (!guild) return null;
+    const ss = client.getServerSettings?.(guild.id) || {};
+    const cfg = applyOwnerEnvFallback(Style.normalizeWelcomeConfig(ss), guild.id);
+    const lang = cfg.lang = (ss.language && ss.language !== 'auto') ? ss.language : (client.detectLanguage ? client.detectLanguage('welcome', guild.id) : 'en');
+    const steps = stepsOf(guild, cfg);
+    const buttons = Style.getWelcomeButtons(cfg, { guild, client, user: { id: '0' } }).filter((d) => d.customId)
+        .map((d) => ({ id: d.customId.startsWith('welcome_profile') ? 'profile' : 'ai', label: d.label }));
+    if (!buttons.some((b) => b.id === 'ai')) buttons.push({ id: 'help', label: t('welcome.btn_help', lang) });
+    const number = memberNumber(client.db, guild) + 1, away = Style.fmtDur(98 * 86400000, lang);
+    const words = require('../lib/welcome-banner').wordsOf(lang);
+    return {
+        accent: savedAccent(client.db, guild.id), number, members: guild.memberCount,
+        title: words.hello, badge: words.member.replace('{n}', String(number)),
+        hello: t('welcome.card_hello', lang, { user: '{user}', guild: '{server}' }) + (steps.length === 2 ? ' ' + t('welcome.card_two_steps', lang) : ''),
+        intro: steps.length ? null : t('welcome.card_intro', lang),
+        steps: steps.map((s) => ({ kind: s.text === 'card_do_rules' ? 'rules' : 'chat', title: t('welcome.' + s.text, lang), channel: guild.channels.cache.get(String(s.id)).name, button: t('welcome.' + s.button, lang) })),
+        buttons,
+        bye: {
+            title: words.bye, line: Style.cardText(lang, 'bye'), left: Style.cardText(lang, 'left', { name: '{username}' }),
+            away: Style.cardText(lang, 'with', { dur: away }), joined: Style.cardText(lang, 'joined', { when: '{date}' }), members: Style.cardText(lang, 'members', { n: guild.memberCount }),
+        },
+    };
+}
+
 // ================= CORE SEND: WELCOME =================
 // ── THIS IS THE ONLY PLACE a welcome card is rendered and sent ──
 // index.js fallbackWelcome() is bypassed because client.welcome is set.
@@ -194,11 +232,7 @@ async function handleWelcome(member, client, db, opts = {}) {
     }
 
     // ── Steps: only for channels that exist on this server, each with its own button ──
-    const _exists = (id) => id && member.guild.channels.cache.has(String(id));
-    const _rules = _exists(cfg.rulesChannel) ? cfg.rulesChannel : _exists(member.guild.rulesChannelId) ? member.guild.rulesChannelId : null;
-    const steps = [];
-    if (_rules) steps.push({ id: _rules, emoji: em('ic_book', '📖'), text: 'card_do_rules', button: 'btn_open' });
-    if (_exists(cfg.generalChannel)) steps.push({ id: cfg.generalChannel, emoji: em('ic_chat', '💬'), text: 'card_do_general', button: 'btn_chat' });
+    const steps = stepsOf(member.guild, cfg);
 
     // ── Greeting: the server's own message, else ARCHON's ──
     let hello = cfg.welcomeMessage
@@ -295,14 +329,14 @@ async function handleGoodbye(member, client, db, opts = {}) {
 
     const info = [];
     if (!banner && stayedMs != null) info.push(away(goodbyeLang));   // the banner already shows it
-    if (joinedAt) info.push(Style.cardText(goodbyeLang, 'joined', { when: `<t:${Math.floor(joinedAt / 1000)}:D>` }));
+    if (joinedAt) info.push(Style.cardText(goodbyeLang, 'joined', { when: `<t:${Math.floor(joinedAt / 1000)}:d>` }));
     info.push(Style.cardText(goodbyeLang, 'members', { n: member.guild.memberCount.toLocaleString(goodbyeLang === 'fr' ? 'fr-FR' : 'en-US') }));
     info[0] = info[0].charAt(0).toUpperCase() + info[0].slice(1);
 
     const say = (text) => new TextDisplayBuilder().setContent(text);
     const card = new ContainerBuilder();
     if (banner) {
-        card.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://goodbye.png').setDescription(left.replaceAll('\\', '').slice(0, 200))))
+        card.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://goodbye.png')))
             .addTextDisplayComponents(say(line));
     } else {
         const head = say(`### ${left}\n${line}`);
@@ -409,7 +443,7 @@ function dashboardSaved(client, gid, keys) {
     let any = false;
     if (touched(/^welcomemessage$|^message$/)) { noteEdit(client.db, gid, 'welcome', 'dashboard'); any = true; }
     if (touched(/^goodbyemessage$|^goodbyemsg$/)) { noteEdit(client.db, gid, 'goodbye', 'dashboard'); any = true; }
-    if (any || touched(/^(welcome|goodbye)(enabled|channel)$/)) refreshPanels(client, gid, 'panel_live_dashboard').catch(() => {});
+    if (any || touched(/^(welcome|goodbye)(enabled|channel|style)$/)) refreshPanels(client, gid, 'panel_live_dashboard').catch(() => {});
 }
 
 function panel(guild, client, lang, ownerId, notice) {
@@ -560,6 +594,7 @@ module.exports = {
     handleComponent,
     panel,
     dashboardSaved,
+    previewData,
 
     // ================= PREFIX COMMAND: .welcome opens the panel =================
     run: async (client, message) => {

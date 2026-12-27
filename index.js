@@ -5390,7 +5390,9 @@ apiApp.get('/api/settings/:guildId', (req, res) => {
     
     try {
         const settings = getServerSettings(guildId);
-        res.json({ success: true, guildId, settings });
+        let welcomeCard = null;   // for the preview on the dashboard's Welcome page
+        try { welcomeCard = require('./plugins/welcome.js').previewData(client, guildId); } catch (e) { console.error('[WELCOME] preview:', e.message); }
+        res.json({ success: true, guildId, settings: { ...settings, welcomeCard } });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
