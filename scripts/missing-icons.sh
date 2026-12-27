@@ -176,5 +176,6 @@ make ic_plug_off plug-connected-x
 make ic_telegram brand-telegram
 make ic_book book-2
 make ic_chat message-circle
+make ic_photo photo
 
 echo "Done. Now run: pm2 restart Architect-CG223"

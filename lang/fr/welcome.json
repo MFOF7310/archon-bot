@@ -105,5 +105,7 @@
   "panel_custom_discord": "Message personnalisé · modifié par {user}{when}",
   "panel_live_dashboard": "Mis à jour depuis le dashboard.",
   "btn_edit": "Modifier",
+  "btn_look_banner": "Style : bannière",
+  "btn_look_compact": "Style : compact",
   "btn_customize": "Personnaliser"
 }

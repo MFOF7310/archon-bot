@@ -276,31 +276,46 @@ async function handleGoodbye(member, client, db, opts = {}) {
     // Unknown join date: no duration at all (it used to say "< 1 min" for members who stayed for years)
     const joinedAt  = member.joinedTimestamp || lookupJoin(db, member.guild.id, member.id);
     const stayedMs  = joinedAt ? Date.now() - joinedAt : null;
-    const duration  = stayedMs != null ? Style.fmtDur(stayedMs, goodbyeLang) : null;
-    const roles     = [...(member.roles?.cache?.values?.() || [])].filter(r => r.id !== member.guild.id);
+    const away = (l) => (stayedMs == null ? null : Style.cardText(l, 'with', { dur: Style.fmtDur(stayedMs, l) }));
     const safeMember = createMemberProxy(member);
+    const user = member.user || member;
 
-    const name = String(member.displayName || member.user?.globalName || member.user?.username || '?').replace(/([*_`~|\\])/g, '\\$1');
+    const name = String(member.displayName || user.globalName || user.username || '?').replace(/([*_`~|\\])/g, '\\$1');
+    const left = Style.cardText(goodbyeLang, 'left', { name });
     const line = cfg.goodbyeMessage
         ? Style.formatTemplate(cfg.goodbyeMessage, safeMember, member.guild.memberCount)
         : Style.cardText(goodbyeLang, 'bye');
-    const head = `### ${em('wave', '👋')} ${Style.cardText(goodbyeLang, 'left', { name })}\n${line}`;
-    const info = [];
-    if (duration) info.push(`${em('clock', '🕒')} ${Style.cardText(goodbyeLang, 'with', { dur: duration })}`);
-    if (joinedAt) info.push(Style.cardText(goodbyeLang, 'joined', { when: `<t:${Math.floor(joinedAt / 1000)}:D>` }));
-    if (roles.length) info.push(Style.cardText(goodbyeLang, 'roles', { n: roles.length }));
-    info.push(Style.cardText(goodbyeLang, 'members', { n: member.guild.memberCount.toLocaleString(goodbyeLang === 'fr' ? 'fr-FR' : 'en-US') }));
 
-    let avatar = null;
-    try { avatar = (member.user || member).displayAvatarURL({ size: 256, extension: 'png' }); } catch {}
-    const card = new ContainerBuilder().setAccentColor(0x888780);
-    if (avatar) card.addSectionComponents(new SectionBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(head)).setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar)));
-    else card.addTextDisplayComponents(new TextDisplayBuilder().setContent(head));
-    card.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
-        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${info.join(' · ')}`));
+    // The banner, unless the server prefers the compact card. If the drawing fails, the compact card goes out
+    let banner = null;
+    if (readCfg(db || client.db, member.guild.id).goodbye_style !== 'compact') {
+        try { banner = await require('../lib/welcome-banner').renderBye({ user, lang: goodbyeLang, accent: savedAccent(db || client.db, member.guild.id), away }); }
+        catch (e) { console.error('[WELCOME] goodbye banner:', e.message); }
+    }
+
+    const info = [];
+    if (!banner && stayedMs != null) info.push(away(goodbyeLang));   // the banner already shows it
+    if (joinedAt) info.push(Style.cardText(goodbyeLang, 'joined', { when: `<t:${Math.floor(joinedAt / 1000)}:D>` }));
+    info.push(Style.cardText(goodbyeLang, 'members', { n: member.guild.memberCount.toLocaleString(goodbyeLang === 'fr' ? 'fr-FR' : 'en-US') }));
+    info[0] = info[0].charAt(0).toUpperCase() + info[0].slice(1);
+
+    const say = (text) => new TextDisplayBuilder().setContent(text);
+    const card = new ContainerBuilder();
+    if (banner) {
+        card.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://goodbye.png').setDescription(left.replaceAll('\\', '').slice(0, 200))))
+            .addTextDisplayComponents(say(line));
+    } else {
+        const head = say(`### ${left}\n${line}`);
+        let avatar = null;
+        try { avatar = user.displayAvatarURL({ size: 256, extension: 'png' }); } catch {}
+        if (avatar) card.addSectionComponents(new SectionBuilder().addTextDisplayComponents(head).setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar)));
+        else card.addTextDisplayComponents(head);
+    }
+    card.addTextDisplayComponents(say(`-# ${info.join(' · ')}`));
 
     await safeSend('goodbye', ch, {
         components: [card],
+        files: banner ? [new AttachmentBuilder(banner, { name: 'goodbye.png' })] : [],
         flags: MessageFlags.IsComponentsV2,
         allowedMentions: { parse: [] },
     });
@@ -323,7 +338,7 @@ const MAX_MSG = 1000;
 const KEEP = { user: '{user}', server: '{server}', count: '{count}', age: '{age}' };   // shown as they are, for admins to copy
 
 function readCfg(db, gid) {
-    try { return db.prepare('SELECT welcome_channel, goodbye_channel, welcome_message, goodbye_message, welcome_enabled, goodbye_enabled FROM server_settings WHERE guild_id = ?').get(gid) || {}; }
+    try { return db.prepare('SELECT welcome_channel, goodbye_channel, welcome_message, goodbye_message, welcome_enabled, goodbye_enabled, goodbye_style FROM server_settings WHERE guild_id = ?').get(gid) || {}; }
     catch { return {}; }
 }
 function writeCol(client, gid, col, value) {
@@ -439,6 +454,8 @@ function panel(guild, client, lang, ownerId, notice) {
             new ButtonBuilder().setCustomId(`wel:msg:${kind}:${ownerId}`).setLabel(WL(row[k.message] ? 'btn_edit' : 'btn_customize', lang)).setStyle(ButtonStyle.Secondary).setEmoji(icon('file', guild)),
             new ButtonBuilder().setCustomId(`wel:test:${kind}:${ownerId}`).setLabel(WL('btn_test', lang)).setStyle(ButtonStyle.Primary).setEmoji(icon('next', guild)));
         if (row[k.message]) buttons.addComponents(new ButtonBuilder().setCustomId(`wel:reset:${kind}:${ownerId}`).setLabel(WL('btn_reset', lang)).setStyle(ButtonStyle.Secondary).setEmoji(icon('refresh', guild)));
+        if (kind === 'goodbye') buttons.addComponents(new ButtonBuilder().setCustomId(`wel:style:goodbye:${ownerId}`).setStyle(ButtonStyle.Secondary)
+            .setLabel(WL(row.goodbye_style === 'compact' ? 'btn_look_compact' : 'btn_look_banner', lang)).setEmoji(em('ic_photo', '🖼️')));
         c.addActionRowComponents(buttons);
     }
     c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
@@ -469,6 +486,11 @@ async function handleComponent(ix, client) {
     if (action === 'toggle') {
         const on = readCfg(client.db, guild.id)[k.enabled] !== 0;
         writeCol(client, guild.id, k.enabled, on ? 0 : 1);
+        return redraw();
+    }
+    if (action === 'style') {
+        const compact = readCfg(client.db, guild.id).goodbye_style === 'compact';
+        writeCol(client, guild.id, 'goodbye_style', compact ? null : 'compact');
         return redraw();
     }
     if (action === 'reset') {

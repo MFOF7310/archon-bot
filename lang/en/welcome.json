@@ -105,5 +105,7 @@
   "panel_custom_discord": "Custom message · changed by {user}{when}",
   "panel_live_dashboard": "Updated from the dashboard.",
   "btn_edit": "Edit",
+  "btn_look_banner": "Look: banner",
+  "btn_look_compact": "Look: compact",
   "btn_customize": "Customize"
 }

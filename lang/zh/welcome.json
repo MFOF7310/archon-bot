@@ -105,5 +105,7 @@
   "panel_custom_discord": "自定义消息 · 由 {user} 修改{when}",
   "panel_live_dashboard": "已从控制面板更新。",
   "btn_edit": "编辑",
+  "btn_look_banner": "样式：横幅",
+  "btn_look_compact": "样式：简洁",
   "btn_customize": "自定义"
 }

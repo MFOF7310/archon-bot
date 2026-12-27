@@ -721,6 +721,7 @@ try {
         { name: 'updated_at', type: "INTEGER DEFAULT (strftime('%s', 'now'))" },
         { name: 'goodbye_channel', type: 'TEXT' },
         { name: 'goodbye_message', type: 'TEXT' },
+        { name: 'goodbye_style', type: 'TEXT' },   // 'compact', or empty for the banner (/welcome)
         { name: 'mute_role_id', type: 'TEXT' },
         { name: 'mod_log_channel', type: 'TEXT' },
         { name: 'auto_role_id', type: 'TEXT' },
