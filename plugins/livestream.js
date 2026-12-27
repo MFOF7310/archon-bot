@@ -10,6 +10,7 @@ const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacing
 const { t } = require('../lib/i18n');
 const mentions = require('../lib/mentions');
 const EMOJIS = require('../config/emojis');
+const Alert = require('../lib/live-alert');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 
 const axios = require('axios');
@@ -331,61 +332,16 @@ function snippet(text, max = 180) {
     return lines.length > max ? lines.slice(0, max).replace(/\s+\S*$/, '') + '…' : lines;
 }
 const fmtNum = (n, lang) => Number(n).toLocaleString({ fr: 'fr-FR', zh: 'zh-CN', ar: 'ar' }[lang] || 'en-US');
-function fmtDuration(sec) {
-    sec = Math.round(sec || 0); if (!sec) return null;
-    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
-    return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
-}
 const rule = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
 
-function buildLiveEmbed(channelId, live, handle, client, lang = 'en', pingText = null) {
-    const isPreview = live._test === true;
-    const name = handle ? '@' + handle : channelId;
-    const title = live.title || 'Live stream';
-    const watchUrl = live.url || (handle ? `https://youtube.com/@${handle}/live` : `https://youtube.com/channel/${channelId}/live`);
-    const header = isPreview
-        ? t('livestream.card_preview_title', lang, { name })
-        : t('livestream.card_live_title', lang, { icon: em('ic_live', '🔴'), name });
-    const body = isPreview ? t('livestream.card_preview_body', lang, { name }) : t('livestream.card_live_body', lang, { name });
-    const c = new ContainerBuilder().setAccentColor(isPreview ? 0xf39c12 : 0xFF0000);
-    if (pingText) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(pingText));
-    if (live.thumbnail) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(live.thumbnail)));
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${header}`));
-    c.addSeparatorComponents(rule());
-    const facts = [];
-    if (!isPreview && live.startedAt) facts.push(`${em('clock', '🕒')} ${t('livestream.detail_started', lang, { when: `<t:${live.startedAt}:R>` })}`);
-    if (!isPreview && live.viewers != null) facts.push(`${em('ic_users', '👥')} ${t('livestream.detail_viewers', lang, { n: fmtNum(live.viewers, lang) })}`);
-    const about = isPreview ? '' : snippet(live.description);
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${title}**\n${facts.length ? facts.join('  ·  ') : body}${about ? `\n-# ${about}` : ''}`));
-    c.addSeparatorComponents(rule());
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setLabel(t('livestream.btn_watch_live', lang)).setStyle(ButtonStyle.Link).setURL(watchUrl).setEmoji(iconObj('ic_live', null, '🔴')),
-        new ButtonBuilder().setLabel(t('livestream.btn_channel', lang)).setStyle(ButtonStyle.Link).setURL(handle ? `https://youtube.com/@${handle}` : `https://youtube.com/channel/${channelId}`).setEmoji(iconObj('ic_youtube', null, '📺'))
-    ));
-    return { _v2: { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: ['everyone'] } } };
-}
-
-function buildVideoEmbed(upload, handle, client, lang = 'en') {
-    const name = handle ? '@' + handle : (upload.author || 'YouTube');
-    const c = new ContainerBuilder().setAccentColor(0xFF0000);
-    if (upload.thumbnail) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(upload.thumbnail)));
-    const short = !!upload.isShort;
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${t(short ? 'livestream.card_short_title' : 'livestream.card_video_title', lang, { icon: EMOJIS.ic_youtube || '✨', name })}`));
-    c.addSeparatorComponents(rule());
-    const facts = [];
-    const when = upload.uploadedAt || (upload.published ? Math.floor(Date.parse(upload.published) / 1000) : null);
-    if (when) facts.push(`${em('clock', '🕒')} ${t('livestream.detail_published', lang, { when: `<t:${when}:R>` })}`);
-    const len = fmtDuration(upload.duration);
-    if (len) facts.push(`${em('ic_video', '🎬')} ${len}`);
-    if (upload.views) facts.push(`${em('ic_eye', '👀')} ${t('livestream.detail_views', lang, { n: fmtNum(upload.views, lang) })}`);
-    const about = snippet(upload.description);
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${upload.title || 'Untitled'}**\n${facts.length ? facts.join('  ·  ') : t('livestream.card_video_body', lang, { name })}${about ? `\n-# ${about}` : ''}`));
-    c.addSeparatorComponents(rule());
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setLabel(t(short ? 'livestream.btn_watch_short' : 'livestream.btn_watch_video', lang)).setStyle(ButtonStyle.Link).setURL(upload.url).setEmoji(iconObj('ic_video', null, '🎬')),
-        new ButtonBuilder().setLabel(t('livestream.btn_channel', lang)).setStyle(ButtonStyle.Link).setURL(handle ? `https://youtube.com/@${handle}` : `https://youtube.com/channel/${upload.channelId || ''}`).setEmoji(iconObj('ic_youtube', null, '📺'))
-    ));
-    return { _v2: { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } } };
+// What the shared card (lib/live-alert.js) needs from YouTube's data
+function alertInfo(channelId, handle, p, kind) {
+    const home = handle ? `https://youtube.com/@${handle}` : `https://youtube.com/channel/${channelId}`;
+    const author = p.author && p.author !== channelId ? p.author : null;
+    return { name: author || handle || 'YouTube', username: handle || 'YouTube', avatar: null, profile: home,
+        title: p._test ? '' : p.title, about: p._test ? '' : snippet(p.description), cover: p.thumbnail, wide: !p.isShort, short: !!p.isShort,
+        url: p.url || home + '/live', duration: p.duration, started: kind === 'live' ? p.startedAt : null, viewers: p.viewers,
+        replay: kind === 'live' && p.videoId ? `https://youtube.com/watch?v=${p.videoId}` : null };
 }
 
 function canNotifyLive(guildId, channelId) {
@@ -416,11 +372,11 @@ async function sendNotification(client, db, guildId, channelId, handle, payload,
 
         const lang = livLang(client, guildId);
         const name = handle ? '@' + handle : channelId;
-        let card;
-        if (type === 'live') card = buildLiveEmbed(channelId, payload, handle, client, lang, t('livestream.card_live_ping', lang, { icon: em('ic_live', '🔴'), name }));
-        else if (type === 'video') card = buildVideoEmbed(payload, handle, client, lang);
-        else card = buildLiveEmbed(channelId, payload, handle, client, lang);
-        await require('../lib/safeSend').safeSend('youtube', channel, { ...card._v2 }, { throwOnError: true });
+        const kind = type === 'video' ? 'video' : 'live';
+        const info = ((payload._info ??= {})[kind] ??= alertInfo(channelId, handle, payload, kind));   // shared by every server, with its pictures
+        await Alert.post(channel, { db, platform: 'youtube', kind, account: channelId, lang, info,
+            ping: type === 'live' ? t('livestream.card_live_ping', lang, { icon: em('ic_live', '🔴'), name }) : null,
+            test: payload._test ? t('livestream.card_preview_body', lang, { name }) : null });
         if (type === 'live') lastNotificationTime.set(`${guildId}:${channelId}`, Date.now());
         if (type === 'live' || type === 'video') require('../lib/alert-log').record(db, guildId, `youtube_${type}`);
         return { ok: true };
@@ -485,12 +441,17 @@ async function runCycle(client, db, priorityOnly) {
             const live = await fetchLiveStatus(chId, handle);
             if (live.isLive) {
                 offlineCounters.delete(chId);
+                Alert.seen(db, 'youtube', chId, live.viewers);
                 if (live.videoId) { liveVideoIds.set(chId, live.videoId); markSeen(db, chId, [live.videoId]); }
                 const setLive = (gid) => db.prepare('UPDATE youtube_notifications SET is_live = 1, live_video_id = COALESCE(?, live_video_id) WHERE guild_id = ? AND youtube_channel_id = ?').run(live.videoId || null, gid, chId);
                 for (const t of tracks) {
                     if (t.is_live === 1) continue;
                     // alerts off, or this very stream was already announced (it dropped and came back): no new post
-                    if (t.notify_live === 0 || (live.videoId && t.live_video_id === live.videoId)) { setLive(t.guild_id); continue; }
+                    if (t.notify_live === 0 || (live.videoId && t.live_video_id === live.videoId)) {
+                        setLive(t.guild_id);
+                        if (t.notify_live !== 0) await Alert.resume(client, db, 'youtube', t.guild_id, chId);
+                        continue;
+                    }
                     if (canNotifyLive(t.guild_id, chId)) {
                         const sent = await sendNotification(client, db, t.guild_id, chId, handle, live, 'live');
                         console.log(`[YOUTUBE] live ${live.videoId || '?'} on ${handle || chId} -> ${t.guild_id}: ${sent.ok ? 'sent' : 'failed (' + sent.reason + ')'}`);
@@ -503,6 +464,7 @@ async function runCycle(client, db, priorityOnly) {
                 if (off >= REQUIRED_OFFLINE_CHECKS) {
                     db.prepare('UPDATE youtube_notifications SET is_live = 0 WHERE youtube_channel_id = ?').run(chId);
                     for (const t of tracks) lastNotificationTime.delete(`${t.guild_id}:${chId}`);
+                    await Alert.finish(client, db, 'youtube', chId);
                 }
             }
 

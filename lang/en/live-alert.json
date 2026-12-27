@@ -1,0 +1,19 @@
+{
+  "video": "New video",
+  "short": "New Short",
+  "live_tiktok": "Live on TikTok",
+  "live_youtube": "Live on YouTube",
+  "ended": "Live is over",
+  "test": "Test preview",
+  "test_end": "In 15 seconds, this message will show what a finished live looks like.",
+  "started": "Started {when}",
+  "viewers": "{n} watching",
+  "peak": "Up to {n} watching",
+  "minutes": "{m} min",
+  "hours": "{h} h {m}",
+  "watch": "Watch",
+  "join": "Join",
+  "replay": "Replay",
+  "profile": "Profile",
+  "channel": "Channel"
+}

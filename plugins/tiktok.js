@@ -6,6 +6,7 @@ const { toV2, fit } = require('../lib/v2convert');
 const { t } = require('../lib/i18n');
 const mentions = require('../lib/mentions');
 const EMOJIS = require('../config/emojis');
+const Alert = require('../lib/live-alert');
 
 const axios = require('axios');
 const { execFile } = require('child_process');
@@ -436,64 +437,13 @@ function clean(text, max) {
     if (max && s.length > max) s = s.slice(0, max).replace(/\s+\S*$/, '') + '…';
     return s;
 }
-const fmtNum = (n, lang) => Number(n || 0).toLocaleString({ fr: 'fr-FR', zh: 'zh-CN', ar: 'ar' }[lang] || 'en-US');
-const rule = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
 
-function buildLiveEmbed(data, guild, client, lang = 'en', pingText = null) {
-    const liveEm = em('ic_live', '🔴');
-    const c = new ContainerBuilder().setAccentColor(0xFF0050);
-    if (pingText) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(pingText));
-    const isTest = data._isTest === true;
-    const img = data.liveCover || data.avatar;
-    if (img) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(img)));
-    const name = clean(data.nickname || data.username, 60);
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(isTest
-        ? `## 🧪 ${t('tiktok.testTitle', lang, { user: name })}`
-        : `## ${liveEm} ${t('tiktok.isLiveTitle', lang, { user: name })}`));
-    c.addSeparatorComponents(rule());
-    const lines = [];
-    if (isTest) lines.push(t('tiktok.testWarning', lang));
-    else {
-        if (data.liveTitle) lines.push(`**${clean(data.liveTitle, 120)}**`);
-        const facts = [];
-        if (data.liveStart) facts.push(`${em('clock', '🕒')} ${t('tiktok.liveStarted', lang, { when: `<t:${data.liveStart}:R>` })}`);
-        if (data.liveViewers) facts.push(`${em('ic_users', '👥')} ${t('tiktok.liveViewers', lang, { n: fmtNum(data.liveViewers, lang) })}`);
-        if (facts.length) lines.push(facts.join('  ·  '));
-        if (!data.liveTitle && data.bio && data.bio.length > 5) lines.push(`-# ${clean(data.bio, 120)}`);
-    }
-    if (data.stats?.followers > 0) lines.push(`-# ${t('tiktok.followersLine', lang, { n: fmtNum(data.stats.followers, lang), likes: fmtNum(data.stats.likes, lang) })}`);
-    if (lines.length) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
-    c.addSeparatorComponents(rule());
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setLabel(t('tiktok.btnWatchLive', lang)).setStyle(ButtonStyle.Link).setURL('https://www.tiktok.com/@' + data.username + '/live').setEmoji(iconObj('ic_live', null, '🔴')),
-        new ButtonBuilder().setLabel(t('tiktok.btnProfile', lang)).setStyle(ButtonStyle.Link).setURL('https://www.tiktok.com/@' + data.username).setEmoji(iconObj('ic_profile', null, '👤'))
-    ));
-    return { _v2: { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: pingText ? ['everyone'] : [] } } };
-}
-
-function buildVideoEmbed(data, guild, client, lang = 'en') {
-    const video = data.latestVideo;
-    if (!video) return null;
-    const c = new ContainerBuilder().setAccentColor(0x00F2FE);
-    if (video.cover) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(video.cover)));
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${em('tiktok_logo', '🎬')} ${t('tiktok.newVideoTitle', lang, { user: clean(data.nickname || data.username, 60) })}`));
-    c.addSeparatorComponents(rule());
-    const lines = [];
-    const cap = clean(video.desc === 'No caption' ? '' : video.desc, 280);
-    if (cap) lines.push(`**${cap}**`);
-    const facts = [];
-    if (video.createTime) facts.push(`${em('clock', '🕒')} ${t('tiktok.postedWhen', lang, { when: `<t:${video.createTime}:R>` })}`);
-    if (video.duration) facts.push(`${em('ic_video', '🎬')} ${Math.floor(video.duration / 60)}:${String(Math.round(video.duration % 60)).padStart(2, '0')}`);
-    if (video.playCount) facts.push(`${em('ic_eye', '👀')} ${t('tiktok.views', lang, { n: fmtNum(video.playCount, lang) })}`);
-    if (video.likeCount) facts.push(`❤️ ${fmtNum(video.likeCount, lang)}`);
-    if (facts.length) lines.push(facts.join('  ·  '));
-    if (lines.length) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
-    c.addSeparatorComponents(rule());
-    c.addActionRowComponents(new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setLabel(t('tiktok.btnWatchVideo', lang)).setStyle(ButtonStyle.Link).setURL(video.url).setEmoji(iconObj('ic_video', null, '🎬')),
-        new ButtonBuilder().setLabel(t('tiktok.btnProfile', lang)).setStyle(ButtonStyle.Link).setURL('https://www.tiktok.com/@' + data.username).setEmoji(iconObj('ic_profile', null, '👤'))
-    ));
-    return { _v2: { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } } };
+// What the shared card (lib/live-alert.js) needs from TikTok's data
+function alertInfo(data, kind) {
+    const home = 'https://www.tiktok.com/@' + data.username, v = data.latestVideo;
+    const base = { name: data.nickname || data.username, username: data.username, avatar: data.avatar, profile: home };
+    if (kind === 'video') return { ...base, ...Alert.split(v.desc === 'No caption' ? '' : v.desc), cover: v.cover, url: v.url, duration: v.duration };
+    return { ...base, ...Alert.split(data.liveTitle), cover: data.liveCover || data.avatar, url: home + '/live', started: data.liveStart, viewers: data.liveViewers };
 }
 
 // ================= NOTIFICATION SENDER =================
@@ -529,13 +479,12 @@ async function sendNotification(client, db, guildId, username, data, type) {
             return false;
         }
 
-        let card = null;
-        if (type === 'live') card = buildLiveEmbed(data, guild, client, lang, t('tiktok.livePing', lang, { icon: em('ic_live', '🔴'), user: clean(data.nickname || data.username, 60) }));
-        else if (type === 'video') card = buildVideoEmbed(data, guild, client, lang);
-        else if (type === 'system_test') card = buildLiveEmbed(data, guild, client, lang);
-        if (!card) return false;
-
-        await safeSend('tiktok', channel, card._v2, { throwOnError: true });
+        const kind = type === 'video' ? 'video' : 'live';
+        if (kind === 'video' && !data.latestVideo) return false;
+        const info = ((data._info ??= {})[kind] ??= alertInfo(data, kind));   // shared by every server, with its pictures
+        await Alert.post(channel, { db, platform: 'tiktok', kind, account: username, lang, info,
+            ping: type === 'live' ? t('tiktok.livePing', lang, { icon: em('ic_live', '🔴'), user: clean(data.nickname || data.username, 60) }) : null,
+            test: type === 'system_test' ? t('tiktok.testWarning', lang) : null });
         if (type === 'live') lastNotificationTime.set(liveKey(guildId, username), Date.now());
         if (type === 'live' || type === 'video') require('../lib/alert-log').record(db, guildId, `tiktok_${type}`);
         return true;
@@ -551,6 +500,7 @@ async function sendNotification(client, db, guildId, username, data, type) {
 const VIDEO_CHECK_MS = 5 * 60 * 1000;
 const MAX_VIDEO_AGE_S = 48 * 3600;
 const lastVideoCheck = new Map();
+const lastViewerCheck = new Map();
 // A TikTok video id carries its posting time (its top 32 bits are Unix seconds)
 const idTime = (id) => { try { return Number(BigInt(String(id)) >> 32n); } catch { return null; } };
 async function ytdlpJson(args, timeout) {
@@ -638,10 +588,18 @@ async function processLive(client, db, username, tracks, data) {
             if (lc?.isLive) Object.assign(data, { roomId: data.roomId || lc.roomId, liveCover: data.liveCover || lc.liveCover,
                 liveTitle: lc.liveTitle, liveViewers: lc.liveViewers, liveStart: lc.liveStart });
         }
+        // still on: the time and the viewers go into the "live is over" message. The /live page is read every 6 minutes only
+        let viewers = data.liveViewers;
+        if (viewers == null && tracks.some((tr) => tr.is_live === 1) && Date.now() - (lastViewerCheck.get(username) || 0) > 6 * 60000) {
+            lastViewerCheck.set(username, Date.now());
+            viewers = (await fetchLiveStatus(username)).liveViewers;
+        }
+        Alert.seen(db, 'tiktok', username, viewers);
         for (const track of tracks) {
             if (track.is_live === 1) continue;
             if (data.roomId && track.live_room_id === String(data.roomId)) {   // the same stream, back after a drop
                 db.prepare('UPDATE tiktok_notifications SET is_live = 1 WHERE guild_id = ? AND tiktok_username = ?').run(track.guild_id, track.tiktok_username);
+                await Alert.resume(client, db, 'tiktok', track.guild_id, username);
                 continue;
             }
             if (!canNotifyLive(track.guild_id, username)) continue;
@@ -659,6 +617,7 @@ async function processLive(client, db, username, tracks, data) {
         consecutiveOfflineChecks.delete(username);
         db.prepare('UPDATE tiktok_notifications SET is_live = 0 WHERE tiktok_username = ? COLLATE NOCASE').run(username);
         for (const track of tracks) lastNotificationTime.delete(liveKey(track.guild_id, username));
+        await Alert.finish(client, db, 'tiktok', username);
     }
 }
 

@@ -1,0 +1,19 @@
+{
+  "video": "新视频",
+  "short": "新 Short",
+  "live_tiktok": "正在 TikTok 直播",
+  "live_youtube": "正在 YouTube 直播",
+  "ended": "直播已结束",
+  "test": "测试预览",
+  "test_end": "15 秒后，这条消息会显示直播结束后的样子。",
+  "started": "开始于 {when}",
+  "viewers": "{n} 人正在观看",
+  "peak": "最高 {n} 人观看",
+  "minutes": "{m} 分钟",
+  "hours": "{h} 小时 {m} 分",
+  "watch": "观看",
+  "join": "进入直播",
+  "replay": "回放",
+  "profile": "主页",
+  "channel": "频道"
+}

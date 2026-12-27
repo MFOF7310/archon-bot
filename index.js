@@ -1151,7 +1151,7 @@ async function runWeeklyDatabasePurge() {
  'reaction_panels', 'shop_items', 'server_economy_settings',
  'server_command_settings', 'tiktok_notifications',
  'birthday', 'birthdays', 'daily_reminders',
- 'music_history', 'member_joins', 'member_numbers', 'group_settings'
+ 'music_history', 'member_joins', 'member_numbers', 'live_alerts', 'group_settings'
  ];
  db.transaction(() => {
  for (const table of orphanTables) {

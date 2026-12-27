@@ -1,0 +1,19 @@
+{
+  "video": "Nouvelle vidéo",
+  "short": "Nouveau Short",
+  "live_tiktok": "En live sur TikTok",
+  "live_youtube": "En live sur YouTube",
+  "ended": "Live terminé",
+  "test": "Aperçu de test",
+  "test_end": "Dans 15 secondes, ce message montrera à quoi ressemble un live terminé.",
+  "started": "Commencé {when}",
+  "viewers": "{n} spectateurs",
+  "peak": "Jusqu'à {n} spectateurs",
+  "minutes": "{m} min",
+  "hours": "{h} h {m}",
+  "watch": "Regarder",
+  "join": "Rejoindre",
+  "replay": "Rediffusion",
+  "profile": "Profil",
+  "channel": "Chaîne"
+}
