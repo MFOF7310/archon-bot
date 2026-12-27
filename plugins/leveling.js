@@ -542,6 +542,33 @@ async function handleLevelUp(member, newLevel, xpCurrent, xpNeeded, client, db, 
     await safeSend('levelup-milestone', ch, { ...toV2({ content: text, embeds: [embed], files: [new AttachmentBuilder(png, { name: 'levelup.png' })] }), allowedMentions: mentions }, { guild: member.guild, channelId: ch.id, quiet: !chId });
 }
 
+// ── The dashboard's preview: what members really get, in the server's language ──
+const PREVIEW = [['early', 2, 1], ['normal', 7, 6], ['near', 9, 8], ['rank', 10, 9], ['jump', 8, 5]];   // situation, new level, level before
+const serverLang = (client, gid) => { const l = client.getServerSettings?.(gid)?.language; return ['en', 'fr', 'bm', 'zh', 'ar'].includes(l) ? l : 'en'; };
+
+function previewData(client, gid) {
+    const lang = serverLang(client, gid), rankName = require('../lib/games/progress').rankName;
+    return { situations: PREVIEW.map(([id, level, from]) => {
+        const banner = !!DEFAULT_THEMES[level];
+        let lines = Lines.all({ lang, level, from });
+        if (!lines.length) lines = [require('../lib/i18n').t('leveling.levelUpLine', lang, { user: '{user}', level })];   // Bambara: one sentence
+        return { id, level, banner, xp: xpForLevel(level - 1).toLocaleString(), tier: rankName(level, lang), lines: lines.map((s) => `${levelEmoji(level, banner, id)} ${s}`) };
+    }) };
+}
+
+// The real level 10 banner with the server's colours, and the dashboard's visitor as the example member.
+// Half the size sent to Discord, which is enough for a preview and much lighter
+async function previewBanner(client, db, gid, userId) {
+    const guild = client.guilds.cache.get(String(gid));
+    if (!guild) return null;
+    const member = userId ? await guild.members.fetch(String(userId)).catch(() => null) : null;
+    const theme = levelTheme(getThemeDB(db, guild.id));
+    const img = await loadImage(await renderLevelBanner(member?.user || client.user, 10, 40, xpNeededForLevel(10), theme, serverLang(client, guild.id), member));
+    const c = createCanvas(W, H);
+    c.getContext('2d').drawImage(img, 0, 0, W, H);
+    return { image: `data:image/webp;base64,${(await c.encode('webp', 88)).toString('base64')}`, color: getTheme(10, theme).bg1 };
+}
+
 // The welcome card belongs to welcome.js. The function that stood here was switched off the day welcome.js took
 // it over — an early return, with its body left underneath, including a card sent to the system channel. Nothing
 // ran, but reading the file suggested a second welcome message existed somewhere.
@@ -965,6 +992,8 @@ async function handleComponent(ix, client) {
 module.exports = {
     handleComponent,
     autocomplete,
+    previewData,
+    previewBanner,
     _configCard: (...a) => configCard(...a),
     createRoles: (...a) => createRoles(...a),   // /roles: create missing reward roles
     roleNames: (lang) => ({ level: LEVEL_ROLES.map(([lvl, emoji]) => ({ col: `level_${lvl}_role`, emoji, name: L(`roleName${lvl}`, lang) })), streak: STREAK_ROLES.map(([days, col, emoji]) => ({ col, emoji, name: L('streakName', lang, { days }) })) }),

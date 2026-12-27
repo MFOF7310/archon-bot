@@ -5392,8 +5392,24 @@ apiApp.get('/api/settings/:guildId', (req, res) => {
         const settings = getServerSettings(guildId);
         let welcomeCard = null;   // for the preview on the dashboard's Welcome page
         try { welcomeCard = require('./plugins/welcome.js').previewData(client, guildId); } catch (e) { console.error('[WELCOME] preview:', e.message); }
-        res.json({ success: true, guildId, settings: { ...settings, welcomeCard } });
+        let levelCard = null;   // the same for the Leveling page
+        try { levelCard = require('./plugins/leveling.js').previewData(client, guildId); } catch (e) { console.error('[LEVELING] preview:', e.message); }
+        res.json({ success: true, guildId, settings: { ...settings, welcomeCard, levelCard } });
     } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// The level-up banner as an image, for the Leveling page. Dashboard only: it is drawn at each call
+apiApp.get('/api/levelup-banner/:guildId', requireAdmin, async (req, res) => {
+    const { guildId } = req.params, userId = String(req.query.userId || '');
+    if (!validateSnowflake(guildId)) return res.status(400).json({ error: 'Invalid guild ID' });
+    try {
+        const banner = await require('./plugins/leveling.js').previewBanner(client, db, guildId, validateSnowflake(userId) ? userId : null);
+        if (!banner) return res.status(404).json({ error: 'guild_not_found' });
+        res.json(banner);
+    } catch (err) {
+        console.error('[LEVELING] preview banner:', err.message);
         res.status(500).json({ error: err.message });
     }
 });
