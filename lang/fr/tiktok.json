@@ -1,5 +1,8 @@
 {
-  "trackedAccounts": "📱 Les comptes TikTok qu'on surveille",
+  "trackedAccounts": "Comptes TikTok",
+  "listCounts": "Suivis : {count} · En live : {live}",
+  "listPick": "Choisis un compte pour changer ses salons",
+  "listHint": "Admins uniquement",
   "noAccounts": "On ne surveille encore personne ici. Ajoute une chaîne avec `/tiktok set` !",
   "liveStatus": "En direct",
   "offlineStatus": "Hors ligne",

@@ -1,5 +1,8 @@
 {
-  "trackedAccounts": "حسابات TikTok المتابَعة",
+  "trackedAccounts": "حسابات TikTok",
+  "listCounts": "المتابعة: {count} · تبث الآن: {live}",
+  "listPick": "اختر حسابًا لتغيير قنواته",
+  "listHint": "للمشرفين فقط",
   "noAccounts": "لا توجد حسابات متابَعة.",
   "liveStatus": "مباشر",
   "offlineStatus": "غير متصل",

@@ -4,7 +4,7 @@
 //  Upload check: YouTube RSS feed (free, unlimited, near-instant)
 //  Priority channels polled every 2 min · Normal every 5 min
 // ═══════════════════════════════════════════════════════════════════
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags, ChannelSelectMenuBuilder } = require('discord.js');
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags, ChannelSelectMenuBuilder, StringSelectMenuBuilder } = require('discord.js');
 const { iconObj } = require('../lib/ui/icons');
 const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MediaGalleryBuilder, MediaGalleryItemBuilder } = require('discord.js');
 const { t } = require('../lib/i18n');
@@ -521,7 +521,9 @@ async function trackedOrResolve(db, guildId, input) {
 }
 
 // ─── List ───
-const MAX_TOGGLE_ROWS = 6; // a V2 card holds 40 components; 6 channels with three buttons each fit
+const LIST_SHOWN = 20;   // a card holds 40 parts and 4,000 characters: 20 channels stay under both
+const nameOf = (row) => (handleOf(row.youtube_handle) ? '@' + handleOf(row.youtube_handle) : row.youtube_channel_id);
+const rowsOf = (db, gid) => db.prepare('SELECT * FROM youtube_notifications WHERE guild_id = ?').all(gid);
 
 function toggleButton(kind, row, lang, view = '') {
     const on = (kind === 'live' ? row.notify_live : row.notify_uploads) !== 0;
@@ -531,40 +533,72 @@ function toggleButton(kind, row, lang, view = '') {
         .setStyle(on ? ButtonStyle.Success : ButtonStyle.Secondary);
 }
 
-// Where this channel's alerts go: one line, or live and uploads apart when they differ
-function whereLine(row, lang) {
-    const up = row.upload_channel_id && row.upload_channel_id !== row.target_channel_id ? row.upload_channel_id : null;
-    return up ? `↳ ${em('ic_live', '🔴')} <#${row.target_channel_id}> · ${em('ic_video', '🎬')} <#${up}>` : `↳ <#${row.target_channel_id}>`;
-}
 function channelsButton(row, lang, view = '') {
     return new ButtonBuilder().setCustomId(`ls_chan:${row.youtube_channel_id}${view ? ':' + view : ''}`).setLabel(t('livestream.btn_channels', lang)).setStyle(ButtonStyle.Secondary);
 }
 
-function statusText(row, client, lang) {
-    return row.is_live === 1
-        ? `${em('online', em('ic_status_ok', '🟢'))} ${t('livestream.status_live', lang)}`
-        : `${em('offline', em('ic_status_bad', '🔴'))} ${t('livestream.status_offline', lang)}`;
+// Where each kind of alert goes, or "off" when it is switched off
+function alertsLine(row, lang) {
+    const where = (on, id) => (on === 0 ? t('livestream.list_off', lang) : `<#${id}>`);
+    return `${em('ic_live', '🔴')} ${where(row.notify_live, row.target_channel_id)} · ${em('ic_video', '🎬')} ${where(row.notify_uploads, row.upload_channel_id || row.target_channel_id)}`;
 }
 
+// Only a live is pointed out: being offline is the normal state. Those who are live come first.
 function buildListEmbed(tracks, guild, client, lang = 'en') {
     const c = new ContainerBuilder().setAccentColor(0xFF0000);
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${em('ic_youtube', '📺')} ${t('livestream.list_title', lang, { server: guild.name })}`));
-    c.addSeparatorComponents(rule());
+    const text = (s) => c.addTextDisplayComponents(new TextDisplayBuilder().setContent(s));
+    const title = `## ${em('ic_youtube', '📺')} ${t('livestream.list_title', lang)}`;
     if (!tracks.length) {
-        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(t('livestream.list_empty', lang, { mention: mentions(client, 'livestream', 'set') })));
+        text(title);
+        c.addSeparatorComponents(rule());
+        text(t('livestream.list_empty', lang, { mention: mentions(client, 'livestream', 'set') }));
         return c;
     }
-    tracks.slice(0, MAX_TOGGLE_ROWS).forEach((row, i) => {
-        const prio = row.priority === 1 ? ' ⚡' : '';
-        const tag = handleOf(row.youtube_handle) ? '@' + handleOf(row.youtube_handle) : row.youtube_channel_id;
-        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${i + 1}. ${tag}**${prio}  ·  ${statusText(row, client, lang)}\n${whereLine(row, lang)}`));
-        c.addActionRowComponents(new ActionRowBuilder().addComponents(toggleButton('live', row, lang), toggleButton('up', row, lang), channelsButton(row, lang)));
-    });
-    const more = tracks.length - MAX_TOGGLE_ROWS;
-    if (more > 0) c.addTextDisplayComponents(new TextDisplayBuilder().setContent(t('livestream.list_more', lang, { count: more, mention: mentions(client, 'livestream', 'set') })));
+    const live = tracks.filter((r) => r.is_live === 1);
+    const shown = [...live, ...tracks.filter((r) => r.is_live !== 1)].slice(0, LIST_SHOWN);
+    text(`${title}\n-# ${t('livestream.list_counts', lang, { count: tracks.length, live: live.length })}`);
     c.addSeparatorComponents(rule());
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ${t('livestream.list_hint', lang)} · ARCHON CG-223`));
+    for (const row of shown) {
+        const on = row.is_live === 1 ? ` · ${em('online', em('ic_status_ok', '🟢'))} **${t('livestream.status_live', lang)}**` : '';
+        text(`**${nameOf(row)}**${row.priority === 1 ? ' ⚡' : ''}${on}\n${alertsLine(row, lang)}`);
+    }
+    const more = tracks.length - shown.length;
+    if (more > 0) text(t('livestream.list_more', lang, { count: more, mention: mentions(client, 'livestream', 'set') }));
+    c.addSeparatorComponents(rule());
+    // the id changes each time, else Discord keeps the last choice and the same channel can't be picked twice
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`ls_pick:${Date.now().toString(36)}`)
+        .setPlaceholder(t('livestream.list_pick', lang))
+        .addOptions(shown.map((row) => ({
+            label: nameOf(row).slice(0, 100), value: row.youtube_channel_id,
+            description: `${t(`livestream.btn_live_${row.notify_live === 0 ? 'off' : 'on'}`, lang)} · ${t(`livestream.btn_up_${row.notify_uploads === 0 ? 'off' : 'on'}`, lang)}`.slice(0, 100),
+        })))));
+    text(`-# ${t('livestream.list_hint', lang)} · ARCHON CG-223`);
     return c;
+}
+
+// One channel's settings, shown to the admin who picked it. listId = the list card, kept up to date behind it.
+function buildPanel(row, lang, listId) {
+    const c = new ContainerBuilder().setAccentColor(0x2ecc71);
+    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`### ${nameOf(row)}`));
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(toggleButton('live', row, lang, 'p' + listId), toggleButton('up', row, lang, 'p' + listId), channelsButton(row, lang, 'p' + listId)));
+    return c;
+}
+async function refreshList(interaction, client, lang, view) {
+    if (!/^p\d+$/.test(view || '')) return;
+    // the list may be gone, or in a channel ARCHON can no longer see: the setting is saved either way
+    await interaction.channel?.messages?.edit(view.slice(1), { components: [buildListEmbed(rowsOf(client.db, interaction.guildId), interaction.guild, client, lang)], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
+}
+
+// The menu under the list: opens the settings of the chosen channel
+async function handlePick(interaction, client) {
+    const lang = livLang(client, interaction.guildId, interaction);
+    const no = require('../lib/access').deny(interaction.member, 'alerts', lang);
+    if (no) return interaction.reply({ content: no, flags: 64, allowedMentions: { parse: [] } });
+    const rows = rowsOf(client.db, interaction.guildId);
+    const row = rows.find((r) => r.youtube_channel_id === interaction.values[0]);
+    await interaction.update({ components: [buildListEmbed(rows, interaction.guild, client, lang)], flags: MessageFlags.IsComponentsV2 });
+    if (!row) return interaction.followUp({ content: t('livestream.toggle_gone', lang), flags: 64 });
+    return interaction.followUp({ components: [buildPanel(row, lang, interaction.message.id)], flags: MessageFlags.IsComponentsV2 | 64 });
 }
 
 // Confirmation card after /livestream set, with the same two switches
@@ -600,6 +634,11 @@ async function handleToggle(interaction, client) {
         const full = db.prepare('SELECT * FROM youtube_notifications WHERE guild_id = ? AND youtube_channel_id = ?').get(interaction.guildId, channelId);
         return interaction.update({ components: [buildSetCard(full, client, lang)], flags: MessageFlags.IsComponentsV2 });
     }
+    if (view) {
+        const full = db.prepare('SELECT * FROM youtube_notifications WHERE guild_id = ? AND youtube_channel_id = ?').get(interaction.guildId, channelId);
+        await interaction.update({ components: [buildPanel(full, lang, view.slice(1))], flags: MessageFlags.IsComponentsV2 });
+        return refreshList(interaction, client, lang, view);
+    }
     const rows = db.prepare('SELECT * FROM youtube_notifications WHERE guild_id = ?').all(interaction.guildId);
     return interaction.update({ components: [buildListEmbed(rows, interaction.guild, client, lang)], flags: MessageFlags.IsComponentsV2 });
 }
@@ -609,7 +648,7 @@ async function handleChannels(interaction, client) {
     const db = client.db;
     const lang = livLang(client, interaction.guildId, interaction);
     { const _no = require('../lib/access').deny(interaction.member, 'alerts', lang); if (_no) return interaction.reply({ content: _no, flags: 64, allowedMentions: { parse: [] } }); }
-    const [kind, a, b] = interaction.customId.split(':');
+    const [kind, a, b, listView] = interaction.customId.split(':');
     const types = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 
     if (kind === 'ls_chan') {
@@ -617,9 +656,9 @@ async function handleChannels(interaction, client) {
         const row = db.prepare('SELECT * FROM youtube_notifications WHERE guild_id = ? AND youtube_channel_id = ?').get(interaction.guildId, ytId);
         if (!row) return interaction.reply({ content: t('livestream.toggle_gone', lang), flags: 64 });
         const name = handleOf(row.youtube_handle) ? '@' + handleOf(row.youtube_handle) : ytId;
-        const liveMenu = new ChannelSelectMenuBuilder().setCustomId(`ls_chsel:live:${ytId}`).setChannelTypes(...types)
+        const liveMenu = new ChannelSelectMenuBuilder().setCustomId(`ls_chsel:live:${ytId}:${b || ''}`).setChannelTypes(...types)
             .setPlaceholder(t('livestream.pick_live_channel', lang)).setDefaultChannels(row.target_channel_id);
-        const upMenu = new ChannelSelectMenuBuilder().setCustomId(`ls_chsel:up:${ytId}`).setChannelTypes(...types)
+        const upMenu = new ChannelSelectMenuBuilder().setCustomId(`ls_chsel:up:${ytId}:${b || ''}`).setChannelTypes(...types)
             .setPlaceholder(t('livestream.pick_upload_channel', lang)).setDefaultChannels(row.upload_channel_id || row.target_channel_id);
         return interaction.reply({
             content: t('livestream.channels_how', lang, { name, iconLive: em('ic_live', '🔴'), iconVideo: em('ic_video', '🎬') }),
@@ -637,7 +676,8 @@ async function handleChannels(interaction, client) {
     if (which === 'live') db.prepare('UPDATE youtube_notifications SET target_channel_id = ? WHERE guild_id = ? AND youtube_channel_id = ?').run(picked.id, interaction.guildId, ytId);
     else db.prepare('UPDATE youtube_notifications SET upload_channel_id = ? WHERE guild_id = ? AND youtube_channel_id = ?').run(picked.id === row.target_channel_id ? null : picked.id, interaction.guildId, ytId);
     const name = handleOf(row.youtube_handle) ? '@' + handleOf(row.youtube_handle) : ytId;
-    return interaction.reply({ content: `${em('ic_ok', '✅')} ${t(which === 'live' ? 'livestream.live_channel_set' : 'livestream.upload_channel_set', lang, { name, channel: `<#${picked.id}>` })}`, flags: 64, allowedMentions: { parse: [] } });
+    await interaction.reply({ content: `${em('ic_ok', '✅')} ${t(which === 'live' ? 'livestream.live_channel_set' : 'livestream.upload_channel_set', lang, { name, channel: `<#${picked.id}>` })}`, flags: 64, allowedMentions: { parse: [] } });
+    return refreshList(interaction, client, lang, listView);
 }
 
 module.exports = {
@@ -859,5 +899,5 @@ module.exports = {
         }
     },
 
-    handleToggle, handleChannels, startPolling, stopPolling, fetchLiveStatus, fetchLiveFallback, fetchLatestUpload, resolveHandle,
+    handleToggle, handleChannels, handlePick, startPolling, stopPolling, fetchLiveStatus, fetchLiveFallback, fetchLatestUpload, resolveHandle,
 };

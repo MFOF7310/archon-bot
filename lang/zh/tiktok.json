@@ -1,5 +1,8 @@
 {
-  "trackedAccounts": "已追踪的 TikTok 账号",
+  "trackedAccounts": "TikTok 账号",
+  "listCounts": "已追踪 {count} 个 · 直播中 {live} 个",
+  "listPick": "选择账号来更改频道",
+  "listHint": "仅限管理员",
   "noAccounts": "暂无追踪账号。",
   "liveStatus": "直播中",
   "offlineStatus": "离线",

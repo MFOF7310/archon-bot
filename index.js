@@ -3522,6 +3522,10 @@ safeOn(Events.InteractionCreate, async (interaction) => {
     if ((interaction.isButton() || interaction.isStringSelectMenu()) && interaction.customId.startsWith('help:')) {
         return require('./plugins/help').handleComponent(interaction, client).catch(e => console.error('[HELP] component:', e.message));
     }
+    // tiktok list: the menu that opens one account's channels
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith('tt_pick:')) {
+        return require('./plugins/tiktok').handlePick(interaction, client).catch(e => console.error('[TIKTOK] pick:', e.message));
+    }
     // tiktok list: "Channels" button and its two channel menus
     if ((interaction.isButton() && interaction.customId.startsWith('tt_chan:')) || (interaction.isChannelSelectMenu?.() && interaction.customId.startsWith('tt_chsel:'))) {
         return require('./plugins/tiktok').handleChannels(interaction, client).catch(e => console.error('[TIKTOK] channels:', e.message));
@@ -3529,6 +3533,10 @@ safeOn(Events.InteractionCreate, async (interaction) => {
     // livestream list/set card: "Channels" button and its two channel menus (live alerts, uploads)
     if ((interaction.isButton() && interaction.customId.startsWith('ls_chan:')) || (interaction.isChannelSelectMenu?.() && interaction.customId.startsWith('ls_chsel:'))) {
         return require('./plugins/livestream').handleChannels(interaction, client).catch(e => console.error('[LIVESTREAM] channels:', e.message));
+    }
+    // livestream list: the menu that opens one channel's settings
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith('ls_pick:')) {
+        return require('./plugins/livestream').handlePick(interaction, client).catch(e => console.error('[LIVESTREAM] pick:', e.message));
     }
     if (interaction.isButton() && interaction.customId.startsWith('ls_toggle:')) {
         return require('./plugins/livestream').handleToggle(interaction, client).catch(e => console.error('[LIVESTREAM] toggle:', e.message));

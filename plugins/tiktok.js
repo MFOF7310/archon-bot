@@ -1,4 +1,4 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, ChannelType, ChannelSelectMenuBuilder } = require('discord.js');
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, ChannelType, ChannelSelectMenuBuilder, StringSelectMenuBuilder } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const { iconObj } = require('../lib/ui/icons');
 const { ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, SectionBuilder, ThumbnailBuilder } = require('discord.js');
@@ -642,33 +642,61 @@ async function processVideo(client, db, username, tracks, data) {
 }
 
 // ================= COMMANDS =================
+const LIST_SHOWN = 20;   // a card holds 40 parts and 4,000 characters: 20 accounts stay under both
+const rowsOf = (db, gid) => db.prepare('SELECT * FROM tiktok_notifications WHERE guild_id = ?').all(gid);
+
+// Only a live is pointed out: being offline is the normal state. Those who are live come first.
 function buildListEmbed(tracks, guild, client, lang = 'en') {
-    const tt = em('tiktok_logo', '📱', client);
     const c = new ContainerBuilder().setAccentColor(0xFF0050);
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${tt} ${t('tiktok.trackedAccounts', lang)}`));
-    
-    if (tracks.length === 0) {
-        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`> ${t('tiktok.noAccounts', lang)}`));
+    const text = (s) => c.addTextDisplayComponents(new TextDisplayBuilder().setContent(s));
+    const line = () => c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+    const title = `## ${em('tiktok_logo', '📱')} ${t('tiktok.trackedAccounts', lang)}`;
+    if (!tracks.length) {
+        text(title);
+        line();
+        text(t('tiktok.noAccounts', lang));
         return c;
     }
-    
-    c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-    tracks.forEach((track, i) => {
-        const liveEm = track.is_live === 1 ? em('online', '🟢', client) : em('offline', '🔴', client);
-        const status = track.is_live === 1 ? t('tiktok.liveStatus', lang).replace('🔴 ', '') : t('tiktok.offlineStatus', lang).replace('⚫ ', '');
-        const forceTag = track.force_mode === 1 ? ' ⚠️' : '';
-        const lastVideo = track.last_video_id ? `🎬 \`...${track.last_video_id.slice(-6)}\`` : t('tiktok.noVideoYet', lang);
-        
-        const up = track.upload_channel_id && track.upload_channel_id !== track.target_channel_id ? track.upload_channel_id : null;
-        const where = up ? `${em('ic_live', '🔴', client)} <#${track.target_channel_id}> · ${em('ic_video', '🎬', client)} <#${up}>` : `<#${track.target_channel_id}>`;
-        c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${i + 1}. @${track.tiktok_username}**${forceTag} · ${liveEm} ${status}\n${where} · ${lastVideo}`));
-        // a "Channels" button per account (the first 8: Discord allows 40 parts per card)
-        if (i < 8) c.addActionRowComponents(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`tt_chan:${track.tiktok_username}`.slice(0, 100)).setLabel(t('tiktok.btnChannels', lang)).setStyle(ButtonStyle.Secondary)));
-        if (i < tracks.length - 1) c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-    });
-    c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`-# ARCHON CG-223 · TikTok Engine`));
+    const live = tracks.filter((r) => r.is_live === 1);
+    const shown = [...live, ...tracks.filter((r) => r.is_live !== 1)].slice(0, LIST_SHOWN);
+    text(`${title}\n-# ${t('tiktok.listCounts', lang, { count: tracks.length, live: live.length })}`);
+    line();
+    for (const row of shown) {
+        const on = row.is_live === 1 ? ` · ${em('online', '🟢')} **${t('tiktok.liveStatus', lang)}**` : '';
+        text(`**@${row.tiktok_username}**${row.force_mode === 1 ? ' ⚠️' : ''}${on}\n${em('ic_live', '🔴')} <#${row.target_channel_id}> · ${em('ic_video', '🎬')} <#${row.upload_channel_id || row.target_channel_id}>`);
+    }
+    if (tracks.length > shown.length) text(`-# +${tracks.length - shown.length}`);
+    line();
+    // the id changes each time, else Discord keeps the last choice and the same account can't be picked twice
+    c.addActionRowComponents(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`tt_pick:${Date.now().toString(36)}`)
+        .setPlaceholder(t('tiktok.listPick', lang))
+        .addOptions(shown.map((row) => ({ label: `@${row.tiktok_username}`.slice(0, 100), value: row.tiktok_username.slice(0, 100) })))));
+    text(`-# ${t('tiktok.listHint', lang)} · ARCHON CG-223`);
     return c;
+}
+
+// The two channel menus of one account. listId = the list card, kept up to date behind them.
+function channelMenus(row, lang, listId = '') {
+    const user = row.tiktok_username;
+    const menu = (kind, label, id) => new ActionRowBuilder().addComponents(new ChannelSelectMenuBuilder().setCustomId(`tt_chsel:${kind}:${user}:${listId}`.slice(0, 100))
+        .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setPlaceholder(t(label, lang)).setDefaultChannels(id));
+    return {
+        content: t('tiktok.channelsHow', lang, { user: '@' + user, iconLive: em('ic_live', '🔴'), iconVideo: em('ic_video', '🎬') }),
+        components: [menu('live', 'tiktok.pickLiveChannel', row.target_channel_id), menu('up', 'tiktok.pickVideoChannel', row.upload_channel_id || row.target_channel_id)],
+        flags: 64, allowedMentions: { parse: [] },
+    };
+}
+
+// The menu under the list: opens the two channel menus of the chosen account
+async function handlePick(interaction, client) {
+    const lang = client.detectLanguage ? client.detectLanguage('tiktok', interaction.guildId, interaction) : 'en';
+    const no = require('../lib/access').deny(interaction.member, 'alerts', lang);
+    if (no) return interaction.reply({ content: no, flags: 64, allowedMentions: { parse: [] } });
+    const rows = rowsOf(client.db, interaction.guildId), user = interaction.values[0];
+    const row = rows.find((r) => r.tiktok_username === user);
+    await interaction.update({ components: [buildListEmbed(rows, interaction.guild, client, lang)], flags: MessageFlags.IsComponentsV2 });
+    if (!row) return interaction.followUp({ content: t('tiktok.notTracked', lang, { user: '@' + user }), flags: 64 });
+    return interaction.followUp(channelMenus(row, lang, interaction.message.id));
 }
 
 // "Channels" button: two channel menus (live alerts on top, new videos below), shown to the admin only
@@ -680,14 +708,11 @@ async function handleChannels(interaction, client) {
         return interaction.reply({ content: require('../lib/access').deny(interaction.member, 'alerts', lang), flags: 64, allowedMentions: { parse: [] } });
     }
     const parts = interaction.customId.split(':');
-    const types = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
     if (parts[0] === 'tt_chan') {
         const user = parts[1];
         const row = db.prepare('SELECT * FROM tiktok_notifications WHERE guild_id = ? AND tiktok_username = ? COLLATE NOCASE').get(interaction.guildId, user);
         if (!row) return interaction.reply({ content: t('tiktok.notTracked', lang, { user: '@' + user }), flags: 64 });
-        const live = new ChannelSelectMenuBuilder().setCustomId(`tt_chsel:live:${user}`.slice(0, 100)).setChannelTypes(...types).setPlaceholder(t('tiktok.pickLiveChannel', lang)).setDefaultChannels(row.target_channel_id);
-        const vids = new ChannelSelectMenuBuilder().setCustomId(`tt_chsel:up:${user}`.slice(0, 100)).setChannelTypes(...types).setPlaceholder(t('tiktok.pickVideoChannel', lang)).setDefaultChannels(row.upload_channel_id || row.target_channel_id);
-        return interaction.reply({ content: t('tiktok.channelsHow', lang, { user: '@' + user, iconLive: em('ic_live', '🔴', client), iconVideo: em('ic_video', '🎬', client) }), components: [new ActionRowBuilder().addComponents(live), new ActionRowBuilder().addComponents(vids)], flags: 64, allowedMentions: { parse: [] } });
+        return interaction.reply(channelMenus(row, lang));
     }
     const which = parts[1], user = parts[2], picked = interaction.channels?.first?.();
     if (!picked) return interaction.deferUpdate().catch(() => {});
@@ -697,7 +722,9 @@ async function handleChannels(interaction, client) {
     if (!check.ok) return interaction.reply({ content: t('tiktok.channelNoPerms', lang, { channel: `<#${picked.id}>` }), flags: 64, allowedMentions: { parse: [] } });
     if (which === 'live') db.prepare('UPDATE tiktok_notifications SET target_channel_id = ? WHERE guild_id = ? AND tiktok_username = ? COLLATE NOCASE').run(picked.id, interaction.guildId, user);
     else db.prepare('UPDATE tiktok_notifications SET upload_channel_id = ? WHERE guild_id = ? AND tiktok_username = ? COLLATE NOCASE').run(picked.id === row.target_channel_id ? null : picked.id, interaction.guildId, user);
-    return interaction.reply({ content: `${em('ic_ok', '✅', client)} ${t(which === 'live' ? 'tiktok.liveChannelSet' : 'tiktok.videoChannelSet', lang, { user: '@' + user, channel: `<#${picked.id}>` })}`, flags: 64, allowedMentions: { parse: [] } });
+    await interaction.reply({ content: `${em('ic_ok', '✅', client)} ${t(which === 'live' ? 'tiktok.liveChannelSet' : 'tiktok.videoChannelSet', lang, { user: '@' + user, channel: `<#${picked.id}>` })}`, flags: 64, allowedMentions: { parse: [] } });
+    // the list may be gone, or in a channel ARCHON can no longer see: the setting is saved either way
+    if (parts[3]) await interaction.channel?.messages?.edit(parts[3], { components: [buildListEmbed(rowsOf(db, interaction.guildId), interaction.guild, client, lang)], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -706,6 +733,7 @@ async function handleChannels(interaction, client) {
 
 module.exports = {
     handleChannels,
+    handlePick,
     name: 'tiktok',
     aliases: ['tt', 'tiktoknotif'],
     description: '📱 TikTok Live & Video notification system',

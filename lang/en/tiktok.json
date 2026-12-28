@@ -1,5 +1,8 @@
 {
-  "trackedAccounts": "📱 The TikTok accounts we're watching",
+  "trackedAccounts": "TikTok accounts",
+  "listCounts": "{count} tracked · {live} live now",
+  "listPick": "Choose an account to change its channels",
+  "listHint": "Admins only",
   "noAccounts": "Nobody here yet. Add someone with `/tiktok set` !",
   "liveStatus": "Live",
   "offlineStatus": "Offline",
