@@ -334,6 +334,25 @@ function snippet(text, max = 180) {
 const fmtNum = (n, lang) => Number(n).toLocaleString({ fr: 'fr-FR', zh: 'zh-CN', ar: 'ar' }[lang] || 'en-US');
 const rule = () => new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small);
 
+// The channel's own picture, from the YouTube API (same key as /youtube). Asked once a day per channel.
+// Without a key, or if YouTube doesn't answer, the card shows the first letter of the name instead.
+const photos = new Map();
+async function photoOf(channelId) {
+    const known = photos.get(channelId);
+    if (known && Date.now() - known.at < 24 * 3600 * 1000) return known.url;
+    if (!process.env.YOUTUBE_API_KEY) return null;
+    try {
+        const r = await axios.get('https://www.googleapis.com/youtube/v3/channels', { params: { part: 'snippet', id: channelId, key: process.env.YOUTUBE_API_KEY }, timeout: 6000 });
+        const pics = r.data.items?.[0]?.snippet?.thumbnails;
+        const url = (pics?.medium || pics?.default)?.url || null;
+        if (url) photos.set(channelId, { url, at: Date.now() });
+        return url;
+    } catch (e) {
+        logThrottled('photo', `[YOUTUBE] photo: ${e.response?.status || e.message}`);
+        return known?.url || null;
+    }
+}
+
 // What the shared card (lib/live-alert.js) needs from YouTube's data
 function alertInfo(channelId, handle, p, kind) {
     const home = handle ? `https://youtube.com/@${handle}` : `https://youtube.com/channel/${channelId}`;
@@ -374,6 +393,7 @@ async function sendNotification(client, db, guildId, channelId, handle, payload,
         const name = handle ? '@' + handle : channelId;
         const kind = type === 'video' ? 'video' : 'live';
         const info = ((payload._info ??= {})[kind] ??= alertInfo(channelId, handle, payload, kind));   // shared by every server, with its pictures
+        info.avatar ??= (await photoOf(channelId)) || '';   // '' = asked, no picture: the next servers don't ask again
         await Alert.post(channel, { db, platform: 'youtube', kind, account: channelId, lang, info,
             ping: type === 'live' ? t('livestream.card_live_ping', lang, { icon: em('ic_live', '🔴'), name }) : null,
             test: payload._test ? t('livestream.card_preview_body', lang, { name }) : null });
