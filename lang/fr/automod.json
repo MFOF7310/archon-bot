@@ -359,7 +359,7 @@
   "native_statusOn": "{n} actives",
   "native_statusCovered": "{n} gérées par tes propres règles",
   "native_statusFull": "{n} bloquées par la limite de Discord",
-  "native_statusMissing": "{n} pas encore en place (dashboard → Modération → Mettre à jour)",
+  "native_statusFix": "{n} à réparer (dashboard → Modération)",
   "card_offTitle": "AutoMod est désactivé",
   "card_offBody": "Active-le pour bloquer le spam, les liens d'arnaque et les mentions de masse. Les règles AutoMod de Discord se mettent en place en même temps.",
   "card_onSub": "Actif · protège ce serveur",

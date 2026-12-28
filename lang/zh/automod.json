@@ -359,7 +359,7 @@
   "native_statusOn": "{n} 条生效",
   "native_statusCovered": "{n} 条由你自己的规则处理",
   "native_statusFull": "{n} 条因 Discord 上限被阻止",
-  "native_statusMissing": "{n} 条尚未设置（控制面板 → 审核 → 更新）",
+  "native_statusFix": "{n} 条需要修复（控制面板 → 审核）",
   "card_offTitle": "AutoMod 已关闭",
   "card_offBody": "开启后可拦截刷屏、诈骗链接和大量提及。Discord 自带的 AutoMod 规则也会同时设置好。",
   "card_onSub": "已开启 · 正在保护本服务器",

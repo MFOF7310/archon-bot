@@ -359,7 +359,7 @@
   "native_statusOn": "{n} active",
   "native_statusCovered": "{n} handled by your own rules",
   "native_statusFull": "{n} blocked by Discord's limit",
-  "native_statusMissing": "{n} not set up yet (dashboard → Moderation → Update)",
+  "native_statusFix": "{n} to fix (dashboard → Moderation)",
   "card_offTitle": "AutoMod is off",
   "card_offBody": "Turn it on to block spam, scam links and mass mentions. Discord's own AutoMod rules are set up at the same time.",
   "card_onSub": "On · protecting this server",

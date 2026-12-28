@@ -359,7 +359,7 @@
   "native_statusOn": "{n} نشطة",
   "native_statusCovered": "{n} تتولاها قواعدك الخاصة",
   "native_statusFull": "{n} محظورة بسبب حد ديسكورد",
-  "native_statusMissing": "{n} لم تُعدّ بعد (لوحة التحكم ← الإشراف ← تحديث)",
+  "native_statusFix": "{n} تحتاج إلى إصلاح (لوحة التحكم ← الإشراف)",
   "card_offTitle": "AutoMod متوقف",
   "card_offBody": "شغّله لحظر الرسائل المزعجة وروابط الاحتيال والإشارات الجماعية. تُضبط قواعد AutoMod الخاصة بـ Discord في الوقت نفسه.",
   "card_onSub": "مفعّل · يحمي هذا الخادم",
