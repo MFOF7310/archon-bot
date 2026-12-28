@@ -174,7 +174,7 @@ function previewData(client, gid) {
     const words = require('../lib/welcome-banner').wordsOf(lang);
     return {
         accent: savedAccent(client.db, guild.id), number, members: guild.memberCount,
-        title: words.hello, badge: words.member.replace('{n}', String(number)),
+        title: words.hello, badge: words.member(number),
         hello: t('welcome.card_hello', lang, { user: '{user}', guild: '{server}' }) + (steps.length === 2 ? ' ' + t('welcome.card_two_steps', lang) : ''),
         intro: steps.length ? null : t('welcome.card_intro', lang),
         steps: steps.map((s) => ({ kind: s.text === 'card_do_rules' ? 'rules' : 'chat', title: t('welcome.' + s.text, lang), channel: guild.channels.cache.get(String(s.id)).name, button: t('welcome.' + s.button, lang) })),
@@ -595,6 +595,7 @@ module.exports = {
     panel,
     dashboardSaved,
     previewData,
+    memberNumber,
 
     // ================= PREFIX COMMAND: .welcome opens the panel =================
     run: async (client, message) => {

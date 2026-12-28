@@ -813,7 +813,7 @@ async function themePreview(ix, mode, row) {
     try {
         if (mode === 'welcome') {
             const lang = require('../lib/pick-lang').pickLang(ix.client, ix.guildId, ix, ix.user.id);
-            return await require('../lib/welcome-banner').render({ user: ix.user, count: ix.guild.memberCount || 1, lang, accent: row?.welcome_accent });
+            return await require('../lib/welcome-banner').render({ user: ix.user, count: require('./welcome').memberNumber(ix.client.db, ix.guild) + 1, lang, accent: row?.welcome_accent });
         }
         return await renderLevelBanner(ix.user, 12, 640, 1000, levelTheme(row), require('../lib/pick-lang').pickLang(ix.client, ix.guildId, ix, ix.user.id), ix.member);
     } catch (e) {
