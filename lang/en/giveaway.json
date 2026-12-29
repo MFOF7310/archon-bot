@@ -117,6 +117,7 @@
   "gxNoneEnded": "I can't find an ended giveaway with that message ID.",
   "gxRerollCustom": "A new draw only works for custom prizes, since credits are already paid.",
   "gxRerollOk": "New winners drawn.",
+  "gxRerollNobody": "Nobody else entered this giveaway, so the winner stays the same.",
   "gxRerollFail": "The new draw didn't work. Check that the giveaway message still exists.",
   "gxCancelledCard": "This giveaway was cancelled.",
   "gxCancelledRefund": "Giveaway cancelled. The credits went back to the host.",

@@ -117,6 +117,7 @@
   "gxNoneEnded": "找不到该消息 ID 对应的已结束抽奖。",
   "gxRerollCustom": "重新抽取仅适用于自定义奖品，积分已发放。",
   "gxRerollOk": "已抽出新的获胜者。",
+  "gxRerollNobody": "没有其他人参加这次抽奖，获胜者保持不变。",
   "gxRerollFail": "重新抽取失败。请确认抽奖消息仍然存在。",
   "gxCancelledCard": "这次抽奖已取消。",
   "gxCancelledRefund": "抽奖已取消，积分已退还给发起人。",

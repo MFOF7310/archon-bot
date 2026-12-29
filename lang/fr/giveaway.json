@@ -117,6 +117,7 @@
   "gxNoneEnded": "Je ne trouve pas de giveaway terminé avec cet ID de message.",
   "gxRerollCustom": "Un nouveau tirage ne marche que pour les lots personnalisés, les crédits étant déjà versés.",
   "gxRerollOk": "Nouveaux gagnants tirés.",
+  "gxRerollNobody": "Personne d'autre n'a participé à ce giveaway : le gagnant reste le même.",
   "gxRerollFail": "Le nouveau tirage n'a pas marché. Vérifie que le message du giveaway existe encore.",
   "gxCancelledCard": "Ce giveaway a été annulé.",
   "gxCancelledRefund": "Giveaway annulé. Les crédits sont rendus à l'organisateur.",

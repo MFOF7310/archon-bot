@@ -299,19 +299,20 @@ async function rerollGiveaway(id, client, db) {
     const gwRow = db.prepare('SELECT * FROM giveaways WHERE id = ?').get(id);
     if (!gwRow || gwRow.status !== 'ended' || gwRow.amount > 0) return null;
 
-    db.prepare('DELETE FROM giveaway_winners WHERE giveaway_id = ?').run(id);
-    
-    const entries = db.prepare('SELECT user_id FROM giveaway_entries WHERE giveaway_id = ?').all(id).map(e => e.user_id);
-    const winners = selectWinners(entries, gwRow.winners);
-    
-    for (const w of winners) {
-        db.prepare('INSERT OR IGNORE INTO giveaway_winners (giveaway_id, user_id) VALUES (?, ?)').run(id, w);
-    }
-
     const channel = await client.channels.fetch(gwRow.channel_id).catch(() => null);
     if (!channel) return null;
     const msg = await channel.messages.fetch(gwRow.message_id).catch(() => null);
     if (!msg) return null;
+
+    // A new draw is for a winner who didn't answer: everyone already drawn in this giveaway stays out of it, so the
+    // table keeps them all. Nobody else entered: nothing changes and the current winner stays ([])
+    const entries = db.prepare('SELECT user_id FROM giveaway_entries WHERE giveaway_id = ?').all(id).map(e => e.user_id);
+    const drawn = new Set(db.prepare('SELECT user_id FROM giveaway_winners WHERE giveaway_id = ?').all(id).map(e => e.user_id));
+    const winners = selectWinners(entries.filter((u) => !drawn.has(u)), gwRow.winners);
+    if (!winners.length) return [];
+    for (const w of winners) {
+        db.prepare('INSERT OR IGNORE INTO giveaway_winners (giveaway_id, user_id) VALUES (?, ?)').run(id, w);
+    }
 
     const lang = pickLang(client, gwRow.guild_id, null);
     const t = (k, v) => i18n.t('giveaway.' + k, lang, v);
@@ -462,7 +463,9 @@ module.exports = {
 
             await interaction.deferReply({ flags: 64 });
             const newWinners = await rerollGiveaway(gw.id, client, db);
-            if (newWinners) {
+            if (newWinners && !newWinners.length) {
+                await interaction.editReply(no('gxRerollNobody'));
+            } else if (newWinners) {
                 await interaction.editReply({ content: em('ic_ok', '✅') + ' ' + tt('gxRerollOk') });
             } else {
                 await interaction.editReply(no('gxRerollFail'));
