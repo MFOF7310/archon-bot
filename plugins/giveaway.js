@@ -1,7 +1,7 @@
 const { resolveEmoji } = require('../lib/emoji-resolver');
 const i18n = require('../lib/i18n');
 const { pickLang } = require('../lib/pick-lang');
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionsBitField, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, SeparatorBuilder, SeparatorSpacingSize, ChannelSelectMenuBuilder, ChannelType, ThumbnailBuilder, LabelBuilder } = require('discord.js');
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionsBitField, ContainerBuilder, TextDisplayBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, SeparatorBuilder, SeparatorSpacingSize, ChannelSelectMenuBuilder, ChannelType, LabelBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, AttachmentBuilder } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const { toV2 } = require('../lib/v2convert');   // classic embeds -> Components V2 cards
 
@@ -46,12 +46,14 @@ function refreshCardSoon(id, client, db) {
         const msg = await channel?.messages.fetch(gw.message_id).catch(() => null);
         if (!msg) return;
         const hostUser = await client.users.fetch(gw.host_id).catch(() => null);
-        await msg.edit(buildGiveawayCard({
+        const card = await buildGiveawayCard({
             id: gw.id, guildId: gw.guild_id, channelId: gw.channel_id, messageId: gw.message_id, hostId: gw.host_id,
             hostName: hostUser ? hostUser.username : 'Host', prize: gw.prize, amount: gw.amount, winners: gw.winners,
             minLevel: gw.min_level, minCredits: gw.min_credits, boosterBonus: gw.booster_bonus === 1, status: 'active',
             endTimestamp: gw.end_timestamp, entryCount: people(db, gw.id),
-        }, client)).catch(() => {});
+        }, client, channel);
+        // drawn or cancelled while the banner was being made: that card must stay
+        if (db.prepare('SELECT status FROM giveaways WHERE id = ?').get(id)?.status === 'active') await showCard(msg, card);
     }, 4000));
 }
 
@@ -168,40 +170,71 @@ function init(client, db) {
 // ═══════════════════════════════════════════════════════
 // BUILD GIVEAWAY CARD (PUBLIC)
 // ═══════════════════════════════════════════════════════
-function buildGiveawayCard(gw, client) {
-    const lang = pickLang(client, gw.guildId, null);
+const _banners = new Map();   // the banner of a running giveaway never changes: made once, then reused for each edit
+const canAttach = (channel) => !!channel?.guild && !!channel.permissionsFor?.(channel.guild.members.me)?.has(PermissionsBitField.Flags.AttachFiles);
+
+// The words on the banner. In English when the server has no font to write its language
+async function bannerOf(gw, client) {
+    const wl = require('../lib/welcome-banner').drawable(pickLang(client, gw.guildId ?? gw.guild_id, null));
+    const w = (k, v) => i18n.t('giveaway.' + k, wl, v);
+    const num = (n) => Number(n).toLocaleString();
+    const prize = gw.amount > 0 ? w('gxCreditsPrize', { n: num(gw.amount) }) : gw.prize;
+    const B = require('../lib/giveaway-banner');
+    if (gw.status === 'active') {
+        if (_banners.has(gw.id)) return _banners.get(gw.id);
+        const who = gw.winners === 1 ? w('gxWinnerOne') : gw.amount > 0 ? w('gxWinnersEach', { n: gw.winners, each: num(Math.floor(gw.amount / gw.winners)) }) : w('gxWinnersN', { n: gw.winners });
+        const level = gw.minLevel > 0 ? w('gxNeedsLevel', { n: gw.minLevel }).replace(/[.。]$/, '') : null;
+        const png = await B.open({ label: w('gxLabel'), title: prize, line: [who, level].filter(Boolean).join(' · ') });
+        _banners.set(gw.id, png);
+        return png;
+    }
+    _banners.delete(gw.id);
+    const list = gw.winnersList || [];
+    if (list.length === 1) {
+        const user = await client.users.fetch(list[0]).catch(() => null);
+        if (user) return B.ended({ label: w('gxWinnerLabel'), line: prize, user });
+    }
+    if (!list.length) return B.ended({ label: w('gxLabel'), title: prize, line: w('gxNoEntries').replace(/[.。]$/, '') });
+    return B.ended({ label: w('gxLabel'), title: list.length === 1 ? w('gxWinnerOne') : w('gxWinnersN', { n: list.length }), line: prize });
+}
+
+// An edit takes the old banner away (attachments: []), the new one comes with the files
+const showCard = (msg, card) => msg.edit({ ...card, attachments: [] }).catch((e) => console.error('[GIVEAWAY] card not updated:', e.message));
+
+async function buildGiveawayCard(gw, client, channel) {
+    const lang = pickLang(client, gw.guildId ?? gw.guild_id, null);
     const t = (k, v) => i18n.t('giveaway.' + k, lang, v);
     const entries = gw.entryCount ?? (gw.entries ? new Set(gw.entries).size : 0);
     const isActive = gw.status === 'active';
-    const each = gw.winners > 0 ? Math.floor(gw.amount / gw.winners) : 0;
-    const title = gw.amount > 0 ? t('gxCreditsDrop', { n: gw.amount.toLocaleString() }) : gw.prize;
+    const title = gw.amount > 0 ? t('gxCreditsPrize', { n: gw.amount.toLocaleString() }) : gw.prize;
     const c = new ContainerBuilder().setAccentColor(isActive ? 0xE6A817 : 0x3BA55D);
-    const txt = (x) => new TextDisplayBuilder().setContent(x);
-    const rule = () => c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+    const say = (x) => c.addTextDisplayComponents(new TextDisplayBuilder().setContent(x));
+    let png = null;
+    if (canAttach(channel)) try { png = await bannerOf(gw, client); } catch (e) { console.error('[GIVEAWAY] banner:', e.message); }
+    if (png) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://giveaway.png')));
+    else say(`## ${title}`);   // no banner: the prize goes in the card
+    if (png && !require('../lib/giveaway-banner').fits(title)) say(`**${title}**`);
 
     if (isActive) {
-        // Prize, who hosts it and how it's split, with the host's avatar
-        const hostUser = client.users.cache.get(gw.hostId);
-        const avatar = hostUser ? hostUser.displayAvatarURL({ extension: 'png', size: 128 }) : client.user.displayAvatarURL();
-        const sub = gw.winners === 1 ? t('gxHostLineOne', { host: gw.hostName })
-            : gw.amount > 0 ? t('gxHostLineCredits', { host: gw.hostName, n: gw.winners, each: each.toLocaleString() }) : t('gxHostLine', { host: gw.hostName, n: gw.winners });
-        c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(txt(`## ${title}\n-# ${sub}`)).setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar)));
-        rule();
-        c.addTextDisplayComponents(txt(`${em('ic_wait', '⏳')} **${t('gxEndsLabel')}** <t:${Math.floor(gw.endTimestamp / 1000)}:R>\n${em('ic_users', '👥')} **${t('gxPeople')}** ${entries}`));
-        const req = [gw.minLevel > 0 ? t('gxNeedsLevel', { n: gw.minLevel }) : null, gw.boosterBonus ? t('gxBoosters') : null].filter(Boolean).join(' ');
-        if (req) c.addTextDisplayComponents(txt(`-# ${req}`));
+        say(t('gxEndsBy', { when: `<t:${Math.floor(gw.endTimestamp / 1000)}:R>`, host: `<@${gw.hostId}>` }));
+        // without the banner, the winners and the level needed are said here
+        const facts = png ? [] : [gw.winners === 1 ? t('gxWinnerOne') : t('gxWinnersN', { n: gw.winners }), gw.minLevel > 0 && t('gxNeedsLevel', { n: gw.minLevel }).replace(/[.。]$/, '')].filter(Boolean);
+        if (facts.length) say(`-# ${facts.join(' · ')}`);
+        say(`-# ${[t('gxHow'), gw.boosterBonus && t('gxBoosters')].filter(Boolean).join(' ')}`);
         c.addActionRowComponents(new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId(`gw_enter_${gw.id}`).setLabel(t('mockEnterBtn')).setEmoji(require('../lib/ui/icons').icon('join')).setStyle(ButtonStyle.Success)
+            new ButtonBuilder().setCustomId(`gw_enter_${gw.id}`).setLabel(t('mockEnterBtn')).setEmoji(require('../lib/ui/icons').icon('join')).setStyle(ButtonStyle.Success),
+            new ButtonBuilder().setCustomId(`gw_count_${gw.id}`).setLabel(t('gxEnteredN', { n: entries })).setStyle(ButtonStyle.Secondary).setDisabled(true)
         ));
     } else {
         // Same message once drawn: who won and what each one got
-        c.addTextDisplayComponents(txt(`## ${title}\n-# ${t('gxEndedLine', { n: entries })}`));
-        rule();
-        const paidEach = gw.each ?? each;
-        const trophy = em('trophy', '🏆');
-        const winText = (gw.winnersList || []).map((uid) => `${trophy} <@${uid}>${gw.amount > 0 ? ` · +${paidEach.toLocaleString()}` : ''}`).join('\n');
-        c.addTextDisplayComponents(txt(winText || t('gxNoEntries')));
+        const list = gw.winnersList || [];
+        const won = gw.amount > 0 && gw.each ? ` · +${gw.each.toLocaleString()}` : '';
+        if (list.length === 1) say(`${t('gxBravo', { user: `<@${list[0]}>` })}${won}`);
+        else if (list.length) say(list.map((uid) => `${em('trophy', '🏆')} <@${uid}>${won}`).join('\n'));
+        else if (!png) say(t('gxNoEntries'));
+        say(`-# ${list.length ? t('gxDrawnLine', { n: entries, host: gw.hostName }) : t('gxOverBy', { host: gw.hostName })}`);
     }
+    if (png) return { components: [c], files: [new AttachmentBuilder(png, { name: 'giveaway.png' })], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
     return { components: [c], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
 
@@ -264,8 +297,7 @@ async function endGiveawayDb(id, client, db) {
         const msg = await channel.messages.fetch(gw.messageId).catch(() => null);
         if (!msg) return;
 
-        const card = buildGiveawayCard(gw, client);
-        await msg.edit(card).catch(() => {});
+        await showCard(msg, await buildGiveawayCard(gw, client, channel));
 
         if (winners.length > 0) {
             const mention = winners.map(w => `<@${w}>`).join(' ');
@@ -319,8 +351,7 @@ async function rerollGiveaway(id, client, db) {
     const hostUser = await client.users.fetch(gwRow.host_id).catch(() => null);
     const gw = { ...gwRow, entries, winnersList: winners, status: 'ended', endTimestamp: gwRow.end_timestamp, hostName: hostUser ? hostUser.username : 'Host', lang: lang };
 
-    const card = buildGiveawayCard(gw, client);
-    await msg.edit(card).catch(() => {});
+    await showCard(msg, await buildGiveawayCard(gw, client, channel));
 
     const mention = winners.map(w => `<@${w}>`).join(' ');
     await channel.send({ content: `🔄 ${t(winners.length === 1 ? 'gxRerolledOne' : 'gxRerolled', { users: mention || '—' })}`, allowedMentions: { users: winners } }).catch(() => {});
@@ -344,8 +375,8 @@ async function startGiveaway({ client, db, hostId, hostName, guildId, channel, a
         boosterBonus, endTimestamp, lang, status: 'active', entries: []
     };
 
-    const card = buildGiveawayCard(gwObj, client);
-    const msg = await channel.send(card).catch(() => null);
+    const card = await buildGiveawayCard(gwObj, client, channel);
+    const msg = await channel.send(card).catch((e) => { console.error('[GIVEAWAY] card not sent:', e.message); return null; });
     if (!msg) return;
 
     db.prepare('UPDATE giveaways SET message_id = ? WHERE id = ?').run(msg.id, id);
@@ -495,8 +526,9 @@ module.exports = {
             const msg = await channel?.messages.fetch(gw.message_id).catch(() => null);
             if (msg) {
                 const c = new ContainerBuilder().setAccentColor(0x95a5a6).addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${gw.amount > 0 ? tt('gxCreditsDrop', { n: gw.amount.toLocaleString() }) : gw.prize}\n${tt('gxCancelledCard')}`));
-                await msg.edit({ components: [c], flags: MessageFlags.IsComponentsV2 }).catch(() => {});
+                await msg.edit({ components: [c], flags: MessageFlags.IsComponentsV2, attachments: [] }).catch(() => {});
             }
+            _banners.delete(gw.id);
 
             await interaction.editReply({ content: em('ic_ok', '✅') + ' ' + tt(gw.amount > 0 ? 'gxCancelledRefund' : 'gxCancelledOk') });
         }
