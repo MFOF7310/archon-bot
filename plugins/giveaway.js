@@ -183,7 +183,8 @@ function buildGiveawayCard(gw, client) {
         // Prize, who hosts it and how it's split, with the host's avatar
         const hostUser = client.users.cache.get(gw.hostId);
         const avatar = hostUser ? hostUser.displayAvatarURL({ extension: 'png', size: 128 }) : client.user.displayAvatarURL();
-        const sub = gw.amount > 0 ? t('gxHostLineCredits', { host: gw.hostName, n: gw.winners, each: each.toLocaleString() }) : t('gxHostLine', { host: gw.hostName, n: gw.winners });
+        const sub = gw.winners === 1 ? t('gxHostLineOne', { host: gw.hostName })
+            : gw.amount > 0 ? t('gxHostLineCredits', { host: gw.hostName, n: gw.winners, each: each.toLocaleString() }) : t('gxHostLine', { host: gw.hostName, n: gw.winners });
         c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(txt(`## ${title}\n-# ${sub}`)).setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar)));
         rule();
         c.addTextDisplayComponents(txt(`${em('ic_wait', '⏳')} **${t('gxEndsLabel')}** <t:${Math.floor(gw.endTimestamp / 1000)}:R>\n${em('ic_users', '👥')} **${t('gxPeople')}** ${entries}`));
@@ -321,7 +322,7 @@ async function rerollGiveaway(id, client, db) {
     await msg.edit(card).catch(() => {});
 
     const mention = winners.map(w => `<@${w}>`).join(' ');
-    await channel.send({ content: `🔄 ${t('gxRerolled', { users: mention || '—' })}`, allowedMentions: { users: winners } }).catch(() => {});
+    await channel.send({ content: `🔄 ${t(winners.length === 1 ? 'gxRerolledOne' : 'gxRerolled', { users: mention || '—' })}`, allowedMentions: { users: winners } }).catch(() => {});
 
     return winners;
 }
