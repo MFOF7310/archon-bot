@@ -371,6 +371,7 @@ async function refreshPostedPanels(client, onlyGid = null) {
     let rows = [];
     try { rows = db.prepare("SELECT guild_id, ticket_panel_channel AS ch, ticket_panel_message_id AS mid FROM server_settings WHERE ticket_panel_channel IS NOT NULL AND ticket_panel_channel != ''").all(); } catch (e) { return; }
     let done = 0;
+    if (rows.length) await require('../lib/ticket-icons').load(client);
     for (const r of rows) {
         const g = client.guilds.cache.get(r.guild_id); if (!g) continue;
         if (onlyGid && g.id !== onlyGid) continue;
@@ -384,6 +385,7 @@ async function refreshPostedPanels(client, onlyGid = null) {
             if (!m || !m.flags?.has?.(MessageFlags.IsComponentsV2)) continue; // an older embed panel: post a new one with /ticket panel
             const ss = client.getServerSettings?.(g.id) || {};
             const lang = pickLang(client, g.id, null);
+            if (ss.ticketCategoriesConfig?.some((c) => /^<a?:/.test(c.emoji || ''))) await require('../lib/ticket-icons').sync(g);   // one of the server's emojis may be gone
             // attachments: [] takes the old banner away, the new one comes with the files
             await putPanel((card) => m.edit({ ...card, attachments: [] }), (bare) => panelCard(client, g, ch, ss, lang, bare));
             if (m.id !== r.mid) db.prepare('UPDATE server_settings SET ticket_panel_message_id=? WHERE guild_id=?').run(m.id, g.id);
@@ -498,7 +500,8 @@ function liveConfig(client, g, lang = 'en') {
 async function postPanel(client, g, ch, lang) {
     const _cp = require('../lib/canPost'), me = g.members.me, d = _cp.diagnose(g, ch, me);
     if (!d.ok) return t('ticket.' + d.key, lang, { ch: String(ch), role: d.role || '', perms: _cp.localize(d.missing || [], lang).join(', '), bot: me?.roles?.botRole?.name || me?.displayName || 'ARCHON', cmd: '/ticket panel' });
-    const ss = effectiveSettings(client.getServerSettings?.(g.id) || {}, g.id);
+    const ss = effectiveSettings(client.getServerSettings?.(g.id) || {}, g.id), icons = require('../lib/ticket-icons');
+    await Promise.all([icons.load(client), icons.sync(g)]);
     const sent = await putPanel((card) => ch.send(card), (bare) => panelCard(client, g, ch, ss, lang, bare)).catch((e) => { console.error('[TICKET] panel send failed:', e.message); return null; });
     if (!sent) return t('ticket.failed_generic', lang);
     try {

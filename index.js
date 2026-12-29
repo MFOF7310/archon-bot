@@ -6115,6 +6115,8 @@ apiApp.get('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
         const { isPremium } = require('./plugins/premium.js');
         const row = db.prepare('SELECT * FROM server_settings WHERE guild_id = ?').get(gid) || {};
         const cats = parseJSONSafe(row.ticket_categories_config, null);
+        const ticketIcons = require('./lib/ticket-icons');
+        const [serverEmojis] = await Promise.all([ticketIcons.serverList(g), ticketIcons.load(client)]);
         const isTextChan = c => c && (c.type === 0 || c.type === 5);
         const isCatChan = c => c && c.type === 4;
         const channels = [...g.channels.cache.values()].filter(isTextChan).sort((x,y) => x.rawPosition - y.rawPosition).map(c => ({ id: c.id, name: c.name, category: c.parent?.name || null, canSend: canBotSend(g, c), staffOnly: !isMemberVisible(g, c) }));
@@ -6151,7 +6153,7 @@ apiApp.get('/api/ticket-config/:guildId', requireAdmin, async (req, res) => {
                 return f;
             })(),
             catLimits: { free: TICKET_CAT_LIMIT_FREE, premium: TICKET_CAT_LIMIT_PREMIUM },
-            icons: require('./lib/ticket-icons').list(),   // the dashboard's icon picker
+            icons: ticketIcons.list(), serverEmojis,   // the dashboard's icon picker
             channelDefaults: ticketChannelDefaults(gid),
             ai: (() => { try { const A = require('./lib/ticket-ai'); return { on: A.isOn(client, gid), delay: A.getDelay(client, gid), ...A.quota(client, gid) }; } catch { return null; } })(),
         });
