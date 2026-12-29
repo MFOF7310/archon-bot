@@ -7,7 +7,8 @@
     "start": "node index.js",
     "dev": "nodemon index.js",
     "deploy-commands": "node scripts/deploy-commands.js",
-    "backup": "node scripts/backup.js"
+    "backup": "node scripts/backup.js",
+    "check": "node scripts/giveaway-check.js"
   },
   "keywords": [
     "discord-bot",
