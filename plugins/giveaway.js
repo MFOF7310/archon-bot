@@ -3,6 +3,7 @@ const i18n = require('../lib/i18n');
 const { pickLang } = require('../lib/pick-lang');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionsBitField, ContainerBuilder, TextDisplayBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, SeparatorBuilder, SeparatorSpacingSize, ChannelSelectMenuBuilder, ChannelType, LabelBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, AttachmentBuilder } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
+const Claims = require('../lib/giveaway-claims');   // custom prizes: the button, the 48 hours and the new draw
 const { toV2 } = require('../lib/v2convert');   // classic embeds -> Components V2 cards
 
 // ═══════════════════════════════════════════════════════
@@ -98,6 +99,8 @@ let isListening = false;
 function init(client, db) {
     if (sweeperInterval) return;
     ensureTables(db);
+    Claims.ensure(db);
+    Claims.setup({ showEnded, select: selectWinners });
     
     // Sweeper to end giveaways on time, even after restarts
     sweeperInterval = setInterval(async () => {
@@ -107,6 +110,7 @@ function init(client, db) {
             for (const row of active) {
                 await endGiveawayDb(row.id, client, db);
             }
+            await Claims.sweep(client, db);
         } catch (e) {
             console.error('[GIVEAWAY SWEEPER ERROR]', e);
         }
@@ -117,15 +121,18 @@ function init(client, db) {
         isListening = true;
         client.on('interactionCreate', async (interaction) => {
             if (!interaction.isButton()) return;
-            if (!interaction.customId.startsWith('gw_enter_')) return;
+            const claim = interaction.customId.startsWith('gw_claim_');
+            if (!claim && !interaction.customId.startsWith('gw_enter_')) return;
             
             try {
+                if (claim) return await Claims.press(interaction, client, db);
                 const id = interaction.customId.replace('gw_enter_', '');
                 const gw = db.prepare('SELECT * FROM giveaways WHERE id = ?').get(id);
                 const lang = pickLang(client, gw?.guild_id || interaction.guildId, interaction);
                 const t = (k, v) => i18n.t('giveaway.' + k, lang, v);
 
-                if (!gw || gw.status !== 'active') {
+                // also in the few seconds between the end and the draw: that entry would not count
+                if (!gw || gw.status !== 'active' || gw.end_timestamp <= Date.now() || _ending.has(id)) {
                     return interaction.reply({ content: t('endedError'), flags: 64 });
                 }
 
@@ -241,18 +248,43 @@ async function buildGiveawayCard(gw, client, channel) {
 // ═══════════════════════════════════════════════════════
 // END / REROLL LOGIC
 // ═══════════════════════════════════════════════════════
+const _ending = new Set();   // giveaways being drawn right now, so two calls never draw twice
 async function endGiveawayDb(id, client, db) {
+    if (_ending.has(id)) return;
+    _ending.add(id);
+    try { await drawAndAnnounce(id, client, db); }
+    finally { _ending.delete(id); }
+}
+
+async function drawAndAnnounce(id, client, db) {
     const gwRow = db.prepare('SELECT * FROM giveaways WHERE id = ?').get(id);
     if (!gwRow || gwRow.status !== 'active') return;
+    // Discord is down for this server: the giveaway waits, the next check draws it
+    const guild = client.guilds.cache.get(gwRow.guild_id);
+    if (!guild || guild.available === false) return;
 
-    db.prepare('UPDATE giveaways SET status = ? WHERE id = ?').run('ended', id);
-    
     const entries = db.prepare('SELECT user_id FROM giveaway_entries WHERE giveaway_id = ?').all(id).map(e => e.user_id);
-    const winners = selectWinners(entries, gwRow.winners);
-    
-    for (const w of winners) {
-        db.prepare('INSERT OR IGNORE INTO giveaway_winners (giveaway_id, user_id) VALUES (?, ?)').run(id, w);
+    const winners = await Claims.pick(guild, entries, gwRow.winners);   // never someone who left the server
+    const custom = !(gwRow.amount > 0);
+
+    // The end and the winners are written together: if ARCHON stops here, either nothing happened and the draw is made
+    // again, or everything is saved and the announcement still to do is found in the table (lib/giveaway-claims.js)
+    const saved = db.transaction(() => {
+        if (!db.prepare("UPDATE giveaways SET status = 'ended' WHERE id = ? AND status = 'active'").run(id).changes) return false;   // cancelled meanwhile
+        if (custom) Claims.add(db, id, winners);
+        else for (const w of winners) db.prepare('INSERT OR IGNORE INTO giveaway_winners (giveaway_id, user_id) VALUES (?, ?)').run(id, w);
+        return true;
+    })();
+    if (!saved) return;
+    // Paid at once, before waiting for anything from Discord.
+    // Fewer people than winners: the pot is split between those who entered, nothing is lost.
+    // Nobody entered: the host gets the credits back (they used to vanish).
+    const each = winners.length ? Math.floor(gwRow.amount / winners.length) : 0;
+    if (!custom) {
+        if (winners.length) for (const uid of winners) pay(client, uid, gwRow.guild_id, each);
+        else pay(client, gwRow.host_id, gwRow.guild_id, gwRow.amount);
     }
+    if (custom && winners.length) return Claims.alone(id, () => Claims.announce(client, db, id));
 
     const lang = pickLang(client, gwRow.guild_id, null);
     const t = (k, v) => i18n.t('giveaway.' + k, lang, v);
@@ -277,13 +309,6 @@ async function endGiveawayDb(id, client, db) {
         winnersList: winners
     };
 
-    // Fewer people than winners: the pot is split between those who entered, nothing is lost.
-    // Nobody entered: the host gets the credits back (they used to vanish).
-    const each = winners.length ? Math.floor(gw.amount / winners.length) : 0;
-    if (gw.amount > 0) {
-        if (winners.length) for (const uid of winners) pay(client, uid, gw.guildId, each);
-        else pay(client, gw.hostId, gw.guildId, gw.amount);
-    }
     gw.each = each;
 
     try {
@@ -295,15 +320,14 @@ async function endGiveawayDb(id, client, db) {
             return;
         }
         const msg = await channel.messages.fetch(gw.messageId).catch(() => null);
-        if (!msg) return;
+        if (msg) await showCard(msg, await buildGiveawayCard(gw, client, channel));   // deleted by a moderator? The winners are still told
 
-        await showCard(msg, await buildGiveawayCard(gw, client, channel));
-
+        // from here, credits only: a custom prize with a winner was announced by lib/giveaway-claims.js
         if (winners.length > 0) {
             const mention = winners.map(w => `<@${w}>`).join(' ');
-            const prizeTxt = gw.amount > 0 ? t('gxCreditsDrop', { n: gw.amount.toLocaleString() }) : gw.prize;
+            const prizeTxt = t('gxCreditsDrop', { n: gw.amount.toLocaleString() });
             await require('../lib/safeSend').safeSend('giveaway', channel, {
-                content: `🎊 ${t('gxCongrats', { users: mention, prize: prizeTxt })}\n${gw.amount > 0 ? `-# ${t('gxEachPaid', { n: each.toLocaleString() })}` : t('gxClaim', { host: `<@${gw.hostId}>` })}`,   // the DM says it too, but it may be closed
+                content: `🎊 ${t('gxCongrats', { users: mention, prize: prizeTxt })}\n-# ${t('gxEachPaid', { n: each.toLocaleString() })}`,
                 allowedMentions: { users: winners },
             });
 
@@ -314,9 +338,7 @@ async function endGiveawayDb(id, client, db) {
                 const dm = new EmbedBuilder()
                     .setColor(0xf1c40f)
                     .setTitle(`🎊 ${t('gxDmTitle')}`)
-                    .setDescription(gw.amount > 0
-                        ? t('gxDmCredits', { n: each.toLocaleString(), server: guildName })
-                        : t('gxDmPrize', { prize: gw.prize, server: guildName, host: gw.hostName }));
+                    .setDescription(t('gxDmCredits', { n: each.toLocaleString(), server: guildName }));
                 await user.send(toV2({ embeds: [dm] })).catch(() => {});
             }
         } else {
@@ -327,36 +349,16 @@ async function endGiveawayDb(id, client, db) {
     }
 }
 
-async function rerollGiveaway(id, client, db) {
-    const gwRow = db.prepare('SELECT * FROM giveaways WHERE id = ?').get(id);
-    if (!gwRow || gwRow.status !== 'ended' || gwRow.amount > 0) return null;
-
-    const channel = await client.channels.fetch(gwRow.channel_id).catch(() => null);
-    if (!channel) return null;
-    const msg = await channel.messages.fetch(gwRow.message_id).catch(() => null);
-    if (!msg) return null;
-
-    // A new draw is for a winner who didn't answer: everyone already drawn in this giveaway stays out of it, so the
-    // table keeps them all. Nobody else entered: nothing changes and the current winner stays ([])
-    const entries = db.prepare('SELECT user_id FROM giveaway_entries WHERE giveaway_id = ?').all(id).map(e => e.user_id);
-    const drawn = new Set(db.prepare('SELECT user_id FROM giveaway_winners WHERE giveaway_id = ?').all(id).map(e => e.user_id));
-    const winners = selectWinners(entries.filter((u) => !drawn.has(u)), gwRow.winners);
-    if (!winners.length) return [];
-    for (const w of winners) {
-        db.prepare('INSERT OR IGNORE INTO giveaway_winners (giveaway_id, user_id) VALUES (?, ?)').run(id, w);
-    }
-
-    const lang = pickLang(client, gwRow.guild_id, null);
-    const t = (k, v) => i18n.t('giveaway.' + k, lang, v);
-    const hostUser = await client.users.fetch(gwRow.host_id).catch(() => null);
-    const gw = { ...gwRow, entries, winnersList: winners, status: 'ended', endTimestamp: gwRow.end_timestamp, hostName: hostUser ? hostUser.username : 'Host', lang: lang };
-
-    await showCard(msg, await buildGiveawayCard(gw, client, channel));
-
-    const mention = winners.map(w => `<@${w}>`).join(' ');
-    await channel.send({ content: `🔄 ${t(winners.length === 1 ? 'gxRerolledOne' : 'gxRerolled', { users: mention })}\n${t('gxClaim', { host: `<@${gwRow.host_id}>` })}`, allowedMentions: { users: winners } }).catch(() => {});
-
-    return winners;
+// The giveaway's own card, turned green with these winners (row: as stored in the database)
+async function showEnded(client, db, row, winners) {
+    const channel = client.guilds.cache.get(row.guild_id)?.channels.cache.get(row.channel_id);
+    const msg = await channel?.messages.fetch(row.message_id).catch(() => null);
+    if (!msg) return;   // deleted by a moderator: the winners are told anyway
+    const host = await client.users.fetch(row.host_id).catch(() => null);
+    await showCard(msg, await buildGiveawayCard({
+        id: row.id, guildId: row.guild_id, hostId: row.host_id, hostName: host ? host.username : 'Host', prize: row.prize, amount: row.amount, winners: row.winners,
+        status: 'ended', entryCount: people(db, row.id), winnersList: winners,
+    }, client, channel));
 }
 
 async function startGiveaway({ client, db, hostId, hostName, guildId, channel, amount, prizeName, winners, duration, minLevel, minCredits, boosterBonus }) {
@@ -493,14 +495,9 @@ module.exports = {
             }
 
             await interaction.deferReply({ flags: 64 });
-            const newWinners = await rerollGiveaway(gw.id, client, db);
-            if (newWinners && !newWinners.length) {
-                await interaction.editReply(no('gxRerollNobody'));
-            } else if (newWinners) {
-                await interaction.editReply({ content: em('ic_ok', '✅') + ' ' + tt('gxRerollOk') });
-            } else {
-                await interaction.editReply(no('gxRerollFail'));
-            }
+            // Only winners who haven't claimed are replaced, and nobody already drawn can come back
+            const r = await Claims.reroll(client, db, gw);
+            await interaction.editReply(r === 'done' ? { content: em('ic_ok', '✅') + ' ' + tt('gxRerollOk') } : no({ claimed: 'gxAllClaimed', nobody: 'gxRerollNobody' }[r] || 'gxRerollFail'));
         }
         else if (sub === 'cancel') {
             const msgId = interaction.options.getString('message_id');
@@ -518,8 +515,8 @@ module.exports = {
 
             await interaction.deferReply({ flags: 64 });
 
-            if (gw.status !== 'active') return interaction.editReply({ content: em('ic_off', '❌') + ' ' + tt('gxNoneActive') });
-            db.prepare('UPDATE giveaways SET status = ? WHERE id = ?').run('cancelled', gw.id);
+            // the database decides: drawn or cancelled in the same second, never both, and the credits come back once
+            if (!db.prepare("UPDATE giveaways SET status = 'cancelled' WHERE id = ? AND status = 'active'").run(gw.id).changes) return interaction.editReply({ content: em('ic_off', '❌') + ' ' + tt('gxNoneActive') });
             if (gw.amount > 0) pay(client, gw.host_id, gw.guild_id, gw.amount);
             
             const channel = await client.channels.fetch(gw.channel_id).catch(() => null);
