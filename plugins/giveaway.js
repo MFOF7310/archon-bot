@@ -303,7 +303,7 @@ async function endGiveawayDb(id, client, db) {
             const mention = winners.map(w => `<@${w}>`).join(' ');
             const prizeTxt = gw.amount > 0 ? t('gxCreditsDrop', { n: gw.amount.toLocaleString() }) : gw.prize;
             await require('../lib/safeSend').safeSend('giveaway', channel, {
-                content: `🎊 ${t('gxCongrats', { users: mention, prize: prizeTxt })}${gw.amount > 0 ? `\n-# ${t('gxEachPaid', { n: each.toLocaleString() })}` : ''}`,
+                content: `🎊 ${t('gxCongrats', { users: mention, prize: prizeTxt })}\n${gw.amount > 0 ? `-# ${t('gxEachPaid', { n: each.toLocaleString() })}` : t('gxClaim', { host: `<@${gw.hostId}>` })}`,   // the DM says it too, but it may be closed
                 allowedMentions: { users: winners },
             });
 
@@ -354,7 +354,7 @@ async function rerollGiveaway(id, client, db) {
     await showCard(msg, await buildGiveawayCard(gw, client, channel));
 
     const mention = winners.map(w => `<@${w}>`).join(' ');
-    await channel.send({ content: `🔄 ${t(winners.length === 1 ? 'gxRerolledOne' : 'gxRerolled', { users: mention || '—' })}`, allowedMentions: { users: winners } }).catch(() => {});
+    await channel.send({ content: `🔄 ${t(winners.length === 1 ? 'gxRerolledOne' : 'gxRerolled', { users: mention })}\n${t('gxClaim', { host: `<@${gwRow.host_id}>` })}`, allowedMentions: { users: winners } }).catch(() => {});
 
     return winners;
 }

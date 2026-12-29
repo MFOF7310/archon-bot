@@ -108,6 +108,7 @@
   "gxNoEntries": "Nobody entered.",
   "gxCreditsDrop": "{n} credits drop",
   "gxCongrats": "Congratulations to {users}: **{prize}**!",
+  "gxClaim": "Message {host} to claim it.",
   "gxEachPaid": "{n} credits each, already in your balance.",
   "gxDmTitle": "You won a giveaway",
   "gxDmCredits": "**{n} credits** have been added to your balance on **{server}**.",

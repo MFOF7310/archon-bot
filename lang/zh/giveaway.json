@@ -108,6 +108,7 @@
   "gxNoEntries": "没有人参与。",
   "gxCreditsDrop": "{n} 积分抽奖",
   "gxCongrats": "恭喜 {users} 赢得 **{prize}**！",
+  "gxClaim": "请联系 {host} 领取奖品。",
   "gxEachPaid": "每人 {n} 积分，已存入余额。",
   "gxDmTitle": "你赢得了一次抽奖",
   "gxDmCredits": "**{n} 积分** 已加入你在 **{server}** 的余额。",

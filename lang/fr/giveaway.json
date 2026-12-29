@@ -108,6 +108,7 @@
   "gxNoEntries": "Personne n'a participé.",
   "gxCreditsDrop": "{n} crédits à gagner",
   "gxCongrats": "Félicitations à {users} : **{prize}** !",
+  "gxClaim": "Écris à {host} pour le récupérer.",
   "gxEachPaid": "{n} crédits chacun, déjà sur votre solde.",
   "gxDmTitle": "Tu as gagné un giveaway",
   "gxDmCredits": "**{n} crédits** ont été ajoutés à ton solde sur **{server}**.",

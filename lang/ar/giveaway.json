@@ -108,6 +108,7 @@
   "gxNoEntries": "لم يشارك أحد.",
   "gxCreditsDrop": "سحب على {n} رصيد",
   "gxCongrats": "مبروك لـ {users}: **{prize}**!",
+  "gxClaim": "راسل {host} لاستلام الجائزة.",
   "gxEachPaid": "{n} رصيد لكل فائز، أُضيف بالفعل إلى رصيدكم.",
   "gxDmTitle": "لقد فزت في سحب",
   "gxDmCredits": "تمت إضافة **{n} رصيد** إلى رصيدك في **{server}**.",
