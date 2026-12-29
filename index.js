@@ -6281,14 +6281,15 @@ apiApp.get('/api/ticket-stats/:guildId', requireAdmin, async (req, res) => {
         const open = db.prepare("SELECT ticket_number AS number, creator_id, creator_tag, category, claimed_by, created_at FROM tickets WHERE guild_id = ? AND (status IS NULL OR status = 'open') ORDER BY created_at DESC").all(gid);
         const closedWeek = db.prepare("SELECT COUNT(*) AS c FROM tickets WHERE guild_id = ? AND status = 'closed' AND closed_at >= ?").get(gid, now - 7 * 86400000)?.c || 0;
         const rating = db.prepare('SELECT AVG(stars) AS a, COUNT(*) AS c FROM ticket_ratings WHERE guild_id = ?').get(gid) || {};
-        const claim = db.prepare('SELECT AVG(claimed_at - created_at) AS ms, COUNT(*) AS c FROM tickets WHERE guild_id = ? AND claimed_at IS NOT NULL AND created_at >= ?').get(gid, now - 30 * 86400000) || {};
         const name = (id) => { const m = id ? g.members.cache.get(String(id)) : null; return m ? (m.displayName || m.user.username) : null; };
         res.json({
             open: open.length,
             closedWeek,
             rating: rating.c ? Math.round(rating.a * 10) / 10 : null,
             ratings: rating.c || 0,
-            claimMinutes: claim.c ? Math.round(claim.ms / 60000) : null,
+            claimMinutes: require('./lib/ticket-time').claimTime(db, gid).minutes,
+            // what the ticket panel says to members, in the server's language ("replies in about 40 min"), or null
+            replies: require('./lib/ticket-time').promise(db, gid, (k, v) => require('./lib/i18n').t('ticket.' + k, require('./lib/pick-lang').pickLang(client, gid, null), v)),
             list: open.slice(0, 10).map((r) => ({ number: r.number, member: name(r.creator_id) || (r.creator_tag || '').split('#')[0] || null, category: r.category || null, staff: name(r.claimed_by), claimed: !!r.claimed_by, openedAt: Number(r.created_at) || null })),
         });
     } catch (e) { console.error(`[TICKET-API] stats guild=${req.params.guildId}:`, e.message); res.status(500).json({ error: 'internal' }); }

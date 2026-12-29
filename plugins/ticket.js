@@ -2,7 +2,7 @@ const {
     EmbedBuilder, SlashCommandBuilder, ButtonBuilder, ActionRowBuilder,
     ButtonStyle, PermissionFlagsBits, ChannelType, StringSelectMenuBuilder,
     ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, TextDisplayBuilder,
-    ChannelSelectMenuBuilder, RoleSelectMenuBuilder
+    ChannelSelectMenuBuilder, RoleSelectMenuBuilder, LabelBuilder, AttachmentBuilder
 } = require('discord.js');
 const { toV2, fit, isV2 } = require('../lib/v2convert');   // classic embeds -> Components V2 cards
 const { card: v2card } = require('../lib/games/v2');
@@ -285,68 +285,80 @@ async function createCh(g, uid, uname, cat, s, client) {
     return g.channels.create(opts);
 }
 
-function panelCard(s, gn, lang='en', actionRow = null, client = null, gid = null) {
-    const cats = getCats(s, lang) || [];
-    // Up to 8 categories: one row each, its description beside it and its own Open button (one tap, no menu),
-    // with a live line (tickets in progress, ARCHON AI answering first). More than 8: the classic menu below.
-    if (cats.length && cats.length <= 8) {
-        const _plain = (x, fb) => String(x || '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim() || fb;
-        const _icons = require('../lib/ui/icons');
-        const _status = String(t('ticket.panel_status', lang)).replace(/^🟢\s*/, '');
-        let open = 0; if (gid) for (const [, tk] of active) if (tk.guildId === gid) open++;
-        let ai = false; try { ai = !!gid && require('../lib/ticket-ai').isOn(client, gid); } catch { ai = false; }
-        const live = [open ? t('ticket.panel_in_progress', lang, { n: open }) : null, t('ticket.panel_response_short', lang)].filter(Boolean).join(' · ');
-        // trivia, rewards and setup all open on an ARCHON breadcrumb; this branch of the panel was the only card
-        // starting cold on the server's name. The other branch, below, already carried panel_title on its own.
-        // The icon anchors the card the way the welcome and claim ones are anchored; a server without one falls back
-        // to plain text rather than to an empty frame.
-        const _head = `-# ARCHON · ${t('ticket.panel_title', lang)}\n## ${resolveEmoji('ticket', client) || '🎫'} ${gn}\n${_icons.icon('online')} **${_status}** · ${live}`;
-        let _ico = null;
-        try { _ico = (gid && client?.guilds?.cache?.get(gid)?.iconURL({ size: 256, extension: 'png' })) || null; } catch { _ico = null; }
-        const items = [
-            _ico ? { thumbnail: [_head, _ico] } : { text: _head },
-            { text: `-# ${t('ticket.panel_pick', lang)}` },
-            { rule: true },
-        ];
-        cats.forEach((c, i) => {
-            const btn = new ButtonBuilder().setCustomId(`ticket_catbtn_${i}`).setLabel(String(t('ticket.panel_open', lang)).slice(0, 80)).setStyle(ButtonStyle.Secondary);
-            items.push({ section: [`${String(c.emoji || '').trim() || '🎫'} **${_plain(c.label, 'Support')}**\n-# ${_plain(c.desc, t('ticket.panel_pick', lang))}`, btn] });
-        });
-        if (ai) {
-            let wait = 0; try { wait = require('../lib/ticket-ai').getDelay(client, gid); } catch { wait = 0; }
-            items.push({ rule: true }, { text: `-# ${_icons.icon('bot')} ${wait ? t('ticket.panel_ai_wait', lang, { n: wait }) : t('ticket.panel_ai', lang)}` });
-        }
-        return require('../lib/games/v2').card(0xE6A817, items);
+// The banner of a panel is drawn again only when something on it changes
+const panelBanners = new Map();
+async function panelBanner(client, g, lang) {
+    const wl = require('../lib/welcome-banner').drawable(lang);   // English when the server has no font to write its language
+    const w = (k, v) => t('ticket.' + k, wl, v);
+    const open = String(w('panel_status')).replace(/^🟢\s*/, '');
+    const line = [open, require('../lib/ticket-time').promise(client.db, g.id, w)].filter(Boolean).join(' · ');
+    const icon = g.iconURL?.({ size: 256, extension: 'png' }) || null;
+    const key = [wl, g.name, line, icon].join('|'), known = panelBanners.get(g.id);
+    if (known?.key === key) return known.png;
+    const png = await require('../lib/ticket-banner').render({ label: w('panel_title'), name: g.name, line, icon });
+    panelBanners.set(g.id, { key, png });
+    return png;
+}
+
+// The panel members see: the banner, then one button per category (up to 8, one tap) or the list and its menu (more).
+// A category's description is at the top of the form its button opens. noIcons: see putPanel, below.
+async function panelCard(client, g, channel, s, lang = 'en', noIcons = false) {
+    const cats = getCats(s, lang) || [], icons = require('../lib/ui/icons');
+    const plain = (x, fb) => String(x || '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim() || fb;   // stars and spaces typed on the dashboard broke the bold text
+    let open = 0; for (const [, tk] of active) if (tk.guildId === g.id) open++;
+
+    let png = null;
+    if (channel?.permissionsFor?.(g.members.me)?.has(PermissionFlagsBits.AttachFiles)) try { png = await panelBanner(client, g, lang); } catch (e) { console.error('[TICKET] banner:', e.message); }
+    const items = [];
+    if (png) items.push({ media: ['attachment://support.png'] });
+    else {
+        const status = String(t('ticket.panel_status', lang)).replace(/^🟢\s*/, ''), wait = require('../lib/ticket-time').promise(client.db, g.id, (k, v) => t('ticket.' + k, lang, v));
+        items.push({ text: `-# ${t('ticket.panel_title', lang)}\n## ${resolveEmoji('ticket', client) || '🎫'} ${g.name}\n${icons.icon('online')} **${status}**${wait ? ` · ${wait}` : ''}` });
     }
-    // Italics break when the text starts or ends with a space ("*Open for partnership *" showed its stars): trim,
-    // and drop stars typed in the label or description themselves
-    const plain = (x, fb) => String(x || '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim() || fb;
-    const catLines = cats.map(c => `> ${c.emoji || '🎫'} **${plain(c.label, 'Support')}** — *${plain(c.desc, 'Open a ticket')}*`).join('\n');
-    const _v2 = require('../lib/games/v2');
-    const ticketEmoji = resolveEmoji('ticket', client) || '🎫';
-    const items = [
-        { text: `## ${ticketEmoji} ${t('ticket.panel_title', lang)}` },
-        // the status dot is ARCHON's own "online" icon (the 🟢 in the translations is the fallback)
-        { text: `**${gn}** · ${require('../lib/ui/icons').icon('online')} ${String(t('ticket.panel_status', lang)).replace(/^🟢\s*/, '')}` },
-        { rule: true },
-        { text: t('ticket.panel_how_it_works', lang) },
-        { rule: true },
-        { text: `${t('ticket.panel_available', lang)}\n${catLines}` },
-        { text: t('ticket.panel_response_time', lang) }
-    ];
-    if (actionRow) items.push({ row: actionRow });
-    return _v2.card(0x00f0ff, items);
+    items.push({ text: `-# ${[t('ticket.panel_pick', lang), open && t('ticket.panel_in_progress', lang, { n: open })].filter(Boolean).join(' · ')}` });
+
+    if (cats.length <= 8) {
+        const buttons = cats.map((c, i) => {
+            const b = new ButtonBuilder().setCustomId(`ticket_catbtn_${i}_${c.value || ''}`.slice(0, 100)).setLabel(plain(c.label, 'Support').slice(0, 80)).setStyle(ButtonStyle.Secondary);
+            const e = String(c.emoji || '').trim();
+            return !noIcons && EMOJI_OK.test(e) ? b.setEmoji(e) : b;
+        });
+        for (let i = 0; i < buttons.length; i += 5) items.push({ row: new ActionRowBuilder().addComponents(buttons.slice(i, i + 5)) });   // Discord: 5 buttons a row
+    } else {
+        items.push({ text: cats.map((c) => `${String(c.emoji || '').trim() || '🎫'} **${plain(c.label, 'Support')}**${plain(c.desc, '') ? ` · ${plain(c.desc, '')}` : ''}`).join('\n') });
+        items.push({ row: new ActionRowBuilder().addComponents(panelMenu(s, lang, noIcons)) });
+    }
+
+    let ai = false; try { ai = require('../lib/ticket-ai').isOn(client, g.id); } catch { ai = false; }
+    if (ai) {
+        let wait = 0; try { wait = require('../lib/ticket-ai').getDelay(client, g.id); } catch { wait = 0; }
+        items.push({ rule: true }, { text: `-# ${icons.icon('bot')} ${wait ? t('ticket.panel_ai_wait', lang, { n: wait }) : t('ticket.panel_ai', lang)}` });
+    }
+    const card = require('../lib/games/v2').card(0xE6A817, items);
+    if (png) card.files = [new AttachmentBuilder(png, { name: 'support.png' })];
+    return card;
+}
+
+// Sends or edits a panel. One icon Discord doesn't accept (an emoji deleted since, or from a server ARCHON left) makes it
+// refuse the whole message: the panel then goes without icons, because a panel nobody can use is worse.
+async function putPanel(send, make) {
+    try { return await send(await make(false)); }
+    catch (e) {
+        if (e?.code !== 50035) throw e;
+        console.error('[TICKET] panel sent without its icons:', e.message);
+        return send(await make(true));
+    }
 }
 
 // The category menu. The emoji was shown twice (in the label and as the emoji); an empty description or a typo in an
 // emoji typed on the dashboard made Discord refuse the whole panel.
 const EMOJI_OK = /^(<a?:\w{2,32}:\d{15,25}>|[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}][\u{FE0F}\u{200D}\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}]*)$/u;
-function panelMenu(s, lang = 'en') {
+function panelMenu(s, lang = 'en', noIcons = false) {
     const sel=new StringSelectMenuBuilder().setCustomId('ticket_category_select').setPlaceholder(t('ticket.panel_placeholder', lang));
     getCats(s, lang).slice(0, 25).forEach(c=>{
         const o={label:String(c.label||'Support').substring(0,100),value:String(c.value||c.label||'support').substring(0,100)};
         const d=String(c.desc||'').trim(); if(d) o.description=d.substring(0,100);
-        const em=String(c.emoji||'').trim(); if(EMOJI_OK.test(em)) o.emoji=em;
+        const em=String(c.emoji||'').trim(); if(!noIcons && EMOJI_OK.test(em)) o.emoji=em;
         sel.addOptions(o);
     });
     return sel;
@@ -372,8 +384,8 @@ async function refreshPostedPanels(client, onlyGid = null) {
             if (!m || !m.flags?.has?.(MessageFlags.IsComponentsV2)) continue; // an older embed panel: post a new one with /ticket panel
             const ss = client.getServerSettings?.(g.id) || {};
             const lang = pickLang(client, g.id, null);
-            const e = panelCard(ss, g.name, lang, new ActionRowBuilder().addComponents(panelMenu(ss, lang)), client, g.id);
-            await m.edit({ components: e.components, flags: e.flags, allowedMentions: { parse: [] } });
+            // attachments: [] takes the old banner away, the new one comes with the files
+            await putPanel((card) => m.edit({ ...card, attachments: [] }), (bare) => panelCard(client, g, ch, ss, lang, bare));
             if (m.id !== r.mid) db.prepare('UPDATE server_settings SET ticket_panel_message_id=? WHERE guild_id=?').run(m.id, g.id);
             done++;
         } catch (e) { console.error('[TICKET] panel refresh', r.guild_id, e.message); }
@@ -487,8 +499,7 @@ async function postPanel(client, g, ch, lang) {
     const _cp = require('../lib/canPost'), me = g.members.me, d = _cp.diagnose(g, ch, me);
     if (!d.ok) return t('ticket.' + d.key, lang, { ch: String(ch), role: d.role || '', perms: _cp.localize(d.missing || [], lang).join(', '), bot: me?.roles?.botRole?.name || me?.displayName || 'ARCHON', cmd: '/ticket panel' });
     const ss = effectiveSettings(client.getServerSettings?.(g.id) || {}, g.id);
-    const card = panelCard(ss, g.name, lang, new ActionRowBuilder().addComponents(panelMenu(ss, lang)), client, g.id);
-    const sent = await ch.send(card).catch((e) => { console.error('[TICKET] panel send failed:', e.message); return null; });
+    const sent = await putPanel((card) => ch.send(card), (bare) => panelCard(client, g, ch, ss, lang, bare)).catch((e) => { console.error('[TICKET] panel send failed:', e.message); return null; });
     if (!sent) return t('ticket.failed_generic', lang);
     try {
         client.db.prepare('INSERT OR IGNORE INTO server_settings (guild_id) VALUES (?)').run(g.id);
@@ -621,7 +632,7 @@ module.exports = {
             ]);
             return msg.reply(setupCard).catch(()=>{});
         }
-        if(sub==='panel'){const e=panelCard(es,g.name,lang,new ActionRowBuilder().addComponents(panelMenu(es,lang)),client,g.id);const s=await msg.channel.send(e).catch(()=>null);if(s){await msg.react(`${EMOJIS.check}`).catch(()=>{});try{db.prepare(`INSERT OR IGNORE INTO server_settings (guild_id) VALUES (?)`).run(g.id);db.prepare(`UPDATE server_settings SET ticket_panel_channel=?,ticket_panel_channel_name=?,ticket_panel_message_id=? WHERE guild_id=?`).run(msg.channel.id,msg.channel.name||String(msg.channel.id),s.id,g.id);}catch(e){}}return;}
+        if(sub==='panel'){const why=await postPanel(client,g,msg.channel,lang);return why?msg.reply({content:why,allowedMentions:{parse:[]}}).catch(()=>{}):msg.react(`${EMOJIS.check}`).catch(()=>{});}
         if(sub==='close'){const ch=msg.channel,tk=active.get(ch.id);if(!tk)return msg.reply(t('ticket.not_a_ticket', lang)).catch(()=>{});if(msg.author.id!==tk.creatorId&&!isStaff(msg.member,es))return msg.reply(t('ticket.noPerm', lang)).catch(()=>{});await saveTx(ch,tk,msg.author.id,client,es);await msg.reply(t('ticket.closing', lang)).catch(()=>{});active.delete(ch.id);if(db)delTicket(db,ch.id,msg.author.id);logEvent(client,es,g.id,'evClosed',{number:tk.number||'?',user:`<@${msg.author.id}>`});const ex=timers.get(ch.id);if(ex){if(ex.warn)clearTimeout(ex.warn);if(ex.close)clearTimeout(ex.close);timers.delete(ch.id);}setTimeout(()=>ch.delete(`By ${msg.author.tag}`).catch(()=>{}),5000);return;}
 
         const _v2 = require('../lib/games/v2');
@@ -744,26 +755,18 @@ module.exports = {
         if(ix.customId?.startsWith('ticket_cfg_')) { await handleLiveConfig(ix, client, lang); return true; }
 
         if((ix.isStringSelectMenu()&&ix.customId==='ticket_category_select')||(ix.isButton()&&ix.customId.startsWith('ticket_catbtn_'))){
-            const g=ix.guild,u=ix.user,cats=getCats(ss, lang),btnIdx=ix.isButton()?parseInt(ix.customId.slice(14),10):-1,cv=btnIdx>=0?cats[btnIdx]?.value:ix.values[0],cat=cats.find(c=>c.value===cv)||cats[0];
+            const g=ix.guild,u=ix.user,cats=getCats(ss, lang),[,btnIdx,btnVal]=ix.isButton()?/^ticket_catbtn_(\d+)_?(.*)$/s.exec(ix.customId)||[]:[],cv=ix.isButton()?(cats.find(c=>btnVal&&String(c.value)===btnVal)||cats[Number(btnIdx)])?.value:ix.values[0],/* the category by its own code: its place in the list may have changed since */cat=cats.find(c=>c.value===cv)||cats[0];
             const lim=ss?.ticketLimitPerUser||1;
             if(countUserTix(g.id,u.id)>=lim)return ix.reply({content:t('ticket.maxT', lang, {limit: lim}), flags: 64}).catch(()=>{});
             if(!ss?.ticketCategory)return ix.reply({content:t('ticket.notSet', lang), flags: 64}).catch(()=>{});
             
-            const modal = new ModalBuilder()
-                .setCustomId(`ticket_modal_create_${cat.value}`)
-                .setTitle((t('ticket.intake_title', lang, { cat: cat.label }) || `New Ticket: ${cat.label}`).substring(0, 45))
-                .addComponents(
-                    new ActionRowBuilder().addComponents(
-                        new TextInputBuilder()
-                            .setCustomId('issue_desc')
-                            .setLabel(t('ticket.intake_label', lang) || 'What do you need help with?')
-                            .setStyle(TextInputStyle.Paragraph)
-                            .setPlaceholder(t('ticket.intake_placeholder', lang) || 'Provide as much detail as possible...')
-                            .setRequired(true)
-                            .setMaxLength(1000)
-                    )
-                );
-            return await ix.showModal(modal).catch((e) => console.error('[TIX MODAL]', e));
+            const desc = String(cat.desc || '').replace(/\s+/g, ' ').trim();
+            const form = new ModalBuilder().setCustomId(`ticket_modal_create_${cat.value}`).setTitle((t('ticket.intake_title', lang, { cat: cat.label }) || `New Ticket: ${cat.label}`).substring(0, 45));
+            if (desc) form.addTextDisplayComponents(new TextDisplayBuilder().setContent(desc));   // what this category is for: the panel only shows its name
+            form.addLabelComponents(new LabelBuilder().setLabel((t('ticket.intake_label', lang) || 'What do you need help with?').substring(0, 45)).setTextInputComponent(
+                new TextInputBuilder().setCustomId('issue_desc').setStyle(TextInputStyle.Paragraph)
+                    .setPlaceholder((t('ticket.intake_placeholder', lang) || 'Provide as much detail as possible...').substring(0, 100)).setRequired(true).setMaxLength(1000)));
+            return await ix.showModal(form).catch((e) => console.error('[TIX MODAL]', e));
         }
 
         if (ix.isModalSubmit() && ix.customId.startsWith('ticket_modal_create_')) {
