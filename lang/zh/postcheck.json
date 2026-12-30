@@ -25,6 +25,7 @@
   "alertNoChannel": "无频道",
   "alertFooterLog": "只有能看到此频道的人才会收到此警报，此功能每天最多一次。使用 {cmd} 再次检查。",
   "alertFooterDm": "你收到此消息是因为你拥有 **{guild}**，而我无法在其日志频道中发送消息。此功能每天最多一次。在服务器上使用 {cmd} 再次检查。",
+  "alertFooterDmPublic": "你收到此消息是因为你是 **{guild}** 的所有者，而所有成员都能看到它的日志频道。请用 `/channels` 选择一个私密频道。每个功能每天最多提醒一次。可在服务器上用 {cmd} 再次检查。",
   "features": {
     "welcome": "欢迎卡片",
     "goodbye": "告别卡片",

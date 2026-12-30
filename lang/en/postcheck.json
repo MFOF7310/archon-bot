@@ -25,6 +25,7 @@
   "alertNoChannel": "no channel",
   "alertFooterLog": "Only people who can see this channel get this alert, at most once a day for this feature. Check again with {cmd}.",
   "alertFooterDm": "You get this because you own **{guild}** and I couldn't post in its log channel. At most once a day for this feature. Check again with {cmd} on the server.",
+  "alertFooterDmPublic": "You get this because you own **{guild}** and every member can read its log channel. Choose a private one with `/channels`. At most once a day for this feature. Check again with {cmd} on the server.",
   "features": {
     "welcome": "welcome card",
     "goodbye": "goodbye card",

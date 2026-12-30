@@ -25,6 +25,7 @@
   "alertNoChannel": "aucun salon",
   "alertFooterLog": "Seules les personnes qui peuvent voir ce salon reçoivent cette alerte, au maximum une fois par jour pour cette fonctionnalité. Vérifie à nouveau avec {cmd}.",
   "alertFooterDm": "Tu reçois ce message car tu es le propriétaire de **{guild}** et je n'ai pas pu poster dans son salon de logs. Au maximum une fois par jour. Vérifie à nouveau avec {cmd} sur le serveur.",
+  "alertFooterDmPublic": "Tu reçois ceci parce que **{guild}** t'appartient et que tous les membres peuvent lire son salon de logs. Choisis-en un privé avec `/channels`. Au plus une fois par jour pour cette fonction. Revérifie avec {cmd} sur le serveur.",
   "features": {
     "welcome": "carte de bienvenue",
     "goodbye": "carte d'adieu",
