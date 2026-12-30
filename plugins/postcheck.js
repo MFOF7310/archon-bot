@@ -28,25 +28,17 @@ const again = (what, lang, from, left = '') => new ButtonBuilder().setCustomId(`
 const fixer = (what, lang, from, label, left = '') => new ButtonBuilder().setCustomId(`pcheck:fix-${what}:${lang}:${from}:${left}`).setLabel(label).setEmoji(icon('fix')).setStyle(ButtonStyle.Success);
 const { whyNot } = require('../lib/setup-fix');
 
-// The permissions ARCHON uses in a channel, and what each one is for.
-const LIST = [['view', 'useCore'], ['send', 'useCore'], ['embed', 'useEmbeds'], ['files', 'useFiles'], ['history', 'useReplies'], ['emojis', 'useEmojis']];
+// The settings that use this channel and can't: a welcome card needs Attach Files, a log doesn't. Same check as the whole server's
+function blockedHere(guild, channel, lang) {
+    try {
+        const db = (guild.client || global.client)?.db;
+        const row = db?.prepare?.('SELECT * FROM server_settings WHERE guild_id = ?').get(guild.id) || {};
+        const label = (s) => { const x = T('settings.' + s, lang); return x === 'postcheck.settings.' + s ? s : x; };
+        return [...new Set(require('../lib/health-route').build(guild, row, lang, db).channels.filter((c) => c.channelId === channel.id && c.status === 'blocked').map((c) => label(c.setting)))];
+    } catch (e) { console.error('[POSTCHECK] settings:', e.message); return []; }
+}
 
 // where: the message or interaction the card is shown in (ARCHON's own icons only where it may use them)
-// The permissions that count in this channel: [permission, what it's for]
-function uses(channel) {
-    const voice = [2, 13].includes(channel.type);   // a voice or stage channel: its chat only opens to those who can connect
-    return (voice ? [LIST[0], ['connect', 'useCore'], ...LIST.slice(1)] : LIST)
-        .filter(([key]) => key !== 'emojis' || require('../lib/emoji-check').anyOnServer())   // its own app emojis work everywhere
-        .map(([key, use]) => [key === 'send' && channel.isThread?.() ? cp.PERMS.sendThreads : cp.PERMS[key], use]);
-}
-// The ones ARCHON lacks there. In a channel it can't see, nothing else works either
-function missingIn(guild, channel) {
-    const perms = typeof channel?.permissionsFor === 'function' ? channel.permissionsFor(guild.members.me) : null;
-    if (!perms) return [];
-    const seen = !!perms.has(cp.PERMS.view[1]);
-    return uses(channel).map(([p]) => p).filter((p) => !(seen && perms.has(p[1])));
-}
-
 // admin: the reader may let ARCHON repair it · note: what a repair just did
 function oneChannel(guild, channel, lang, hint, where, from = 's', admin = false, note = null) {
     const me = guild.members.me;
@@ -57,8 +49,8 @@ function oneChannel(guild, channel, lang, hint, where, from = 's', admin = false
     // the permissions, essential ones first (one line when they agree), then each one a feature needs
     const perms = channel && typeof channel.permissionsFor === 'function' ? channel.permissionsFor(me) : null;
     const thread = !!channel?.isThread?.();
-    const core = [], extra = [], missing = missingIn(guild, channel);
-    if (perms) for (const [p, use] of uses(channel)) (use === 'useCore' ? core : extra).push({ has: !missing.includes(p), name: cp.localize([p[0]], lang)[0], use });
+    const core = [], extra = [], missing = cp.missingIn(guild, channel);
+    if (perms) for (const [p, use] of cp.usesOf(channel)) (use === 'useCore' ? core : extra).push({ has: !missing.includes(p), name: cp.localize([p[0]], lang)[0], use });
     const mark = (has) => icon(has ? 'round_ok' : 'round_no', where);
     const lines = [];
     if (core.length) {
@@ -89,7 +81,9 @@ function oneChannel(guild, channel, lang, hint, where, from = 's', admin = false
     if (!missing.length) return card(GREEN, [head(`${icon('round_ok', where)} ${T('okTitle', lang, { channel: target })}`), ...list, ...foot()]);
     // it posts, but some things will not work here: name what blocks them
     const d = cp.diagnose(guild, channel, me, missing);
-    return card(AMBER, [head(`${icon('warn', where)} ${T('limitTitle', lang, { channel: target })}`), ...list, ...(d.ok ? [] : [{ rule: true }, { text: explain(d) }]), ...foot(d)]);
+    const stuck = blockedHere(guild, channel, lang);
+    const title = stuck.length ? `${icon('round_no', where)} ${T('blockedTitle', lang, { channel: target, what: stuck.join(', ') })}` : `${icon('warn', where)} ${T('limitTitle', lang, { channel: target })}`;
+    return card(stuck.length ? RED : AMBER, [head(title), ...list, ...(d.ok ? [] : [{ rule: true }, { text: explain(d) }]), ...foot(d)]);
 }
 
 const manageRoles = (lang) => ({ fr: 'Gérer les rôles', zh: '管理身份组' })[lang] || 'Manage Roles';   // as Discord names it
@@ -103,15 +97,14 @@ function allChannels(guild, db, lang, where, from = 's', left = null, note = nul
     const h = require('../lib/health-route').build(guild, row, lang, db), fix = require('../lib/health-causes').fixable(guild, h);
     const cmd = (name) => slash(guild.client || global.client, name, { guild });
     const list = require('../lib/health-causes').causes(guild, h, lang, cmd);
-    const todo = list.filter((c) => c.level === 'no').length, limits = list.some((c) => c.level === 'warn');
+    const todo = list.filter((c) => c.level === 'no').length, limits = list.filter((c) => c.level === 'warn').length, open = todo + limits;
 
-    const vars = { when: when(), count: todo };
-    const state = todo ? T(todo === 1 ? 'allProblemOne' : 'allProblemMany', lang, vars) : T(limits ? 'allWarnOnly' : 'allOk', lang, vars);
-    const done = left > todo ? ` · ${T('fixedSince', lang, { n: left - todo })}` : '';
+    const state = T(todo ? (todo === 1 ? 'allProblemOne' : 'allProblemMany') : limits ? (limits === 1 ? 'allWarnOne' : 'allWarnMany') : 'allOk', lang, { when: when(), count: todo || limits });
+    const done = left > open ? ` · ${T('fixedSince', lang, { n: left - open })}` : '';
     const items = [{ text: `### ${T('allTitle', lang, { guild: guild.name })}\n-# ${state}${done}` }, ...(note ? [{ rule: true }, { text: note }] : [])];
     let size = 0, shown = 0;
     for (const c of list) {
-        const text = [`${icon({ info: 'history', no: 'round_no' }[c.level] || c.level, where)} **${c.title}**`, c.affects && c.affects.split('\n').map((x) => `-# ${x}`).join('\n'), c.fix].filter(Boolean).join('\n');
+        const text = [`${icon(c.icon || { info: 'history', no: 'round_no' }[c.level] || c.level, where)} **${c.title}**`, c.affects && c.affects.split('\n').map((x) => `-# ${x}`).join('\n'), c.fix].filter(Boolean).join('\n');
         if (size + text.length > LIMIT || shown === 12) break;
         size += text.length;
         shown++;
@@ -122,19 +115,21 @@ function allChannels(guild, db, lang, where, from = 's', left = null, note = nul
     if (fix.cannot) items.push({ text: `-# ${T('fixNeeds', lang, { perm: manageRoles(lang) })}` });
 
     // what works, on one line once something is wrong (real channels: two settings can share one)
-    const ids = (list) => new Set(list.map((c) => c.channelId)), off = ids(h.channels.filter((c) => c.status !== 'ok' || c.soft?.length)), used = ids(h.channels).size;
+    const ids = (list) => new Set(list.map((c) => c.channelId)), off = ids(h.channels.filter((c) => c.status !== 'ok')), used = ids(h.channels).size;
+    const limited = [...ids(h.channels.filter((c) => c.soft?.length))].filter((id) => !off.has(id)).length;
+    const but = (k) => (k === 'Channels' && limited ? T(used === 1 ? 'withLimit' : 'withLimits', lang, { n: limited }) : '');
     const works = [['Channels', used - off.size, used],
         ['Perms', h.permissions.filter((p) => p.ok).length, h.permissions.length],
-        ['Roles', h.roles.filter((r) => r.status === 'ok').length, h.roles.length + (h.roleGaps?.length || 0)]].filter(([, ok]) => ok);
-    const lines = works.map(([k, ok, total]) => (ok === total ? `${icon('round_ok', where)} ${T(`sum${k}Ok${ok === 1 ? 'One' : ''}`, lang, { n: ok })}` : null)).filter(Boolean);
-    const part = works.filter(([, ok, total]) => ok < total).map(([k, ok, total]) => `${icon('round_ok', where)} ${T(`part${k}`, lang, { ok, total })}`);
+        ['Roles', h.roles.filter((r) => r.status === 'ok').length, h.roles.length]].filter(([, ok]) => ok);
+    const lines = works.map(([k, ok, total]) => (ok === total ? `${icon('round_ok', where)} ${T(`sum${k}Ok${ok === 1 ? 'One' : ''}`, lang, { n: ok })}${but(k)}` : null)).filter(Boolean);
+    const part = works.filter(([, ok, total]) => ok < total).map(([k, ok, total]) => `${icon('round_ok', where)} ${T(`part${k}`, lang, { ok, total })}${but(k)}`);
     const good = [...lines, ...part];
     if (!h.channels.length) good.push(`${T('noChannels', lang)} ${cmd('channels view')}`);
     if (good.length) items.push({ rule: true }, { text: good.join('\n') });
 
     const { dashboardUrl } = require('../lib/postProblems');
-    const n = fix.can.length, label = n === 1 && todo === 1 ? T('fixBtn', lang) : T(n === 1 ? 'fixBtnOne' : 'fixBtnMany', lang, { n });
-    items.push({ row: new ActionRowBuilder().addComponents(...(n ? [fixer('all', lang, from, label, todo)] : []), again('all', lang, from, todo),
+    const n = fix.can.length, label = n === 1 && open === 1 ? T('fixBtn', lang) : T(n === 1 ? 'fixBtnOne' : 'fixBtnMany', lang, { n });
+    items.push({ row: new ActionRowBuilder().addComponents(...(n ? [fixer('all', lang, from, label, open)] : []), again('all', lang, from, open),
         new ButtonBuilder().setURL(dashboardUrl(guild.id)).setLabel(T('alertBtnDashboard', lang)).setEmoji(icon('dashboard')).setStyle(ButtonStyle.Link)) });
     return card(todo ? RED : limits ? AMBER : GREEN, items);
 }
@@ -211,7 +206,7 @@ module.exports = {
             const channel = guild.channels.cache.get(what) || await guild.channels.fetch(what).catch(() => null);
             let note = null;
             if (fixing && channel) {
-                const off = missingIn(guild, channel);
+                const off = cp.missingIn(guild, channel);
                 const r = off.length ? await unblock(guild, channel, off) : { ok: true, already: true };
                 if (r.ok && !r.already) note = `${icon('round_ok', interaction)} ${T('fixedHere', lang, { perms: cp.localize(off.map(([name]) => name), lang).join(', ') })}`;
                 else if (r.why) note = `${icon('warn', interaction)} ${whyNot(channel.id, r.why, lang)}`;

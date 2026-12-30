@@ -53,7 +53,6 @@
   "alertGuildGone": "N tɛ yen tuguni server kɔnɔ.",
   "alertUnavailable": "Nin tɛ se ka kɛ sisan. Aw ye a lajɛ tuguni.",
   "setWarn": "A maralen don, nka n tɛ se ka sɛbɛn na {channel} kɔnɔ fɔlɔ.",
-  "whySoft": "**{perms}** datara **{bot}** ye yan, o la a ka emojiw bɛ jira texte ye.",
   "fixSoft": "Ka a ɲɛ: salon paramɛtɛr → Permission → **{bot}** → aw ye **{perms}** di a ma.",
   "testMessage": "🧪 ARCHON test: N bɛ se ka sɛbɛn na yan. Nin message bɛ bɔ sekondi 10 kɔnɔ.",
   "limitTitle": "N bɛ se ka sɛbɛn na {channel} kɔnɔ, nka dan dɔw bɛ yen",
@@ -67,7 +66,6 @@
   "allHintSlash": "Salon bɛɛ min n bɛ baara kɛ, yan: {cmd} ni **all** option ye",
   "allTitle": "Server kɛnɛya · {guild}",
   "allOk": "A bɛɛ bɛ baara kɛ · a lajɛra {when}",
-  "allWarnOnly": "A bɛ baara kɛ, ni dan ye · a lajɛra {when}",
   "noChannels": "Salon ma labɛn ARCHON ye fɔlɔ.",
   "failureLine": "{count}× · laban {when}",
   "adminsOnlyAll": "Admin minw bɛ 'Manage Server' sɔrɔ dɔrɔn bɛ se ka salon bɛɛ lajɛ.",
@@ -100,5 +98,7 @@
   "groupCore": "A ɲɔgɔn",
   "groupFeature": "Baara la",
   "countOf": "{ok} / {total} bɛ yen",
-  "checkedShort": "a lajɛra {when}"
+  "checkedShort": "a lajɛra {when}",
+  "allWarnMany": "A bɛ baara kɛ, ni dan ye · a lajɛra {when}",
+  "allWarnOne": "A bɛ baara kɛ, ni dan ye · a lajɛra {when}"
 }
