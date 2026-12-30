@@ -1,8 +1,9 @@
 // ═══ ARCHON CG-223 — POSTCHECK ═══
 // "Can I post here, and what should change if not?"
 //   /postcheck [channel]   one channel: the permissions ARCHON uses there, what each one is for, and what blocks the missing ones
-//   /postcheck all:True    every channel ARCHON uses on this server, the dashboard's health card in Discord (Manage Server only)
+//   /postcheck all:True    the whole server: what to fix, one block per cause (lib/health-causes), then what works (Manage Server only)
 //   .postcheck [#channel]  ·  .postcheck all
+// Both have a "Check again" button, which also says how many things were fixed since the last check.
 // Same rules as the dashboard and the "couldn't post" alerts (lib/canPost, lib/health-route, lib/postProblems).
 // Texts: lang/<locale>/postcheck.json (English and French written; the other languages fall back to English).
 const { SlashCommandBuilder, ChannelType, PermissionFlagsBits, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
@@ -18,16 +19,21 @@ const ALL_WORDS = /^(all|tout|tous|everything)$/i;
 const when = () => `<t:${Math.floor(Date.now() / 1000)}:R>`;
 const botName = (me) => me?.roles?.botRole?.name || me?.displayName || 'ARCHON';
 
+// "Check again": the id carries what to check, the card's language, where the command came from (s slash, p prefix) and,
+// for the whole server, how many things were left to fix
+const again = (what, lang, from, left = '') => new ButtonBuilder().setCustomId(`pcheck:${what}:${lang}:${from}:${left}`).setLabel(T('alertBtnCheck', lang)).setEmoji(icon('refresh')).setStyle(ButtonStyle.Secondary);
+
 // The permissions ARCHON uses in a channel, and what each one is for.
 const LIST = [['view', 'useCore'], ['send', 'useCore'], ['embed', 'useEmbeds'], ['files', 'useFiles'], ['history', 'useReplies'], ['emojis', 'useEmojis']];
 
 // where: the message or interaction the card is shown in (ARCHON's own icons only where it may use them)
-function oneChannel(guild, channel, lang, hint, where) {
+function oneChannel(guild, channel, lang, hint, where, from = 's') {
     const me = guild.members.me;
     const target = channel ? String(channel) : T('alertNoChannel', lang);
     const vars = (d) => ({ channel: target, bot: botName(me), perms: cp.localize(d.missing || [], lang).join(', '), role: d.role || T('someRole', lang) });
     const explain = (d) => `${T(cp.keyFor('why', d.reason), lang, vars(d))}\n\n${T(cp.keyFor('fix', d.reason), lang, vars(d))}`;
-    const foot = { text: `-# ${hint}` };
+    const button = channel?.id ? [{ row: new ActionRowBuilder().addComponents(again(channel.id, lang, from)) }] : [];
+    const foot = [{ text: `-# ${hint}` }, ...button];
 
     // the permissions, essential ones first (one line when they agree), then each one a feature needs
     const perms = channel && typeof channel.permissionsFor === 'function' ? channel.permissionsFor(me) : null;
@@ -64,87 +70,58 @@ function oneChannel(guild, channel, lang, hint, where) {
     let coreCheck = cp.diagnose(guild, channel, me, [cp.PERMS.view, cp.PERMS.send]);
     // a channel it can't see: everything it will use there is named now, so the admin goes to the settings once
     if (coreCheck.reason === 'private' && missing.length) coreCheck = cp.diagnose(guild, channel, me, missing);
-    if (!coreCheck.ok) return card(RED, [head(`${icon('no', where)} ${T('noTitle', lang, { channel: target })}`), ...list, { rule: true }, { text: explain(coreCheck) }, foot]);
-    if (!missing.length) return card(GREEN, [head(`${icon('ok', where)} ${T('okTitle', lang, { channel: target })}`), ...list, foot]);
+    if (!coreCheck.ok) return card(RED, [head(`${icon('no', where)} ${T('noTitle', lang, { channel: target })}`), ...list, { rule: true }, { text: explain(coreCheck) }, ...foot]);
+    if (!missing.length) return card(GREEN, [head(`${icon('ok', where)} ${T('okTitle', lang, { channel: target })}`), ...list, ...foot]);
     // it posts, but some things will not work here: name what blocks them
     const d = cp.diagnose(guild, channel, me, missing);
-    return card(AMBER, [head(`${icon('warn', where)} ${T('limitTitle', lang, { channel: target })}`), ...list, ...(d.ok ? [] : [{ rule: true }, { text: explain(d) }]), foot]);
+    return card(AMBER, [head(`${icon('warn', where)} ${T('limitTitle', lang, { channel: target })}`), ...list, ...(d.ok ? [] : [{ rule: true }, { text: explain(d) }]), ...foot]);
 }
 
-function shortWhy(c, lang, bot) {
-    const perms = cp.localize(c.missing || [], lang).join(', ');
-    if (c.status === 'missing') return T('short.gone', lang);
-    if (c.status === 'not_text') return T('short.wrong_type', lang);
-    const key = 'short.' + (c.reason || 'refused');
-    const s = T(key, lang, { role: c.role || T('someRole', lang), perms, bot });
-    return s === 'postcheck.' + key ? T('short.refused', lang) : s;
-}
+const LIMIT = 3400;   // Discord refuses a card with more than 4000 characters of text: the last causes give way to a count
 
-function label(setting, lang) {
-    const key = 'settings.' + setting;
-    const s = T(key, lang);
-    return s === 'postcheck.' + key ? setting : s;
-}
-
-function allChannels(guild, db, lang, hint, where) {
-    const health = require('../lib/health-route');
+// left: how many things there were to fix at the last check (the "Check again" button), or null
+function allChannels(guild, db, lang, where, from = 's', left = null) {
     let row = {};
     try { row = db?.prepare?.('SELECT * FROM server_settings WHERE guild_id = ?').get(guild.id) || {}; } catch { row = {}; }
-    const h = health.build(guild, row, lang, db);
-    const bot = botName(guild.members.me);
-    const at = (id) => (id ? `<#${id}>` : T('alertNoChannel', lang));
-
-    // A health check shows what's wrong: a section that's all fine is one line, a problem is named with how to fix it.
-    // (/channels and /roles list everything, set or not.)
+    const h = require('../lib/health-route').build(guild, row, lang, db);
     const cmd = (name) => slash(guild.client || global.client, name, { guild });
-    const chBad = h.channels.filter((c) => c.status !== 'ok' || c.soft?.length).map((c) => {
-        const name = `**${label(c.setting, lang)}**${c.detail ? ` (${c.detail})` : ''} · ${at(c.channelId)}`;
-        if (c.status !== 'ok') return `${icon('no', where)} ${name} — ${shortWhy(c, lang, bot)}`;
-        return `${icon('warn', where)} ${name} — ${T('short.soft', lang, { perms: cp.localize(c.soft, lang).join(', ') })}`;
-    });
-    const chLines = !h.channels.length ? [] : chBad.length
-        ? [`-# ${T('countIn', lang, { ok: h.channels.filter((c) => c.status === 'ok').length, total: h.channels.length })}`, ...chBad, `-# ${T('fixChannels', lang, { cmd: cmd('channels') })}`]
-        : [`${icon('ok', where)} ${T(h.channels.length === 1 ? 'sumChannelsOkOne' : 'sumChannelsOk', lang, { n: h.channels.length })} · ${cmd('channels')}`];
-    const permBad = h.permissions.filter((p) => !p.ok);
-    const permLines = !h.permissions.length ? [] : permBad.length
-        ? permBad.map((p) => `${icon('no', where)} **${p.name}** · ${T('neededFor', lang, { feature: T('features.' + p.feature, lang) })}`)
-        : [`${icon('ok', where)} ${T(h.permissions.length === 1 ? 'sumPermsOkOne' : 'sumPermsOk', lang, { n: h.permissions.length })}`];
-    const roleBad = h.roles.filter((r) => r.status !== 'ok');
-    const gaps = h.roleGaps || [];   // not set while the rest of its series is (often deleted in Discord, then unset)
-    const roleTotal = h.roles.length + gaps.length;
-    const roleLines = !roleTotal ? [] : (roleBad.length || gaps.length)
-        ? [`-# ${T('countIn', lang, { ok: h.roles.length - roleBad.length, total: roleTotal })}`,
-            ...roleBad.map((r) => `${icon('no', where)} **${label(r.setting, lang)}**${r.roleName ? ` · @${r.roleName}` : ''} — ${r.status === 'above' ? T('roleAbove', lang) : T('roleMissing', lang)}`),
-            ...gaps.map((r) => `${icon('warn', where)} **${label(r.setting, lang)}** — ${T('roleUnset', lang)}`),
-            `-# ${T('fixRoles', lang, { cmd: cmd('roles') })}`]
-        : [`${icon('ok', where)} ${T(h.roles.length === 1 ? 'sumRolesOkOne' : 'sumRolesOk', lang, { n: h.roles.length })}`];
-    const failLines = (h.failures || []).map((f) => `${icon('no', where)} **${f.label}** · ${at(f.channelId)} · ${T('failureLine', lang, { count: f.count, when: `<t:${Math.floor(f.lastAt / 1000)}:R>` })}`);
+    const list = require('../lib/health-causes').causes(guild, h, lang, cmd);
+    const todo = list.filter((c) => c.level === 'no').length, limits = list.some((c) => c.level === 'warn');
 
-    const problems = h.summary.problems;
-    const warnings = h.summary.warnings || 0;
-    const sub = problems === 1 ? T('allProblemOne', lang, { when: when() })
-        : problems > 1 ? T('allProblemMany', lang, { count: problems, when: when() })
-        : (warnings || failLines.length) ? T('allWarnOnly', lang, { when: when() })
-        : T('allOk', lang, { when: when() });
-    const color = problems ? RED : (warnings || failLines.length) ? AMBER : GREEN;
-    const section = (title, lines) => (lines.length ? [{ rule: true }, { text: `${T(title, lang)}\n${lines.join('\n')}` }] : []);
+    const vars = { when: when(), count: todo };
+    const state = todo ? T(todo === 1 ? 'allProblemOne' : 'allProblemMany', lang, vars) : T(limits ? 'allWarnOnly' : 'allOk', lang, vars);
+    const done = left > todo ? ` · ${T('fixedSince', lang, { n: left - todo })}` : '';
+    const items = [{ text: `### ${T('allTitle', lang, { guild: guild.name })}\n-# ${state}${done}` }];
+    let size = 0, shown = 0;
+    for (const c of list) {
+        const text = [`${icon(c.level === 'info' ? 'history' : c.level, where)} **${c.title}**`, c.affects && c.affects.split('\n').map((x) => `-# ${x}`).join('\n'), c.fix].filter(Boolean).join('\n');
+        if (size + text.length > LIMIT || shown === 12) break;
+        size += text.length;
+        shown++;
+        items.push({ rule: true }, { text });
+    }
+    if (shown < list.length) items.push({ rule: true }, { text: `-# ${T('restOnDashboard', lang, { n: list.length - shown })}` });
+
+    // what works, on one line once something is wrong
+    const works = [['Channels', h.channels.filter((c) => c.status === 'ok' && !c.soft?.length).length, h.channels.length],
+        ['Perms', h.permissions.filter((p) => p.ok).length, h.permissions.length],
+        ['Roles', h.roles.filter((r) => r.status === 'ok').length, h.roles.length + (h.roleGaps?.length || 0)]].filter(([, ok]) => ok);
+    const lines = works.map(([k, ok, total]) => (ok === total ? `${icon('ok', where)} ${T(`sum${k}Ok${ok === 1 ? 'One' : ''}`, lang, { n: ok })}` : null)).filter(Boolean);
+    const part = works.filter(([, ok, total]) => ok < total).map(([k, ok, total]) => `${icon('ok', where)} ${T(`part${k}`, lang, { ok, total })}`);
+    const good = [...lines, ...part];
+    if (!h.channels.length) good.push(`${T('noChannels', lang)} ${cmd('channels view')}`);
+    if (good.length) items.push({ rule: true }, { text: good.join('\n') });
 
     const { dashboardUrl } = require('../lib/postProblems');
-    const link = new ActionRowBuilder().addComponents(new ButtonBuilder().setURL(dashboardUrl(guild.id)).setLabel(T('alertBtnDashboard', lang)).setEmoji(icon('dashboard')).setStyle(ButtonStyle.Link));
-    return card(color, [
-        { text: `### ${T('allTitle', lang, { guild: guild.name })}\n-# ${sub}` },
-        ...(chLines.length ? section('secChannels', chLines) : [{ rule: true }, { text: T('noChannels', lang) }]),
-        ...section('secPerms', permLines),
-        ...section('secRoles', roleLines),
-        ...(h.hierarchy?.lowest ? [{ rule: true }, { text: `${T('secHierarchy', lang)}\n${icon('warn', where)} ${require('../lib/role-check').lowRoleText(guild, lang, h.hierarchy)}` }] : []),
-        ...section('secFailures', failLines),
-        { rule: true },
-        { text: `-# ${hint}` },
-        { row: link },
-    ]);
+    items.push({ row: new ActionRowBuilder().addComponents(again('all', lang, from, todo),
+        new ButtonBuilder().setURL(dashboardUrl(guild.id)).setLabel(T('alertBtnDashboard', lang)).setEmoji(icon('dashboard')).setStyle(ButtonStyle.Link)) });
+    return card(todo ? RED : limits ? AMBER : GREEN, items);
 }
 
 const isAdmin = (perms) => !!perms?.has?.(PermissionFlagsBits.ManageGuild);
+
+// The line under a channel's card: how to check the whole server
+const hintOf = (client, guild, lang, from) => T(from === 'p' ? 'allHintPrefix' : 'allHintSlash', lang, { prefix: client.getServerSettings?.(guild.id)?.prefix || '.', cmd: slash(client, 'postcheck', { guild }) });
 
 module.exports = {
     name: 'postcheck',
@@ -166,14 +143,13 @@ module.exports = {
     run: async (client, message, args, db, serverSettings, usedCommand, lang) => {
         lang = lang || require('../lib/pick-lang').pickLang(client, message.guild?.id, message, message.author?.id);
         if (!message.guild) return;
-        const prefix = serverSettings?.prefix || '.';
         try {
             if (ALL_WORDS.test(String(args?.[0] || ''))) {
                 if (!isAdmin(message.member?.permissions) && message.author.id !== message.guild.ownerId) return message.reply(T('adminsOnlyAll', lang)).catch(() => {});
-                return message.reply(allChannels(message.guild, db || client.db, lang, T('oneHintPrefix', lang, { prefix, cmd: slash(client, 'postcheck', { guild: message.guild }) }), message)).catch(() => {});
+                return message.reply(allChannels(message.guild, db || client.db, lang, message, 'p')).catch((e) => console.error('[POSTCHECK] all:', e.message));
             }
             const target = message.mentions.channels.first() || message.channel;
-            return message.reply(oneChannel(message.guild, target, lang, T('allHintPrefix', lang, { prefix, cmd: slash(client, 'postcheck', { guild: message.guild }) }), message)).catch(() => {});
+            return message.reply(oneChannel(message.guild, target, lang, hintOf(client, message.guild, lang, 'p'), message, 'p')).catch((e) => console.error('[POSTCHECK] one:', e.message));
         } catch (e) {
             console.error('[POSTCHECK]', e.message);
             return message.reply(T('alertUnavailable', lang)).catch(() => {});
@@ -189,14 +165,27 @@ module.exports = {
                 if (!isAdmin(interaction.memberPermissions) && interaction.user.id !== interaction.guild.ownerId) {
                     return interaction.reply({ content: T('adminsOnlyAll', lang), flags: 64 });
                 }
-                return interaction.reply(ephemeral(allChannels(interaction.guild, client.db, lang, T('oneHintSlash', lang, { cmd: slash(client, 'postcheck', { guild: interaction.guild }) }), interaction)));
+                return await interaction.reply(ephemeral(allChannels(interaction.guild, client.db, lang, interaction)));
             }
             const target = interaction.options.getChannel('channel') || interaction.channel;
-            return interaction.reply(ephemeral(oneChannel(interaction.guild, target, lang, T('allHintSlash', lang, { cmd: slash(client, 'postcheck', { guild: interaction.guild }) }), interaction)));
+            return await interaction.reply(ephemeral(oneChannel(interaction.guild, target, lang, hintOf(client, interaction.guild, lang, 's'), interaction)));
         } catch (e) {
             console.error('[POSTCHECK]', e.message);
             if (!interaction.replied) return interaction.reply({ content: T('alertUnavailable', lang), flags: 64 }).catch(() => {});
         }
+    },
+
+    // "Check again": the same card, with what is true now
+    handleComponent: async (interaction, client) => {
+        const [, what, lang, from, left] = interaction.customId.split(':');
+        const guild = interaction.guild;
+        if (!guild) return;
+        if (what !== 'all') {
+            const channel = guild.channels.cache.get(what) || await guild.channels.fetch(what).catch(() => null);
+            return interaction.update(oneChannel(guild, channel, lang, hintOf(client, guild, lang, from), interaction, from));
+        }
+        if (!isAdmin(interaction.memberPermissions) && interaction.user.id !== guild.ownerId) return interaction.reply({ content: T('adminsOnlyAll', lang), flags: 64 });
+        return interaction.update(allChannels(guild, client.db, lang, interaction, from, Number(left) || 0));
     },
 
     _oneChannel: oneChannel,

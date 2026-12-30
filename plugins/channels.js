@@ -224,6 +224,7 @@ async function postMessageLogAsk(client, guild, channel) {
 
 module.exports = {
     postMessageLogAsk,
+    SLOTS,   // which settings /channels can change (lib/health-causes)
     _mainView: mainView,   // for the tests
     name: 'channels',
     aliases: ['channel', 'setchannel', 'salons'],

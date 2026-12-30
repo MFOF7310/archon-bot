@@ -3566,6 +3566,9 @@ safeOn(Events.InteractionCreate, async (interaction) => {
     if ((interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) && (interaction.customId.startsWith('rules:') || interaction.customId.startsWith('rules_accept_'))) {
         return require('./plugins/rules.js').handleComponent(interaction, client).catch(e => console.error('[RULES] component:', e.message));
     }
+    if (interaction.isButton() && interaction.customId.startsWith('pcheck:')) {
+        return require('./plugins/postcheck.js').handleComponent(interaction, client).catch(e => console.error('[POSTCHECK] button:', e.message));
+    }
     if (interaction.isButton() && interaction.customId.startsWith('setuprem:')) {
         return require('./lib/setup-reminder').handleComponent(interaction, client).catch(e => console.error('[SETUP-REMINDER] button:', e.message));
     }
