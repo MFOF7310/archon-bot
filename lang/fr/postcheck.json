@@ -23,9 +23,8 @@
   "alertWhere": "{channel} · {count} tentatives échouées depuis {since}",
   "alertWhereOne": "{channel} · {since}",
   "alertNoChannel": "aucun salon",
-  "alertFooterLog": "Seules les personnes qui peuvent voir ce salon reçoivent cette alerte, au maximum une fois par jour pour cette fonctionnalité. Vérifie à nouveau avec {cmd}.",
-  "alertFooterDm": "Tu reçois ce message car tu es le propriétaire de **{guild}** et je n'ai pas pu poster dans son salon de logs. Au maximum une fois par jour. Vérifie à nouveau avec {cmd} sur le serveur.",
-  "alertFooterDmPublic": "Tu reçois ceci parce que **{guild}** t'appartient et que tous les membres peuvent lire son salon de logs. Choisis-en un privé avec `/channels`. Au plus une fois par jour pour cette fonction. Revérifie avec {cmd} sur le serveur.",
+  "alertFooterDm": "Tu reçois ceci parce que **{guild}** t'appartient et que je n'ai pas pu poster dans son salon de logs. Une fois par jour au plus.",
+  "alertFooterDmPublic": "Tu reçois ceci parce que **{guild}** t'appartient et que tous les membres peuvent lire son salon de logs. Choisis-en un privé avec `/channels`.",
   "features": {
     "welcome": "carte de bienvenue",
     "goodbye": "carte d'adieu",
@@ -50,7 +49,7 @@
   "alertBtnCheck": "Vérifier à nouveau",
   "alertBtnMute": "Mute 7 jours",
   "alertBtnDashboard": "Dashboard",
-  "alertFixed": "Corrigé : {feature} · {channel}",
+  "alertFixed": "Corrigé : {feature}",
   "alertFixedLine": "Vérifié {when}. Le prochain envoi confirmera.",
   "alertStill": "Toujours bloqué · vérifié {when}",
   "alertMuted": "Les alertes pour cette fonctionnalité sont muettes pendant 7 jours. Le dashboard montre toujours le problème.",
@@ -182,7 +181,8 @@
     "lately": "Échecs récents",
     "fineNow": "semble réglé",
     "off": "Désactivé pour moi : {perms}",
-    "offOne": "Désactivé pour moi : {perms}"
+    "offOne": "Désactivé pour moi : {perms}",
+    "refusedFix": "Paramètres du salon → Permissions → **{bot}** → vérifie que ceci est autorisé : {perms}"
   },
   "whySelf": "**{perms}** est désactivé pour moi ici.",
   "fixBtn": "Corriger pour moi",

@@ -26,8 +26,7 @@ const again = (what, lang, from, left = '') => new ButtonBuilder().setCustomId(`
 
 // "Fix it for me": ARCHON gives itself what's turned off there (lib/setup-fix), for itself alone. Admins only.
 const fixer = (what, lang, from, label, left = '') => new ButtonBuilder().setCustomId(`pcheck:fix-${what}:${lang}:${from}:${left}`).setLabel(label).setEmoji(icon('fix')).setStyle(ButtonStyle.Success);
-// Why one couldn't be repaired: the same sentences as /setup's repair
-const whyNot = (channelId, why, lang) => i18n.t('setup.check.fix_failed', lang, { channel: `<#${channelId}>`, why: i18n.t(`setup.check.fix_why_${why}`, lang) });
+const { whyNot } = require('../lib/setup-fix');
 
 // The permissions ARCHON uses in a channel, and what each one is for.
 const LIST = [['view', 'useCore'], ['send', 'useCore'], ['embed', 'useEmbeds'], ['files', 'useFiles'], ['history', 'useReplies'], ['emojis', 'useEmojis']];

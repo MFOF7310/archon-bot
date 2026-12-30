@@ -23,9 +23,8 @@
   "alertWhere": "{channel} · {count} failed attempts since {since}",
   "alertWhereOne": "{channel} · {since}",
   "alertNoChannel": "no channel",
-  "alertFooterLog": "Only people who can see this channel get this alert, at most once a day for this feature. Check again with {cmd}.",
-  "alertFooterDm": "You get this because you own **{guild}** and I couldn't post in its log channel. At most once a day for this feature. Check again with {cmd} on the server.",
-  "alertFooterDmPublic": "You get this because you own **{guild}** and every member can read its log channel. Choose a private one with `/channels`. At most once a day for this feature. Check again with {cmd} on the server.",
+  "alertFooterDm": "You get this because you own **{guild}** and I couldn't post in its log channel. Once a day at most.",
+  "alertFooterDmPublic": "You get this because you own **{guild}** and every member can read its log channel. Choose a private one with `/channels`.",
   "features": {
     "welcome": "welcome card",
     "goodbye": "goodbye card",
@@ -50,7 +49,7 @@
   "alertBtnCheck": "Check again",
   "alertBtnMute": "Mute 7 days",
   "alertBtnDashboard": "Dashboard",
-  "alertFixed": "Fixed: {feature} · {channel}",
+  "alertFixed": "Fixed: {feature}",
   "alertFixedLine": "Checked {when}. The next real post will confirm it.",
   "alertStill": "Still blocked · checked {when}",
   "alertMuted": "Alerts for this feature are muted for 7 days. The dashboard still shows the problem.",
@@ -182,7 +181,8 @@
     "lately": "What failed lately",
     "fineNow": "looks fine now",
     "off": "{perms} are turned off for me",
-    "offOne": "{perms} is turned off for me"
+    "offOne": "{perms} is turned off for me",
+    "refusedFix": "Channel settings → Permissions → **{bot}** → check that these are allowed: {perms}"
   },
   "whySelf": "**{perms}** is turned off for me here.",
   "fixBtn": "Fix it for me",

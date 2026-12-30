@@ -23,7 +23,6 @@
   "alertWhere": "{channel} · {count} a lajɛlen ma se {since}",
   "alertWhereOne": "{channel} · {since}",
   "alertNoChannel": "salon tɛ yen",
-  "alertFooterLog": "Mɔgɔ minw bɛ se ka nin salon ye dɔrɔn bɛ nin alert sɔrɔ, don o don siɲa kelen dɔrɔn. Aw ye a lajɛ {cmd} ye.",
   "alertFooterDm": "I bɛ nin sɔrɔ sabu i ye **{guild}** tigi ye, n ma se ka sɛbɛn na a ka log salon kɔnɔ. Don o don siɲa kelen. Aw ye a lajɛ {cmd} ye server kɔnɔ.",
   "features": {
     "welcome": "bienvenue carte",
@@ -46,7 +45,7 @@
   "alertBtnCheck": "Aw ye a lajɛ tuguni",
   "alertBtnMute": "Mute don 7",
   "alertBtnDashboard": "Dashboard",
-  "alertFixed": "A ɲɛra: {feature} · {channel}",
+  "alertFixed": "A ɲɛra: {feature}",
   "alertFixedLine": "A lajɛra {when}. Sɛbɛn nata bɛ a jɔsi.",
   "alertStill": "A balilen don fɔlɔ · a lajɛra {when}",
   "alertMuted": "Nin baara alertiw datara don 7. Dashboard bɛ kunun tɔɔrɔ jira.",
