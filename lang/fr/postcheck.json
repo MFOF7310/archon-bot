@@ -179,6 +179,15 @@
     "gaps": "{n} rôles d'une série ne sont pas définis",
     "gapsOne": "1 rôle d'une série n'est pas défini",
     "lately": "Échecs récents",
-    "fineNow": "semble réglé"
-  }
+    "fineNow": "semble réglé",
+    "off": "Désactivé pour moi : {perms}",
+    "offOne": "Désactivé pour moi : {perms}"
+  },
+  "whySelf": "**{perms}** est désactivé pour moi ici.",
+  "fixBtn": "Corriger pour moi",
+  "fixBtnOne": "Corriger 1 salon",
+  "fixBtnMany": "Corriger {n} salons",
+  "fixNeeds": "Avec **{perm}**, je pourrais corriger ça moi-même.",
+  "fixedAll": "Je peux de nouveau poster dans {channels}",
+  "fixedHere": "Réactivé : {perms}"
 }

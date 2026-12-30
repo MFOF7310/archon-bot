@@ -179,6 +179,15 @@
     "gaps": "{n} roles of a series aren't set",
     "gapsOne": "1 role of a series isn't set",
     "lately": "What failed lately",
-    "fineNow": "looks fine now"
-  }
+    "fineNow": "looks fine now",
+    "off": "{perms} are turned off for me",
+    "offOne": "{perms} is turned off for me"
+  },
+  "whySelf": "**{perms}** is turned off for me here.",
+  "fixBtn": "Fix it for me",
+  "fixBtnOne": "Fix 1 channel for me",
+  "fixBtnMany": "Fix {n} channels for me",
+  "fixNeeds": "With **{perm}**, I could fix this myself.",
+  "fixedAll": "I can post in {channels} again",
+  "fixedHere": "Turned back on: {perms}"
 }

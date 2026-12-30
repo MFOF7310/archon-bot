@@ -179,6 +179,15 @@
     "gaps": "同系列中有 {n} 个身份组未设置",
     "gapsOne": "同系列中有 1 个身份组未设置",
     "lately": "最近的失败",
-    "fineNow": "现在看起来正常"
-  }
+    "fineNow": "现在看起来正常",
+    "off": "对我关闭了：{perms}",
+    "offOne": "对我关闭了：{perms}"
+  },
+  "whySelf": "这里对我关闭了 **{perms}**。",
+  "fixBtn": "帮我修复",
+  "fixBtnOne": "修复 1 个频道",
+  "fixBtnMany": "修复 {n} 个频道",
+  "fixNeeds": "如果有 **{perm}** 权限，我可以自己修复。",
+  "fixedAll": "我又可以在 {channels} 发送消息了",
+  "fixedHere": "已重新开启：{perms}"
 }
