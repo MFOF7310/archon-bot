@@ -1,9 +1,12 @@
 const { resolveEmoji } = require('../lib/emoji-resolver');
 const i18n = require('../lib/i18n');
 const { pickLang } = require('../lib/pick-lang');
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionsBitField, ContainerBuilder, TextDisplayBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, SeparatorBuilder, SeparatorSpacingSize, ChannelSelectMenuBuilder, ChannelType, LabelBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, AttachmentBuilder } = require('discord.js');
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, PermissionsBitField, ContainerBuilder, TextDisplayBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags, ChannelSelectMenuBuilder, ChannelType, LabelBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, AttachmentBuilder } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const Claims = require('../lib/giveaway-claims');   // custom prizes: the button, the 48 hours and the new draw
+const Reach = require('../lib/giveaway-reach');   // the setup: how many members the chosen level lets in
+const v2 = require('../lib/games/v2');
+const { icon } = require('../lib/ui/icons');
 const { toV2 } = require('../lib/v2convert');   // classic embeds -> Components V2 cards
 
 // ═══════════════════════════════════════════════════════
@@ -146,7 +149,7 @@ function init(client, db) {
                 }
 
                 const user = client.userDataCache?.get(`${interaction.user.id}:${gw.guild_id}`) || db.prepare('SELECT level, xp, credits FROM users WHERE id = ? AND guild_id = ?').get(interaction.user.id, gw.guild_id);
-                if (gw.min_level > 0 && (!user || require('../lib/games/progress').trueLevel(user) < gw.min_level)) {   // level from XP too
+                if (gw.min_level > 0 && require('../lib/games/progress').trueLevel(user) < gw.min_level) {   // level from XP too; someone who never wrote is level 1
                     return interaction.reply({ content: t('needLevel').replace('{level}', gw.min_level), flags: 64 });
                 }
                 if (gw.min_credits > 0 && (!user || user.credits < gw.min_credits)) {
@@ -549,70 +552,45 @@ module.exports = {
                 boosterBonus: false
             };
 
+            // The levels of the members who could enter, read once in the background (a big server takes a few seconds)
+            let levels = null;
+            const reading = Reach.load(client, db, guild, interaction.user.id).then((r) => { levels = r; });
+
+            // No coloured line: the icon in front of the level says when something needs a look
             const buildDashboard = () => {
-                const c = new ContainerBuilder().setAccentColor(0xf1c40f);
+                const btn = (id, label, style) => new ButtonBuilder().setCustomId(id).setLabel(label.slice(0, 80)).setStyle(style);
+                const row = (...b) => ({ row: new ActionRowBuilder().addComponents(b) });
+                const pick = (on) => (on ? ButtonStyle.Primary : ButtonStyle.Secondary);
+                const credits = session.prizeType === 'credits', num = (n) => n.toLocaleString();
 
-                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${t('mockSetupTitle')}`));
-                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`${t('mockSetupDesc')}`));
-                c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+                const prize = !credits ? (session.prizeName || t('gxNeedPrize'))
+                    : session.winners > 1 ? t('gxAmountEach', { n: num(session.amount), each: num(Math.floor(session.amount / session.winners)) })
+                        : t('gxCreditsPrize', { n: num(session.amount) });
+                const lasts = session.durationMs < 60000 ? session.durationStr : require('./welcome-style').fmtDur(session.durationMs, lang);
+                const facts = [session.winners === 1 ? t('gxWinnerOne') : t('gxWinnersN', { n: session.winners }), lasts, `<#${session.channelId}>`];
 
-                // Prize Type
-                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockPrizeType')}**`));
-                c.addActionRowComponents(new ActionRowBuilder().addComponents(
-                    new ButtonBuilder().setCustomId('gw_type_credits').setLabel(t('mockCredits')).setStyle(session.prizeType === 'credits' ? ButtonStyle.Primary : ButtonStyle.Secondary),
-                    new ButtonBuilder().setCustomId('gw_type_custom').setLabel(t('mockCustom')).setStyle(session.prizeType === 'custom' ? ButtonStyle.Primary : ButtonStyle.Secondary)
-                ));
-                c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+                // Who can enter: a number when the member list is known, else the rule alone
+                const n = session.minLevel, r = n > 0 ? Reach.look(levels, n) : null;
+                const who = n < 1 ? t('gxEveryone')
+                    : !r ? t('gxNeedsLevel', { n }).replace(/[.。]$/, '')
+                        : !r.can ? t('gxReachNone', { n })
+                            : t(r.few ? 'gxReachFew' : 'gxReach', { n, can: num(r.can), all: num(r.all) });
+                const tip = !r?.few ? '' : `\n-# ${r.instead ? t('gxReachTip', { n: r.instead, can: num(r.then) }) : t('gxReachTipAll')}`;
+                const last = [btn('gw_toggle_booster', t('gxBoosters').replace(/[.。]$/, ''), pick(session.boosterBonus))];
+                if (r?.few) last.unshift(btn(`gw_level_${r.instead}`, r.instead ? t('gxUseLevel', { n: r.instead }) : t('gxNoLevel'), ButtonStyle.Secondary));
 
-                // Amount / Prize Name
-                if (session.prizeType === 'credits') {
-                    const each = session.winners > 0 ? Math.floor(session.amount / session.winners) : 0;
-                    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockAmount')}**\n${t('gxAmountEach', { n: session.amount.toLocaleString(), each: each.toLocaleString() })}`));
-                } else {
-                    c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockCustom')}**\n${session.prizeName || t('gxNotSet')}`));
-                }
-                c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-
-                // Duration
-                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockDuration')}**\n${session.durationStr}`));
-                c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-
-                // Winners
-                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockWinners')}**\n${session.winners}`));
-                c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-
-                // Channel
-                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockChannel')}**\n<#${session.channelId}>`));
-                c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-
-                // Requirements
-                let reqText = '';
-                if (session.minLevel > 0) reqText += t('gxNeedsLevel', { n: session.minLevel }) + ' ';
-                if (session.boosterBonus) reqText += t('gxBoosters');
-                if (session.minLevel === 0 && !session.boosterBonus) reqText += t('gxNone');
-                
-                c.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${t('mockReqs')}**\n${reqText.trim()}`));
-                // A yes or no belongs on the card, not in the form: one click, state visible in the button's own colour.
-                // It also buys back the sixth slot, since Discord takes at most five components in a modal.
-                c.addActionRowComponents(new ActionRowBuilder().addComponents(
-                    new ButtonBuilder().setCustomId('gw_toggle_booster').setLabel(t('gxBoosters').replace(/[.。]$/, ''))
-                        .setStyle(session.boosterBonus ? ButtonStyle.Primary : ButtonStyle.Secondary)
-                ));
-                c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-
-                // Disclaimer & Launch
-                if (session.prizeType === 'credits') {
-                     c.addTextDisplayComponents(new TextDisplayBuilder().setContent(t('mockDisclaimer', { amount: session.amount.toLocaleString() })));
-                }
-                
-                const rowLaunch = new ActionRowBuilder().addComponents(
-                    new ButtonBuilder().setCustomId('gw_edit_all').setLabel(t('gxEdit')).setStyle(ButtonStyle.Primary),
-                    new ButtonBuilder().setCustomId('gw_launch').setLabel(t('gxLaunch')).setStyle(ButtonStyle.Success),
-                    new ButtonBuilder().setCustomId('gw_cancel_setup').setLabel(t('gxCancel')).setStyle(ButtonStyle.Secondary)
-                );
-                c.addActionRowComponents(rowLaunch);
-
-                return { components: [c], flags: MessageFlags.IsComponentsV2 };
+                return v2.card(null, [
+                    { text: `### ${t('mockSetupTitle')}` },
+                    row(btn('gw_type_credits', t('mockCredits'), pick(credits)), btn('gw_type_custom', t('mockCustom'), pick(!credits))),
+                    { rule: true },
+                    { text: `**${prize}**\n-# ${facts.join(' · ')}` },
+                    { rule: true },
+                    { text: `${icon(r?.few ? 'warn' : 'users', interaction)} **${who}**${tip}` },
+                    row(...last),
+                    { rule: true },
+                    ...(credits ? [{ text: `-# ${t('mockDisclaimer', { amount: num(session.amount) })}` }] : []),
+                    row(btn('gw_edit_all', t('gxEdit'), ButtonStyle.Primary), btn('gw_launch', t('gxLaunch'), ButtonStyle.Success), btn('gw_cancel_setup', t('gxCancel'), ButtonStyle.Secondary)),
+                ]);
             };
 
             await interaction.editReply(buildDashboard());
@@ -656,6 +634,12 @@ module.exports = {
                         return await i.update(buildDashboard());
                     }
 
+                    // The lower level offered next to the warning
+                    if (i.customId.startsWith('gw_level_')) {
+                        session.minLevel = Number(i.customId.slice(9)) || 0;
+                        return await i.update(buildDashboard());
+                    }
+
                     if (i.customId === 'gw_edit_all') {
                         const credits = session.prizeType === 'credits';
                         const line = (id, value, ph, max) => {
@@ -683,7 +667,7 @@ module.exports = {
                         const modal = new ModalBuilder().setCustomId(`modal_gw_${i.id}`).setTitle(t('mockSetupTitle').slice(0, 45))
                             .addComponents(
                                 new LabelBuilder().setLabel((credits ? t('mockAmount') : t('mockCustom')).slice(0, 45))
-                                    .setTextInputComponent(credits ? line('prize', session.amount, '50000') : line('prize', session.prizeName, null, 100)),
+                                    .setTextInputComponent(credits ? line('prize', session.amount, '50000') : line('prize', session.prizeName, 'Discord Nitro (1 month)', 100)),
                                 new LabelBuilder().setLabel(t('mockDuration').slice(0, 45))
                                     .setTextInputComponent(line('dur', session.durationStr, '2h · 30m · 1d')),
                                 new LabelBuilder().setLabel(t('mockWinners').slice(0, 45))
@@ -723,7 +707,7 @@ module.exports = {
                         } else if (String(prize).trim()) {
                             session.prizeName = String(prize).trim();
                         } else {
-                            refused.push(t('gxBadAmount'));
+                            refused.push(t('gxNeedPrize'));
                         }
                         if (ms) { session.durationStr = dur; session.durationMs = ms; } else refused.push(t('gxBadTime'));
                         if (!isNaN(win) && win >= 1 && win <= 20) session.winners = win; else refused.push(t('gxBadWinners'));
@@ -732,6 +716,8 @@ module.exports = {
                         const chan = one(field('chan'));
                         if (chan) session.channelId = String(chan);
 
+                        // nearly always read long ago; Discord wants an answer within 3 seconds, so the wait is short
+                        await Promise.race([reading, new Promise((ok) => setTimeout(ok, 1500))]);
                         await res.update(buildDashboard());
                         if (refused.length) {
                             const mark = em('ic_off', '❌') + ' ';

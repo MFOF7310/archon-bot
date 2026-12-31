@@ -40,7 +40,7 @@ function textOf(payload) {
     return out.filter(Boolean).join('\n');
 }
 
-let tick, onInteraction, command;
+let tick, onInteraction, command, current;
 function boot() {
     for (const file of Object.keys(require.cache)) {
         if (file.startsWith(ROOT + path.sep) && !file.includes('node_modules') && file !== __filename) delete require.cache[file];
@@ -83,6 +83,7 @@ function boot() {
     global.setInterval = (f, ms, ...a) => (ms === 15000 ? (tick = f, 1) : every(f, ms, ...a));
     const giveaway = require(path.join(ROOT, 'plugins', 'giveaway'));
     giveaway.init(client, db);
+    current = client;
     global.setInterval = every;
     world.stuck = null;
     command = async (sub) => {
@@ -117,6 +118,34 @@ async function press(user, message, button = 'gw_claim_G') {
         reply: async (p) => { answer = p.content; }, update: async (p) => { answer = 'claimed'; world.posts.set(message, textOf(p)); },
     });
     return answer;
+}
+// /giveaway start on a server whose members have these levels: { level: how many }. The host and a bot are there too
+async function setup(byLevel, { partial = false, lang = 'en' } = {}) {
+    start(); world.lang = lang;
+    db.exec('CREATE TABLE IF NOT EXISTS users (id TEXT, guild_id TEXT, level INTEGER, xp INTEGER, credits INTEGER); DELETE FROM users');
+    const cache = new Map([['host', { id: 'host', user: { bot: false } }], ['bot', { id: 'bot', user: { bot: true } }]]);
+    const add = db.prepare("INSERT INTO users VALUES (?, '1', 1, ?, 0)");   // the saved level lags behind: only the XP counts
+    add.run('host', 1e6); add.run('gone', 1e6);                              // 'gone' left the server
+    for (const [level, n] of Object.entries(byLevel)) for (let k = 0; k < n; k++) {
+        const id = level + '-' + k;
+        cache.set(id, { id, user: { bot: false } });
+        if (level > 1) add.run(id, ((level - 1) * 10) ** 2);                 // a member who never wrote has no row
+    }
+    const guild = { id: '1', memberCount: cache.size + (partial ? 50 : 0), members: { cache, fetch: async () => cache }, channels: { cache: new Map() } };
+    let card, answer = '', pressed;
+    const put = async (p) => { card = p; };
+    const say = async (p) => { answer = p.content; };
+    const base = { user: { id: 'host', username: 'host' }, reply: say, update: put, followUp: say, deferUpdate: async () => {}, editReply: put };
+    await require(path.join(ROOT, 'plugins', 'giveaway')).execute({
+        ...base, guildId: '1', guild, channel: { id: 'c', permissionsFor: () => ({ has: () => true }) }, member: { permissions: { has: () => true } },
+        options: { getSubcommand: () => 'start' }, deferReply: async () => {},
+        fetchReply: async () => ({ createMessageComponentCollector: () => ({ on: (e, f) => { if (e === 'collect') pressed = f; }, stop: () => {} }) }),
+    }, current, db);
+    const press = (id, more = {}) => { answer = ''; return pressed({ ...base, id: 'x', customId: id, ...more }); };
+    return {
+        press, text: () => textOf(card), raw: () => JSON.stringify(card), card: () => card, answer: () => answer,
+        form: (f) => press('gw_edit_all', { showModal: async () => {}, awaitModalSubmit: async () => ({ ...base, fields: { getTextInputValue: (k) => f[k], getField: () => null } }) }),
+    };
 }
 const claims = () => db.prepare('SELECT * FROM giveaway_claims ORDER BY rowid').all();
 const count = (state) => claims().filter((r) => r.state === state).length;
@@ -223,6 +252,27 @@ function check(name, passed) {
     check('nobody entered: said in the channel', [...world.posts.values()].some((x) => x.includes('Nobody entered')));
     start();
     check('entering between the end and the draw is refused', (await press('Z', 'g', 'gw_enter_G')).includes('ended'));
+
+    // the setup card: how many members can enter with the level chosen, before the launch
+    let s1 = await setup({ 1: 95, 2: 23, 3: 11 });
+    check('setup: no level, everyone can enter, no coloured line', s1.text().includes('Everyone can enter') && !s1.raw().includes('accent_color":'));
+    await s1.press('gw_type_custom'); await s1.press('gw_launch');
+    check('setup: a custom prize without a name is not launched', s1.answer().includes('Give the prize a name'));
+    await s1.form({ prize: ' ', dur: '3d', win: '1', level: '3' });
+    check('  an empty prize name says so, and the rest is kept', s1.answer().includes('Give the prize a name') && !s1.answer().includes('credits') && s1.text().includes('1 winner · 3 days'));
+    check('  too high a level is said (bots and the host left out)', s1.text().includes('Level 3: only 11 of 129 members can enter') && s1.text().includes('Level 2 would let 34 in'));
+    await s1.press('gw_level_2');
+    check('  one press takes the lower level', s1.text().includes('Level 2: 34 of 129 members can enter') && !s1.text().includes('Use level'));
+    s1 = await setup({ 1: 110, 2: 8, 3: 11 }); await s1.form({ prize: '500', dur: '2h', win: '1', level: '3' });
+    check('  level 2 is offered even below 1 in 5, then no level at all', s1.text().includes('Use level 2') && (await s1.press('gw_level_2'), s1.text().includes('Remove the level')) && (await s1.press('gw_level_0'), s1.text().includes('Everyone can enter')));
+    await s1.form({ prize: '500', dur: '2h', win: '1', level: '50' });
+    check('  a level nobody has', s1.text().includes('Level 50: nobody can enter yet'));
+    s1 = await setup({ 1: 5, 2: 1 }, { partial: true }); await s1.form({ prize: '500', dur: '2h', win: '2', level: '2' });
+    check('  the member list is not complete: the rule alone, no wrong number', s1.text().includes('Level 2 or higher') && !s1.text().includes(' of '));
+    for (const lang of ['fr', 'zh', 'ar', 'bm']) {
+        s1 = await setup({ 1: 95, 2: 23, 3: 11 }, { lang }); await s1.form({ prize: '500', dur: '2h', win: '3', level: '3' }); show(s1.text());
+        check('  no missing word in ' + lang, !/\{\w+\}|gx[A-Z]|mock[A-Z]/.test(s1.text()));
+    }
     for (const lang of ['fr', 'zh', 'ar', 'bm']) { start(); world.lang = lang; await run(); show(world.posts.get('m1')); check('no missing word in ' + lang, !/\{\w+\}|gx[A-Z]/.test([...world.posts.values(), ...world.dms].join())); }
 
     print(broken.length ? `${broken.length} broken, ${good} fine. Don't push yet.` : `ALL OK (${good} checks)`);
