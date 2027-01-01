@@ -113,7 +113,20 @@ const CATS = (lang = 'en') => [
 const getCats = (s, lang = 'en') => (s?.ticketCategoriesConfig?.length ? s.ticketCategoriesConfig : CATS(lang))
     .map((c) => ({ ...c, emoji: require('../lib/ticket-icons').resolve(c.emoji) }));
 const isStaff = (m, s) => m && (m.guild?.ownerId === m.id || m.permissions?.has(PermissionFlagsBits.ManageMessages) || (s?.ticketStaffRole && m.roles?.cache?.has(s.ticketStaffRole)));
-const countUserTix = (gid, uid) => { let c=0; for(const[,t]of active)if(t.guildId===gid&&t.creatorId===uid)c++; return c; };
+// A member's open tickets on this server. One whose channel was deleted by hand is forgotten here: it used to keep them
+// from opening a new ticket until the next restart
+function openTickets(g, uid, db) {
+    const open = [];
+    for (const [cid, tk] of active) {
+        if (tk.guildId !== g.id || tk.creatorId !== uid) continue;
+        if (g.channels.cache.has(cid)) { open.push(cid); continue; }
+        active.delete(cid); clearTimeout(timers.get(cid)); timers.delete(cid);
+        if (db) delTicket(db, cid);
+    }
+    return open;
+}
+// The short answers of the ticket buttons: an icon, what happened, then what to do next
+const answer = (kind, where, key, lang, vars) => `${icon(kind, where)} ${t('ticket.' + key, lang, vars)}`;
 
 function resetACTimerAt(cid, client, s, remainingMs) { return resetACTimer(cid, client, s, remainingMs); }
 
@@ -503,7 +516,7 @@ async function postPanel(client, g, ch, lang) {
     const ss = effectiveSettings(client.getServerSettings?.(g.id) || {}, g.id), icons = require('../lib/ticket-icons');
     await Promise.all([icons.load(client), icons.sync(g)]);
     const sent = await putPanel((card) => ch.send(card), (bare) => panelCard(client, g, ch, ss, lang, bare)).catch((e) => { console.error('[TICKET] panel send failed:', e.message); return null; });
-    if (!sent) return t('ticket.failed_generic', lang);
+    if (!sent) return t('ticket.panelFailed', lang);
     try {
         client.db.prepare('INSERT OR IGNORE INTO server_settings (guild_id) VALUES (?)').run(g.id);
         client.db.prepare('UPDATE server_settings SET ticket_panel_channel=?, ticket_panel_channel_name=?, ticket_panel_message_id=? WHERE guild_id=?').run(ch.id, ch.name || String(ch.id), sent.id, g.id);
@@ -597,7 +610,7 @@ module.exports = {
 
     run: async(client,msg,args,db,ss)=>{
         const lang = pickLang(client, msg.guild?.id, msg), sub=args[0]?.toLowerCase(), g=msg.guild, p=ss?.prefix||'.';
-        if(!g)return msg.reply(t('ticket.servers_only', lang)).catch(()=>{});
+        if(!g)return msg.reply(answer('home',msg,'servers_only',lang)).catch(()=>{});
         const adm=canConfigure(msg.member);
         const needAdm=['setcategory','setstaffrole','settranscript','setautoclose','setlimit','panel','config','setup'].includes(sub);
         if(needAdm&&!adm)return msg.reply(t('ticket.needAdmin', lang, { error: getErrorEmoji(g) })).catch(()=>{});
@@ -636,7 +649,7 @@ module.exports = {
             return msg.reply(setupCard).catch(()=>{});
         }
         if(sub==='panel'){const why=await postPanel(client,g,msg.channel,lang);return why?msg.reply({content:why,allowedMentions:{parse:[]}}).catch(()=>{}):msg.react(`${EMOJIS.check}`).catch(()=>{});}
-        if(sub==='close'){const ch=msg.channel,tk=active.get(ch.id);if(!tk)return msg.reply(t('ticket.not_a_ticket', lang)).catch(()=>{});if(msg.author.id!==tk.creatorId&&!isStaff(msg.member,es))return msg.reply(t('ticket.noPerm', lang)).catch(()=>{});await saveTx(ch,tk,msg.author.id,client,es);await msg.reply(t('ticket.closing', lang)).catch(()=>{});active.delete(ch.id);if(db)delTicket(db,ch.id,msg.author.id);logEvent(client,es,g.id,'evClosed',{number:tk.number||'?',user:`<@${msg.author.id}>`});const ex=timers.get(ch.id);if(ex){if(ex.warn)clearTimeout(ex.warn);if(ex.close)clearTimeout(ex.close);timers.delete(ch.id);}setTimeout(()=>ch.delete(`By ${msg.author.tag}`).catch(()=>{}),5000);return;}
+        if(sub==='close'){const ch=msg.channel,tk=active.get(ch.id);if(!tk)return msg.reply(answer('ticket',msg,'not_a_ticket',lang)).catch(()=>{});if(msg.author.id!==tk.creatorId&&!isStaff(msg.member,es))return msg.reply(answer('lock',msg,'noPerm',lang)).catch(()=>{});await saveTx(ch,tk,msg.author.id,client,es);await msg.reply(t('ticket.closing', lang)).catch(()=>{});active.delete(ch.id);if(db)delTicket(db,ch.id,msg.author.id);logEvent(client,es,g.id,'evClosed',{number:tk.number||'?',user:`<@${msg.author.id}>`});const ex=timers.get(ch.id);if(ex){if(ex.warn)clearTimeout(ex.warn);if(ex.close)clearTimeout(ex.close);timers.delete(ch.id);}setTimeout(()=>ch.delete(`By ${msg.author.tag}`).catch(()=>{}),5000);return;}
 
         const _v2 = require('../lib/games/v2');
         const helpCard = _v2.card(0x00fbff, [
@@ -650,7 +663,7 @@ module.exports = {
 
     execute: async(ix,client)=>{
         const lang = pickLang(client, ix.guildId, ix), sc=ix.options.getSubcommand(), g=ix.guild,u=ix.user,db=client.db,ss=effectiveSettings(client.getServerSettings?.(g?.id)||{},g?.id);
-        if(!g)return ix.reply({content:t('ticket.servers_only', lang),flags:1<<6});
+        if(!g)return ix.reply({content:answer('home',ix,'servers_only',lang),flags:1<<6});
         const adm=canConfigure(ix.member);
         const need=['setcategory','setstaffrole','settranscript','setautoclose','setlimit','panel','config','setup'].includes(sc);
         if(need&&!adm)return ix.reply({content:t('ticket.needAdmin', lang, { error: getErrorEmoji(g) }),flags:1<<6});
@@ -687,7 +700,7 @@ module.exports = {
             return ix.reply({ ...setupCard, flags: 1 << 6 | 32768 });
         }
         if(sc==='panel'){await ix.deferReply({flags:1<<6});const why=await postPanel(client,g,ix.channel,lang);return ix.editReply({content:why?`${icon('no',ix)} ${why}`:t('ticket.posted', lang)}).catch(()=>{});}
-        if(sc==='close'){const ch=ix.channel,tk=active.get(ch.id);if(!tk)return ix.reply({content:t('ticket.not_a_ticket', lang),flags:1<<6});if(u.id!==tk.creatorId&&!isStaff(ix.member,ss))return ix.reply({content:t('ticket.noPerm', lang),flags:1<<6});await ix.deferReply();await saveTx(ch,tk,u.id,client,ss);await ix.editReply({content:t('ticket.closing', lang)}).catch(()=>{});active.delete(ch.id);if(db)delTicket(db,ch.id,u.id);logEvent(client,ss,g.id,'evClosed',{number:tk.number||'?',user:`<@${u.id}>`});const ex=timers.get(ch.id);if(ex){if(ex.warn)clearTimeout(ex.warn);if(ex.close)clearTimeout(ex.close);timers.delete(ch.id);}setTimeout(()=>ch.delete(`By ${u.tag}`).catch(()=>{}),5000);return;}
+        if(sc==='close'){const ch=ix.channel,tk=active.get(ch.id);if(!tk)return ix.reply({content:answer('ticket',ix,'not_a_ticket',lang),flags:1<<6});if(u.id!==tk.creatorId&&!isStaff(ix.member,ss))return ix.reply({content:answer('lock',ix,'noPerm',lang),flags:1<<6});await ix.deferReply();await saveTx(ch,tk,u.id,client,ss);await ix.editReply({content:t('ticket.closing', lang)}).catch(()=>{});active.delete(ch.id);if(db)delTicket(db,ch.id,u.id);logEvent(client,ss,g.id,'evClosed',{number:tk.number||'?',user:`<@${u.id}>`});const ex=timers.get(ch.id);if(ex){if(ex.warn)clearTimeout(ex.warn);if(ex.close)clearTimeout(ex.close);timers.delete(ch.id);}setTimeout(()=>ch.delete(`By ${u.tag}`).catch(()=>{}),5000);return;}
         if(sc==='leaderboard'){
             await ix.deferReply({flags:1<<6});
             try {
@@ -760,8 +773,8 @@ module.exports = {
         if((ix.isStringSelectMenu()&&ix.customId==='ticket_category_select')||(ix.isButton()&&ix.customId.startsWith('ticket_catbtn_'))){
             const g=ix.guild,u=ix.user,cats=getCats(ss, lang),[,btnIdx,btnVal]=ix.isButton()?/^ticket_catbtn_(\d+)_?(.*)$/s.exec(ix.customId)||[]:[],cv=ix.isButton()?(cats.find(c=>btnVal&&String(c.value)===btnVal)||cats[Number(btnIdx)])?.value:ix.values[0],/* the category by its own code: its place in the list may have changed since */cat=cats.find(c=>c.value===cv)||cats[0];
             const lim=ss?.ticketLimitPerUser||1;
-            if(countUserTix(g.id,u.id)>=lim)return ix.reply({content:t('ticket.maxT', lang, {limit: lim}), flags: 64}).catch(()=>{});
-            if(!ss?.ticketCategory)return ix.reply({content:t('ticket.notSet', lang), flags: 64}).catch(()=>{});
+            const mine=openTickets(g,u.id,db);if(mine.length>=lim)return ix.reply({content:answer('ticket',ix,mine.length===1?'haveOne':'haveMany',lang,{n:mine.length,channels:mine.slice(0,10).map(c=>`<#${c}>`).join(' ')}), flags: 64}).catch(()=>{});
+            if(!ss?.ticketCategory)return ix.reply({content:answer('clock',ix,'notReady',lang), flags: 64}).catch(()=>{});
             
             const desc = String(cat.desc || '').replace(/\s+/g, ' ').trim();
             const form = new ModalBuilder().setCustomId(`ticket_modal_create_${cat.value}`).setTitle((t('ticket.intake_title', lang, { cat: cat.label }) || `New Ticket: ${cat.label}`).substring(0, 45));
@@ -799,7 +812,7 @@ module.exports = {
                 await ix.editReply(e).catch(()=>{});
             } catch(err) {
                 console.error('[TIX MODAL]', err.message);
-                await ix.editReply({ content: t('ticket.createErr', lang) || 'Failed to create ticket.' }).catch(()=>{});
+                await ix.editReply({ content: answer('warn',ix,'createErr',lang) }).catch(()=>{});
             }
             return true;
         }
@@ -807,14 +820,14 @@ module.exports = {
         if(!ix.isButton()||!ix.customId.startsWith('ticket_'))return false;
         const p=ix.customId.split('_'),act=p[1],cid=p[2],crid=p[3],uid=ix.user.id;
         let tk=active.get(cid); if(!tk&&db){tk=loadTicket(db,cid);if(tk)active.set(cid,tk);}
-        if(tk&&ix.guildId!==tk.guildId)return ix.reply({content:t('ticket.wrong_server', lang),flags:1<<6}).catch(()=>{});
+        if(tk&&ix.guildId!==tk.guildId)return ix.reply({content:answer('warn',ix,'wrong_server',lang),flags:1<<6}).catch(()=>{});
         const isC=uid===crid, isS=isStaff(ix.member,ss);
         if(act==='aisolved'||act==='aistaff') return require('../lib/ticket-ai').onButton(ix, act, cid, crid, client, ss, lang, isC, isS);
 
         if(act==='claim'){
-            if(!isS)return ix.reply({content:t('ticket.staffOnlyClaim', lang),flags:1<<6}).catch(()=>{});
-            if(!tk)return ix.reply({content:t('ticket.data_not_found', lang),flags:1<<6}).catch(()=>{});
-            if(tk.claimedBy)return ix.reply({content:t('ticket.already', lang),flags:1<<6}).catch(()=>{});
+            if(!isS)return ix.reply({content:answer('lock',ix,'staffOnlyClaim',lang),flags:1<<6}).catch(()=>{});
+            if(!tk)return ix.reply({content:answer('warn',ix,'data_not_found',lang),flags:1<<6}).catch(()=>{});
+            if(tk.claimedBy)return ix.reply({content:answer('claimed',ix,tk.claimedBy===uid?'alreadyYou':'already',lang,{staff:`<@${tk.claimedBy}>`}),flags:1<<6}).catch(()=>{});
             await ix.deferReply({flags:1<<6}).catch(()=>{});
             tk.claimedBy=uid; tk.claimedAt=Date.now(); if(db)saveTicket(db,cid,tk); require('../lib/ticket-ai').silence(client,cid);
             try{
@@ -830,13 +843,13 @@ module.exports = {
             }catch(e){}
             await ix.channel.send(t('ticket.claimed_msg', lang, {user: uid}));
             logEvent(client, ss, ix.guildId, 'evClaimed', { number: tk?.number || '?', staff: `<@${uid}>` });
-            await ix.editReply({content:t('ticket.claimed_generic', lang)}).catch(()=>{});
+            await ix.editReply({content:answer('round_ok',ix,'claimed_generic',lang)}).catch(()=>{});
             resetACTimer(cid,client,ss);
             return true;
         }
 
         if(act==='close'){
-            if(!isC&&!isS)return ix.reply({content:t('ticket.noPerm', lang),flags:1<<6}).catch(()=>{});
+            if(!isC&&!isS)return ix.reply({content:answer('lock',ix,'noPerm',lang),flags:1<<6}).catch(()=>{});
             await ix.deferReply({flags:1<<6}).catch(()=>{});
             const e=new EmbedBuilder().setColor('#e74c3c').setTitle(t('ticket.closeQ', lang)).setDescription(t('ticket.closeD', lang));
             const r=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`ticket_confirmclose_${cid}_${crid}_${uid}`).setLabel(t('ticket.closeY', lang)).setStyle(ButtonStyle.Danger).setEmoji(icon('ok')),new ButtonBuilder().setCustomId(`ticket_cancelclose_${cid}_${crid}`).setLabel(t('ticket.closeN', lang)).setStyle(ButtonStyle.Secondary).setEmoji(icon('no')));
@@ -897,7 +910,7 @@ module.exports = {
 
         if(act==='cancelclose'){await ix.deleteReply().catch(()=>{});return true;}
 
-        if(act==='transcript'){if(!isC&&!isS)return ix.reply({content:t('ticket.noPerm', lang),flags:1<<6}).catch(()=>{});await ix.deferReply({flags:1<<6});const ch=ix.channel;if(!tk)return ix.editReply({content:t('ticket.data_not_found', lang)}).catch(()=>{});const hasHuman=[...(await ch.messages.fetch({limit:50}).catch(()=>new Map())).values()].some(m=>!m.author?.bot);if(!hasHuman)return ix.editReply({content:t('ticket.txEmpty', lang)}).catch(()=>{});const lastTx=txCooldown.get(cid)||0;if(!isS&&Date.now()-lastTx<5*60000)return ix.editReply({content:t('ticket.txRecent', lang, {min:Math.max(1,Math.round((Date.now()-lastTx)/60000))})}).catch(()=>{});if(txCooldown.size>2000)txCooldown.clear();txCooldown.set(cid,Date.now());const r=await saveTx(ch,tk,null,client,ss,'saved',uid);if(r&&r.buffer)await ix.editReply({content:t('ticket.txSaved', lang),files:isS?[{attachment:r.buffer,name:r.filename},...(r.html?[{attachment:r.html,name:r.htmlName}]:[])]:[r.html?{attachment:r.html,name:r.htmlName}:{attachment:r.buffer,name:r.filename}]}).catch(()=>{});else await ix.editReply({content:t('ticket.failed_generic', lang)}).catch(()=>{});return true;}
+        if(act==='transcript'){if(!isC&&!isS)return ix.reply({content:answer('lock',ix,'noPerm',lang),flags:1<<6}).catch(()=>{});await ix.deferReply({flags:1<<6});const ch=ix.channel;if(!tk)return ix.editReply({content:answer('warn',ix,'data_not_found',lang)}).catch(()=>{});const hasHuman=[...(await ch.messages.fetch({limit:50}).catch(()=>new Map())).values()].some(m=>!m.author?.bot);if(!hasHuman)return ix.editReply({content:t('ticket.txEmpty', lang)}).catch(()=>{});const lastTx=txCooldown.get(cid)||0;if(!isS&&Date.now()-lastTx<5*60000)return ix.editReply({content:t('ticket.txRecent', lang, {min:Math.max(1,Math.round((Date.now()-lastTx)/60000))})}).catch(()=>{});if(txCooldown.size>2000)txCooldown.clear();txCooldown.set(cid,Date.now());const r=await saveTx(ch,tk,null,client,ss,'saved',uid);if(r&&r.buffer)await ix.editReply({content:t('ticket.txSaved', lang),files:isS?[{attachment:r.buffer,name:r.filename},...(r.html?[{attachment:r.html,name:r.htmlName}]:[])]:[r.html?{attachment:r.html,name:r.htmlName}:{attachment:r.buffer,name:r.filename}]}).catch(()=>{});else await ix.editReply({content:answer('warn',ix,'txFailed',lang)}).catch(()=>{});return true;}
 
         if(act==='rate'){
             const stars = Math.min(5, Math.max(1, parseInt(p[2]) || 1));
