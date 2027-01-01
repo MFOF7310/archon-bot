@@ -125,35 +125,47 @@ function init(client, db) {
         client.on('interactionCreate', async (interaction) => {
             if (!interaction.isButton()) return;
             const claim = interaction.customId.startsWith('gw_claim_');
-            if (!claim && !interaction.customId.startsWith('gw_enter_')) return;
+            const leave = interaction.customId.startsWith('gw_leave_');
+            if (!claim && !leave && !interaction.customId.startsWith('gw_enter_')) return;
             
             try {
                 if (claim) return await Claims.press(interaction, client, db);
-                const id = interaction.customId.replace('gw_enter_', '');
+                const id = interaction.customId.replace(/^gw_(enter|leave)_/, '');
                 const gw = db.prepare('SELECT * FROM giveaways WHERE id = ?').get(id);
                 const lang = pickLang(client, gw?.guild_id || interaction.guildId, interaction);
                 const t = (k, v) => i18n.t('giveaway.' + k, lang, v);
 
+                // Only the member reads these. "Leave" sits on such a message, so its answer takes that message's place
+                const say = (kind, key, v, ...buttons) => {
+                    const content = `${icon(kind, interaction)} ${t(key, v)}`;
+                    const components = buttons.length ? [new ActionRowBuilder().addComponents(buttons)] : [];
+                    return leave ? interaction.update({ content, components }) : interaction.reply({ content, components, flags: 64 });
+                };
+
                 // also in the few seconds between the end and the draw: that entry would not count
-                if (!gw || gw.status !== 'active' || gw.end_timestamp <= Date.now() || _ending.has(id)) {
-                    return interaction.reply({ content: t('endedError'), flags: 64 });
+                if (!gw || gw.status !== 'active' || gw.end_timestamp <= Date.now() || _ending.has(id)) return await say('clock', 'endedError');
+                const when = `<t:${Math.floor(gw.end_timestamp / 1000)}:R>`;
+
+                if (leave) {
+                    const gone = db.prepare('DELETE FROM giveaway_entries WHERE giveaway_id = ? AND user_id = ?').run(id, interaction.user.id).changes;
+                    if (gone) refreshCardSoon(id, client, db);
+                    return await say('round_ok', 'gxLeft', { button: t('mockEnterBtn') });
                 }
 
                 const userEntries = db.prepare('SELECT id FROM giveaway_entries WHERE giveaway_id = ? AND user_id = ?').all(id, interaction.user.id);
                 
-                if (gw.host_id === interaction.user.id) {
-                    return interaction.reply({ content: t('cantEnter'), flags: 64 });
-                }
+                if (gw.host_id === interaction.user.id) return await say('gift', 'cantEnter');
                 if (userEntries.length > 0) {
-                    return interaction.reply({ content: t('alreadyIn'), flags: 64 });
+                    return await say('gift', 'alreadyIn', { when }, new ButtonBuilder().setCustomId(`gw_leave_${id}`).setLabel(t('gxLeaveBtn')).setStyle(ButtonStyle.Secondary));
                 }
 
                 const user = client.userDataCache?.get(`${interaction.user.id}:${gw.guild_id}`) || db.prepare('SELECT level, xp, credits FROM users WHERE id = ? AND guild_id = ?').get(interaction.user.id, gw.guild_id);
-                if (gw.min_level > 0 && require('../lib/games/progress').trueLevel(user) < gw.min_level) {   // level from XP too; someone who never wrote is level 1
-                    return interaction.reply({ content: t('needLevel').replace('{level}', gw.min_level), flags: 64 });
+                const have = require('../lib/games/progress').trueLevel(user);   // level from XP too; someone who never wrote is level 1
+                if (gw.min_level > 0 && have < gw.min_level) {
+                    return await say('messages', gw.min_level - have === 1 ? 'needLevel' : 'needLevelFar', { level: gw.min_level, have });
                 }
                 if (gw.min_credits > 0 && (!user || user.credits < gw.min_credits)) {
-                    return interaction.reply({ content: t('needCredits').replace('{credits}', gw.min_credits.toLocaleString()), flags: 64 });
+                    return await say('coins', 'needCredits', { credits: gw.min_credits.toLocaleString(), have: (user?.credits || 0).toLocaleString() });
                 }
 
                 // Add entry
@@ -166,7 +178,7 @@ function init(client, db) {
 
                 refreshCardSoon(id, client, db);
 
-                await interaction.reply({ content: t('enterOk'), flags: 64 });
+                await say('round_ok', 'enterOk', { when });
             } catch (e) {
                 console.error('[GIVEAWAY BUTTON]', e);
                 if (!interaction.replied && !interaction.deferred) {
@@ -233,7 +245,7 @@ async function buildGiveawayCard(gw, client, channel) {
         say(`-# ${[t('gxHow'), gw.boosterBonus && t('gxBoosters')].filter(Boolean).join(' ')}`);
         c.addActionRowComponents(new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId(`gw_enter_${gw.id}`).setLabel(t('mockEnterBtn')).setEmoji(require('../lib/ui/icons').icon('join')).setStyle(ButtonStyle.Success),
-            new ButtonBuilder().setCustomId(`gw_count_${gw.id}`).setLabel(t('gxEnteredN', { n: entries })).setStyle(ButtonStyle.Secondary).setDisabled(true)
+            new ButtonBuilder().setCustomId(`gw_count_${gw.id}`).setLabel(entries.toLocaleString()).setEmoji(icon('users', channel)).setStyle(ButtonStyle.Secondary).setDisabled(true)   // the number alone: "2 entered" was cut on small phones
         ));
     } else {
         // Same message once drawn: who won and what each one got

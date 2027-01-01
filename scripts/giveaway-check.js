@@ -115,7 +115,7 @@ async function press(user, message, button = 'gw_claim_G') {
     let answer = '';
     await onInteraction({
         isButton: () => true, customId: button, guildId: '1', user: { id: user }, message: { id: message },
-        reply: async (p) => { answer = p.content; }, update: async (p) => { answer = 'claimed'; world.posts.set(message, textOf(p)); },
+        reply: async (p) => { answer = textOf(p); }, update: async (p) => { answer = p.content || 'claimed'; world.posts.set(message, textOf(p)); },
     });
     return answer;
 }
@@ -251,7 +251,33 @@ function check(name, passed) {
     start({ people: [] }); await run();
     check('nobody entered: said in the channel', [...world.posts.values()].some((x) => x.includes('Nobody entered')));
     start();
-    check('entering between the end and the draw is refused', (await press('Z', 'g', 'gw_enter_G')).includes('ended'));
+    check('entering between the end and the draw is refused', (await press('Z', 'g', 'gw_enter_G')).includes('is over'));
+
+    // the Enter button, while the giveaway runs
+    db.exec('CREATE TABLE IF NOT EXISTS users (id TEXT, guild_id TEXT, level INTEGER, xp INTEGER, credits INTEGER)');
+    const open = (level = 0) => { start(); db.exec('DELETE FROM users'); db.prepare('UPDATE giveaways SET end_timestamp = ?, min_level = ?').run(Date.now() + 48 * HOUR, level); };
+    const tap = (u, what = 'enter') => press(u, 'e', `gw_${what}_G`);
+    const isIn = (u) => db.prepare('SELECT COUNT(*) n FROM giveaway_entries WHERE user_id = ?').get(u).n;
+    open();
+    check('one tap enters', (await tap('Z')).includes("You're in") && isIn('Z') === 1);
+    check('  a second tap changes nothing and offers to leave', (await tap('Z')).includes('Leave the giveaway') && isIn('Z') === 1);
+    check('  leaving takes them out, and only them', (await tap('Z', 'leave')).includes("You're out") && !isIn('Z') && isIn('A') === 1);
+    check('  pressing Leave twice is harmless', (await tap('Z', 'leave')).includes("You're out"));
+    check('  they can come back', (await tap('Z')).includes("You're in") && isIn('Z') === 1);
+    check('  the host cannot enter', (await tap('host')).includes('yours') && !isIn('host'));
+    ahead = 49 * HOUR;
+    check('  too late to leave once it is over', (await tap('Z', 'leave')).includes('is over') && isIn('Z') === 1);
+    open(2);
+    check('level too low: one level away', (await tap('Z')).includes("Almost! You need level 2, and you're level 1") && !isIn('Z'));
+    open(10);
+    check('  far away', (await tap('Z')).includes('Not yet: you need level 10'));
+    open(2); db.prepare("INSERT INTO users VALUES ('Z', '1', 1, 100, 0)").run();
+    check('  the level reached by XP is enough', (await tap('Z')).includes("You're in"));
+    for (const lang of ['fr', 'zh', 'ar', 'bm']) {
+        open(2); world.lang = lang;
+        const said = [await tap('Z'), await tap('A'), await tap('A', 'leave'), await tap('host')]; said.forEach(show);
+        check('  no missing word in ' + lang, !/\{\w+\}|giveaway\.\w|gx[A-Z]/.test(said.join()));
+    }
 
     // the setup card: how many members can enter with the level chosen, before the launch
     let s1 = await setup({ 1: 95, 2: 23, 3: 11 });
