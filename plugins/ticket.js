@@ -582,6 +582,21 @@ function onMessageActivity(message, client, s) {
 
 // The opening card once a staff member claims the ticket: the same card, a status line above the buttons, Claim turned off.
 // Works on the card's own data, so nothing the member wrote is rebuilt or lost.
+// "@Founder is on it", with their photo: written for the member who waits, in their language, and only they are pinged.
+// The rating shows from 3 ratings up (one bad mood is not a score), and nobody's rating of themselves counts
+function takenCard(ix, tk, db, lang) {
+    const staff = ix.user.id, member = tk.creatorId === staff ? null : tk.creatorId;
+    let r = null;
+    try { r = db.prepare('SELECT COUNT(*) AS n, AVG(stars) AS avg FROM ticket_ratings WHERE guild_id = ? AND staff_id = ? AND rater_id != staff_id').get(ix.guildId, staff); } catch { /* no ratings table yet */ }
+    const text = [
+        `### ${t('ticket.takenTitle', lang, { staff: `<@${staff}>` })}`,
+        member && t('ticket.takenLine', lang, { user: `<@${member}>` }),
+        r?.n >= 3 && `-# ★ ${t('ticket.takenRating', lang, { avg: r.avg.toLocaleString(lang === 'fr' ? 'fr' : 'en', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), n: r.n })}`,
+    ].filter(Boolean).join('\n');
+    const photo = (ix.member?.displayAvatarURL ? ix.member : ix.user).displayAvatarURL?.({ size: 128, extension: 'png' });
+    return { ...require('../lib/games/v2').card(null, [photo ? { thumbnail: [text, photo] } : { text }]), allowedMentions: { users: member ? [member] : [] } };
+}
+
 function claimedCard(msg, uid, lang) {
     const status = `**${t('ticket.st', lang)}** · ${t('ticket.claimed2', lang)} · <@${uid}>`;
     const walk = (c) => {
@@ -857,7 +872,7 @@ module.exports = {
                     await wm.edit(fit(wm, {embeds:[ne]})).catch(()=>{});
                 }
             }catch(e){}
-            await ix.channel.send(t('ticket.claimed_msg', lang, {user: uid}));
+            await ix.channel.send(takenCard(ix, tk, db, pickLang(client, ix.guildId, null, tk.creatorId))).catch((e) => console.error('[TICKET] claim message:', e.message));
             logEvent(client, ss, ix.guildId, 'evClaimed', { number: tk?.number || '?', staff: `<@${uid}>` });
             await ix.editReply({content:answer('round_ok',ix,'claimed_generic',lang)}).catch(()=>{});
             resetACTimer(cid,client,ss);
