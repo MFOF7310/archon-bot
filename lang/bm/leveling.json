@@ -96,8 +96,6 @@
   "preset_rose": "Rose",
   "preset_dark": "Dibi",
   "themeDefaultWelcome": "a fɔlɔ (mɔgɔ ka rôle couleur, n'o tɛ binkɛnɛ)",
-  "voice_milestone_one": "{icon} {user} ye a ka **lɛrɛ** fɔlɔ kɛ vocal la nin serveur in kan.",
-  "voice_milestone": "{icon} {user} ye **lɛrɛ {hours}** kɛ vocal la nin serveur in kan sisan.",
   "allSet": "U {n} bɛɛ labɛnnen don",
   "othersSet": "{n} wɛrɛw labɛnnen don",
   "cardLevelBig": "NIVEAU {level}",
