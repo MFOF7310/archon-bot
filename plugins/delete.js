@@ -1,345 +1,56 @@
-const { PermissionFlagsBits, EmbedBuilder, SlashCommandBuilder, Colors } = require('discord.js');
-const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
-
-// ================= BILINGUAL TRANSLATIONS =================
-const i18n = require('../lib/i18n');
-const I18N_KEYS = ["accessDeniedTitle", "accessDeniedDesc", "serverContext", "targetErased", "errorOld", "noTarget", "deletedBy", "messageId", "author", "channel", "reason", "logTitle", "bulkDelete", "bulkSuccess", "invalidCount", "provideCount", "fetching", "noMessagesFound", "userMessagesDeleted", "permCheckTitle", "permCheckField", "permServerField", "permYourRole", "permBotRole", "dmFallbackNote", "helpTitle", "usage", "examples", "ex1", "ex2", "ex3", "ex4"];
-function loadT(lang) {
-    const o = {};
-    for (const k of I18N_KEYS) o[k] = i18n.t(`delete.${k}`, lang);
-    return o;
-}
-
-// ================= PERMISSION CHECKER (PER-SERVER) =================
-async function checkDeletePermission(context, t, lang) {
-    const isSlash = !!context.isChatInputCommand;
-    const user = isSlash ? context.user : context.author;
-    const guild = context.guild;
-    const member = isSlash ? context.member : context.member;
-
-    // DM / No guild context
-    if (!guild) {
-        const noGuildEmbed = new EmbedBuilder()
-            .setColor(Colors.Gold)
-            .setAuthor({ name: t.accessDeniedTitle, iconURL: 'https://cdn.discordapp.com/emojis/1054758365089165392.webp' })
-            .setDescription(
-                `\`\`\`ansi\n\u001b[1;33m⚠️ ZONE DE COMMANDE INVALIDE\u001b[0m\n\n${t.serverContext}\n\`\`\``
-            )
-            .addFields(
-                { name: '📍 Action Required', value: `Run this command in any server channel.`, inline: false },
-                { name: '💡 Tip', value: `Use \`/help\` to see DM-compatible commands.`, inline: false }
-            )
-            .setFooter({ text: `ARCHON CG-223 • BAMAKO_223 🇲🇱` })
-            .setTimestamp();
-
-        if (isSlash) {
-            await context.reply({ embeds: [noGuildEmbed], flags: 64 }).catch(() => {});
-        } else {
-            await context.reply({ embeds: [noGuildEmbed] }).catch(() => {});
-            setTimeout(() => context.delete().catch(() => {}), 8000);
-        }
-        return { ok: false, reason: 'no_guild' };
-    }
-
-    // Check member permissions
-    const hasManageMessages = member?.permissions?.has(PermissionFlagsBits.ManageMessages);
-    const isOwner = guild.ownerId === user.id;
-    const isArchitect = user.id === process.env.OWNER_ID;
-
-    if (!hasManageMessages && !isOwner && !isArchitect) {
-        // PREMIUM FALLBACK: DM the user a beautiful embed instead of crashing or public shaming
-        const permEmbed = new EmbedBuilder()
-            .setColor(Colors.Red)
-            .setAuthor({ name: t.accessDeniedTitle, iconURL: guild.iconURL({ size: 128 }) })
-            .setTitle('🔐 Permission needed')
-            .setDescription(
-                `\`\`\`ansi\n\u001b[1;31m${t.accessDeniedDesc}\u001b[0m\n\`\`\``
-            )
-            .addFields(
-                { name: '🏛️ Server', value: `**${guild.name}**`, inline: true },
-                { name: '👤 User', value: `<@${user.id}>`, inline: true },
-                { name: '🛡️ Required', value: '`ManageMessages`', inline: true },
-                { name: em('ic_off', '❌') + ' Your Status', value: t.permYourRole, inline: false },
-                { name: '🤖 Bot Status', value: t.permBotRole, inline: false }
-            )
-            .setFooter({ text: `${t.dmFallbackNote} • ARCHON CG-223` })
-            .setTimestamp();
-
-        try {
-            // Try DM first (private, no embarrassment)
-            await user.send({ embeds: [permEmbed] });
-        } catch (dmErr) {
-            // Fallback: ephemeral reply in channel if DMs blocked
-            if (isSlash) {
-                await context.reply({ embeds: [permEmbed], flags: 64 }).catch(() => {});
-            } else {
-                const fallbackMsg = await context.channel.send({
-                    content: `<@${user.id}>`,
-                    embeds: [permEmbed],
-                    allowedMentions: { users: [user.id] }
-                }).catch(() => {});
-                setTimeout(() => fallbackMsg?.delete().catch(() => {}), 10000);
-            }
-        }
-        return { ok: false, reason: 'no_permission' };
-    }
-
-    return { ok: true, isArchitect, isOwner };
-}
-
-// ================= AUDIT LOGGER (PER-SERVER) =================
-async function logDeletion(guild, moderator, targetMsg, type, count = 1, client) {
-    try {
-        const settings = client.getServerSettings?.(guild.id);
-        const logChannelId = settings?.modLogChannel || settings?.logChannel;
-        if (!logChannelId) return;
-
-        const logChannel = await guild.channels.fetch(logChannelId).catch(() => null);
-        if (!logChannel) return;
-
-        const logEmbed = new EmbedBuilder()
-            .setColor(Colors.DarkRed)
-            .setAuthor({ name: '🗑️ MODERATION LOG', iconURL: guild.iconURL() })
-            .addFields(
-                { name: '👤 Moderator', value: `<@${moderator.id}> (${moderator.tag})`, inline: true },
-                { name: '📋 Type', value: type, inline: true },
-                { name: '🔢 Count', value: String(count), inline: true },
-                { name: '📅 Time', value: `<t:${Math.floor(Date.now() / 1000)}:F>`, inline: false }
-            )
-            .setFooter({ text: `Server: ${guild.name} • ID: ${guild.id}` })
-            .setTimestamp();
-
-        if (targetMsg) {
-            logEmbed.addFields(
-                { name: '✍️ Author', value: `<@${targetMsg.author.id}>`, inline: true },
-                { name: '📍 Channel', value: `<#${targetMsg.channel.id}>`, inline: true },
-                { name: '🆔 Message ID', value: targetMsg.id, inline: true }
-            );
-        }
-
-        await logChannel.send({ embeds: [logEmbed] }).catch(() => {});
-    } catch (e) {
-        // Silent fail — logging is best-effort
-    }
-}
+// .dlt — remove one message: reply to it, or give its ID.
+// A number or a member goes to .clear, so both commands follow the same rules (pinned messages stay, same permission for
+// everyone, one line in the sanctions history). Before, ".dlt <ID>" always answered "a number between 1 and 100".
+const M = require('../lib/mod-core');
+const { t } = require('../lib/i18n');
+const { icon } = require('../lib/ui/icons');
 
 module.exports = {
     name: 'dlt',
     aliases: ['delete', 'remove', 'erase', 'supprimer'],
-    description: '🗑️ Delete messages by amount, user, or message ID.',
+    description: 'Delete one message (reply to it), or the last ones',
     category: 'MODERATION',
     cooldown: 3000,
-    usage: '.dlt [amount/@user/messageID] or reply with .dlt',
-    examples: ['.dlt 10', '.dlt @user', '.dlt', '.clear 20'],
+    usage: '.dlt [message ID / 10 / @member], or reply to a message with .dlt',
+    examples: ['.dlt', '.dlt 10', '.dlt @member'],
 
-    // ================= SLASH COMMAND BUILDER =================
+    run: async (client, message, args, db, serverSettings) => {
+        const lang = M.langFor(client, message);
+        if (!message.guild) return message.reply({ content: t('server_only', lang) }).catch(() => {});
+        // what ARCHON answers here leaves by itself, like the message it was about
+        const say = async (content, seconds = 6) => {
+            const sent = await message.channel.send({ content, allowedMentions: { parse: [] } }).catch(() => null);
+            if (sent) setTimeout(() => Promise.resolve(sent.delete?.()).catch(() => {}), seconds * 1000);
+        };
 
-    run: async (client, message, args, db, serverSettings, usedCommand, lang) => {
-        
-        const t = loadT(lang);
+        const no = require('../lib/access').deny(message.member, 'messages', lang);
+        if (no) return say(no);
 
-        // PER-SERVER PERMISSION CHECK
-        const permCheck = await checkDeletePermission(message, t, lang);
-        if (!permCheck.ok) return; // Graceful exit — no crash, user already notified via DM/embed
+        // What is typed wins over the reply. The member is read from the text, never from message.mentions: a reply
+        // mentions its author there too, and ".dlt" on one message used to delete ten of that member's messages
+        const number = args.some((a) => /^\d{1,16}$/.test(a)), member = args.some((a) => /^<@!?\d+>$/.test(a));
+        const id = number || member ? null : args.find((a) => /^\d{17,20}$/.test(a)) || message.reference?.messageId;
+        if (!id) {
+            if (number || member) return require('./clear').run(client, message, number ? args : [...args, '10']);
+            await message.delete().catch(() => {});
+            return say(`${icon('clear', message)} ${t('delete.help', lang, { cmd: `${serverSettings?.prefix || '.'}dlt` })}`, 15);
+        }
 
+        const target = await message.channel.messages.fetch(id).catch(() => null);
+        if (!target) { await message.delete().catch(() => {}); return say(`${icon('search', message)} ${t('delete.notFound', lang)}`); }
+        try { await target.delete(); } catch (e) {
+            console.error('[DLT]', e.message);
+            return say(require('../lib/botPerms').explainError(e, message, 'clear', lang) || `${icon('warn', message)} ${t('delete.failed', lang)}`);
+        }
         await message.delete().catch(() => {});
-
-        // BULK DELETE
-        if (args[0] && /^\d+$/.test(args[0])) {
-            const amount = parseInt(args[0]);
-            if (amount < 1 || amount > 100) {
-                const errorMsg = await message.channel.send({ content: t.invalidCount });
-                return setTimeout(() => errorMsg.delete().catch(() => {}), 3000);
-            }
-            return await bulkDeleteMessages(message.channel, message.author, amount, t, lang, client);
-        }
-
-        // USER DELETE
-        if (message.mentions.users.first()) {
-            const targetUser = message.mentions.users.first();
-            const amount = parseInt(args[1]) || 10;
-            if (amount < 1 || amount > 50) {
-                const errorMsg = await message.channel.send({ content: t.invalidCount });
-                return setTimeout(() => errorMsg.delete().catch(() => {}), 3000);
-            }
-            return await deleteUserMessages(message.channel, message.author, targetUser, amount, t, lang, client);
-        }
-
-        // SINGLE MESSAGE DELETE
-        let targetMsg = null;
-        if (message.reference) {
-            targetMsg = await message.channel.messages.fetch(message.reference.messageId).catch(() => null);
-        } else if (args[0] && /^\d+$/.test(args[0])) {
-            targetMsg = await message.channel.messages.fetch(args[0]).catch(() => null);
-        }
-
-        if (targetMsg) {
-            return await deleteSingleMessage(message.channel, message.author, targetMsg, t, lang, client);
-        }
-
-        // HELP
-        return showHelp(message, lang);
+        await say(`${icon('round_ok', message)} **${t('delete.done', lang)}**`, 3);
+        await M.toModLog(message.guild, client.db, M.card({
+            look: 'clear', title: t('delete.done', lang), ctx: message,
+            lines: [
+                [M.T('l_channel', lang), `<#${message.channel.id}>`],
+                [M.T('l_from', lang), `<@${target.author.id}>`],
+                [M.T('l_moderator', lang), `<@${message.author.id}>`],
+            ],
+        }));
     },
-
-    // ================= SLASH COMMAND =================
-    execute: async (interaction, client) => {
-        const subcommand = interaction.options.getSubcommand();
-        const lang = interaction.client.detectLanguage ? interaction.client.detectLanguage('/dlt') : 'en';
-        const t = loadT(lang);
-
-        // PER-SERVER PERMISSION CHECK
-        const permCheck = await checkDeletePermission(interaction, t, lang);
-        if (!permCheck.ok) return; // Graceful exit — no crash
-
-        await interaction.deferReply({ flags: 64 });
-
-        try {
-            switch (subcommand) {
-                case 'bulk': {
-                    const amount = interaction.options.getInteger('amount');
-                    await bulkDeleteMessages(interaction.channel, interaction.user, amount, t, lang, client);
-                    await interaction.editReply({ content: `${em('ic_ok', '✅')} Bulk deleted **${amount}** messages.`, flags: 64 });
-                    break;
-                }
-                case 'user': {
-                    const target = interaction.options.getUser('target');
-                    const amount = interaction.options.getInteger('amount') || 10;
-                    await deleteUserMessages(interaction.channel, interaction.user, target, amount, t, lang, client);
-                    await interaction.editReply({ content: i18n.t('delete.userMessagesDeleted', lang, { count: amount, user: target.username }), flags: 64 });
-                    break;
-                }
-                case 'message': {
-                    const messageId = interaction.options.getString('message_id');
-                    const targetMsg = await interaction.channel.messages.fetch(messageId).catch(() => null);
-                    if (!targetMsg) {
-                        return interaction.editReply({ content: em('ic_off', '❌') + ' Message not found.', flags: 64 });
-                    }
-                    await deleteSingleMessage(interaction.channel, interaction.user, targetMsg, t, lang, client);
-                    await interaction.editReply({ content: t.targetErased, flags: 64 });
-                    break;
-                }
-            }
-        } catch (err) {
-            console.error('[DLT] Slash error:', err.message);
-            await interaction.editReply({ content: t.errorOld, flags: 64 }).catch(() => {});
-        }
-    }
 };
-
-// ================= SHARED FUNCTIONS =================
-
-async function bulkDeleteMessages(channel, moderator, amount, t, lang, client) {
-    const fetchingMsg = await channel.send({ content: t.fetching });
-
-    try {
-        const messages = await channel.messages.fetch({ limit: amount });
-        const filtered = messages.filter(m => (Date.now() - m.createdTimestamp) < 1209600000);
-
-        if (filtered.size === 0) {
-            await fetchingMsg.edit({ content: t.noMessagesFound }).catch(() => {});
-            return setTimeout(() => fetchingMsg.delete().catch(() => {}), 3000);
-        }
-
-        const deleted = await channel.bulkDelete(filtered, true);
-
-        const successMsg = await channel.send({ content: i18n.t('delete.bulkSuccess', lang, { count: deleted.size }), flags: 64 });
-        setTimeout(() => {
-            successMsg.delete().catch(() => {});
-            fetchingMsg.delete().catch(() => {});
-        }, 3000);
-
-        // Log to server mod log
-        if (client && channel.guild) {
-            await logDeletion(channel.guild, moderator, null, 'BULK DELETE', deleted.size, client);
-        }
-
-        console.log(`[DLT] ${moderator.tag} bulk deleted ${deleted.size} messages in #${channel.name} | Lang: ${lang}`);
-
-    } catch (err) {
-        console.error('[DLT] Bulk delete error:', err);
-        await fetchingMsg.edit({ content: t.errorOld }).catch(() => {});
-        setTimeout(() => fetchingMsg.delete().catch(() => {}), 3000);
-    }
-}
-
-async function deleteUserMessages(channel, moderator, targetUser, amount, t, lang, client) {
-    const fetchingMsg = await channel.send({ content: t.fetching });
-
-    try {
-        const messages = await channel.messages.fetch({ limit: 100 });
-        const userMessages = messages.filter(m => m.author.id === targetUser.id).first(amount);
-
-        if (userMessages.length === 0) {
-            await fetchingMsg.edit({ content: t.noMessagesFound }).catch(() => {});
-            return setTimeout(() => fetchingMsg.delete().catch(() => {}), 3000);
-        }
-
-        for (const msg of userMessages) {
-            await msg.delete().catch(() => {});
-        }
-
-        const successMsg = await channel.send({ content: i18n.t('delete.userMessagesDeleted', lang, { count: userMessages.length, user: targetUser.username }), flags: 64 });
-        setTimeout(() => {
-            successMsg.delete().catch(() => {});
-            fetchingMsg.delete().catch(() => {});
-        }, 3000);
-
-        if (client && channel.guild) {
-            await logDeletion(channel.guild, moderator, null, 'USER PURGE', userMessages.length, client);
-        }
-
-        console.log(`[DLT] ${moderator.tag} deleted ${userMessages.length} messages from ${targetUser.tag} | Lang: ${lang}`);
-
-    } catch (err) {
-        console.error('[DLT] User delete error:', err);
-        await fetchingMsg.edit({ content: t.errorOld }).catch(() => {});
-        setTimeout(() => fetchingMsg.delete().catch(() => {}), 3000);
-    }
-}
-
-async function deleteSingleMessage(channel, moderator, targetMsg, t, lang, client) {
-    try {
-        await targetMsg.delete();
-
-        const successMsg = await channel.send({ content: t.targetErased, flags: 64 });
-        setTimeout(() => successMsg.delete().catch(() => {}), 2000);
-
-        if (client && channel.guild) {
-            await logDeletion(channel.guild, moderator, targetMsg, 'SINGLE DELETE', 1, client);
-        }
-
-        console.log(`[DLT] ${moderator.tag} deleted message by ${targetMsg.author.tag} (ID: ${targetMsg.id}) | Lang: ${lang}`);
-
-    } catch (err) {
-        const failMsg = await channel.send({ content: t.errorOld, flags: 64 });
-        setTimeout(() => failMsg.delete().catch(() => {}), 3000);
-    }
-}
-
-function showHelp(message, lang) {
-    const t = loadT(lang);
-    const version = message.client.version || '3.0.5';
-
-    const helpEmbed = new EmbedBuilder()
-        .setColor(Colors.DarkRed)
-        .setAuthor({ name: `🗑️ ${t.helpTitle}`, iconURL: message.client.user.displayAvatarURL() })
-        .setDescription(
-            `### ${t.noTarget}\n\n` +
-            `**${t.usage}:**\n` +
-            `\`.dlt 10\` — ${t.ex1}\n` +
-            `\`.dlt @user\` — ${t.ex2}\n` +
-            `\`.dlt [messageID]\` — ${t.ex3}\n` +
-            `*${t.ex4}* \`.dlt\``
-        )
-        .addFields(
-            { name: `📌 ${t.examples}`, value: '`.dlt 10` • `.dlt @user` • `.dlt 123456789`', inline: false },
-            { name: '🛡️ Permission', value: '`ManageMessages` required per server', inline: true },
-            { name: '⚡ Slash', value: '`/dlt bulk` • `/dlt user` • `/dlt message`', inline: true }
-        )
-        .setFooter({ text: `ARCHON CG-223 • v${version} • BAMAKO_223 🇲🇱` })
-        .setTimestamp();
-
-    message.channel.send({ embeds: [helpEmbed] }).then(msg => {
-        setTimeout(() => msg.delete().catch(() => {}), 8000);
-    });
-}
