@@ -55,6 +55,7 @@
   "createErr": "**Your ticket couldn't be opened.**\nTry again in a minute. If it keeps happening, tell an admin.",
   "haveOne": "**You already have a ticket open.**\nKeep going in {channels}, or close it to open a new one.",
   "haveMany": "**You already have {n} tickets open.**\nClose one to open a new one: {channels}",
+  "opening": "**Your ticket is being opened.**\nGive it a few seconds.",
   "by": "By",
   "at": "Created",
   "cat": "Category",

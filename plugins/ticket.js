@@ -120,13 +120,23 @@ function openTickets(g, uid, db) {
     for (const [cid, tk] of active) {
         if (tk.guildId !== g.id || tk.creatorId !== uid) continue;
         if (g.channels.cache.has(cid)) { open.push(cid); continue; }
-        active.delete(cid); clearTimeout(timers.get(cid)); timers.delete(cid);
+        const tm = timers.get(cid);
+        active.delete(cid); clearTimeout(tm?.warn); clearTimeout(tm?.close); timers.delete(cid);
         if (db) delTicket(db, cid);
     }
     return open;
 }
 // The short answers of the ticket buttons: an icon, what happened, then what to do next
 const answer = (kind, where, key, lang, vars) => `${icon(kind, where)} ${t('ticket.' + key, lang, vars)}`;
+
+// The answer for a member who can't open one more ticket, or null. opening = forms sent whose channel isn't made yet
+const opening = new Map();
+function ticketsFull(ix, s, lang, db) {
+    const mine = openTickets(ix.guild, ix.user.id, db), busy = opening.get(`${ix.guildId}:${ix.user.id}`) || 0;
+    if (mine.length + busy < (Number(s?.ticketLimitPerUser) || 1)) return null;
+    if (!mine.length) return answer('clock', ix, 'opening', lang);
+    return answer('ticket', ix, mine.length === 1 ? 'haveOne' : 'haveMany', lang, { n: mine.length, channels: mine.slice(0, 10).map((c) => `<#${c}>`).join(' ') });
+}
 
 function resetACTimerAt(cid, client, s, remainingMs) { return resetACTimer(cid, client, s, remainingMs); }
 
@@ -772,8 +782,7 @@ module.exports = {
 
         if((ix.isStringSelectMenu()&&ix.customId==='ticket_category_select')||(ix.isButton()&&ix.customId.startsWith('ticket_catbtn_'))){
             const g=ix.guild,u=ix.user,cats=getCats(ss, lang),[,btnIdx,btnVal]=ix.isButton()?/^ticket_catbtn_(\d+)_?(.*)$/s.exec(ix.customId)||[]:[],cv=ix.isButton()?(cats.find(c=>btnVal&&String(c.value)===btnVal)||cats[Number(btnIdx)])?.value:ix.values[0],/* the category by its own code: its place in the list may have changed since */cat=cats.find(c=>c.value===cv)||cats[0];
-            const lim=ss?.ticketLimitPerUser||1;
-            const mine=openTickets(g,u.id,db);if(mine.length>=lim)return ix.reply({content:answer('ticket',ix,mine.length===1?'haveOne':'haveMany',lang,{n:mine.length,channels:mine.slice(0,10).map(c=>`<#${c}>`).join(' ')}), flags: 64}).catch(()=>{});
+            const full=ticketsFull(ix,ss,lang,db);if(full)return ix.reply({content:full, flags: 64}).catch(()=>{});
             if(!ss?.ticketCategory)return ix.reply({content:answer('clock',ix,'notReady',lang), flags: 64}).catch(()=>{});
             
             const desc = String(cat.desc || '').replace(/\s+/g, ' ').trim();
@@ -792,10 +801,17 @@ module.exports = {
             const issueDesc = ix.fields.getTextInputValue('issue_desc');
             const g = ix.guild, u = ix.user;
 
-            await ix.deferReply({ flags: 64 });
+            // asked again here: a form can stay open while another one is sent
+            const full = ticketsFull(ix, ss, lang, db);
+            if (full) return ix.reply({ content: full, flags: 64 }).catch(() => {});
+            const who = `${g.id}:${u.id}`;
+            opening.set(who, (opening.get(who) || 0) + 1);
+            const opened = () => { const n = (opening.get(who) || 1) - 1; if (n > 0) opening.set(who, n); else opening.delete(who); };
 
             try {
-                const tc = await createCh(g, u.id, u.username, cat, ss, client);
+                await ix.deferReply({ flags: 64 });
+                let tc;
+                try { tc = await createCh(g, u.id, u.username, cat, ss, client); } finally { opened(); }
                 const n = counters.get(g.id) || 1;
                 const td = { creatorId: u.id, creatorTag: u.tag, createdAt: Date.now(), claimedBy: null, category: `${cat.emoji} ${cat.label}`, categoryValue: cat.value, guildId: g.id, number: n, participants: [u.id], issueDesc };
                 active.set(tc.id, td); saveTicket(db, tc.id, td); schedulePanelRefresh(client, g.id);

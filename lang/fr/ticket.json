@@ -55,6 +55,7 @@
   "createErr": "**Ton ticket n'a pas pu être ouvert.**\nRéessaie dans une minute. Si ça continue, dis-le à un admin.",
   "haveOne": "**Tu as déjà un ticket ouvert.**\nContinue dans {channels}, ou ferme-le pour en ouvrir un autre.",
   "haveMany": "**Tu as déjà {n} tickets ouverts.**\nFermes-en un pour en ouvrir un autre : {channels}",
+  "opening": "**Ton ticket est en train de s'ouvrir.**\nEncore quelques secondes.",
   "by": "Par",
   "at": "Créé le",
   "cat": "Catégorie",
