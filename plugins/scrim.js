@@ -549,7 +549,7 @@ module.exports = {
     },
 
     execute: async (interaction, client) => {
-        if (!interaction.guild) return interaction.reply({ content: 'Server only.', flags: MessageFlags.Ephemeral });
+        if (!interaction.guild) return interaction.reply({ content: require('../lib/i18n').t('server_only', pickLang(client, null, interaction)), flags: MessageFlags.Ephemeral });
         const db = client.db;
         const gid = interaction.guild.id;
         const sub = interaction.options.getSubcommand();

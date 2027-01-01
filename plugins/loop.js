@@ -1,6 +1,13 @@
-const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 const em = (k, fb) => { try { return require('../config/emojis')[k] || fb; } catch { return fb; } };
 const { getQueue, ARCHON } = require('./music.js');
+const { t } = require('../lib/i18n');
+const { pickLang } = require('../lib/pick-lang');
+const mention = require('../lib/mentions');
+const v2 = require('../lib/games/v2');
+
+const quiet = (client, lang) => t('music.not_playing', lang, { cmd_play: mention(client, 'music', 'play') });
+const state = (q, lang) => t(q.loop ? 'music.loop_on' : 'music.loop_off', lang, { emoji: em('mc_loop', '🔁') });
 
 module.exports = {
     name: 'loop',
@@ -13,19 +20,16 @@ module.exports = {
         .setDescription('🔁 Toggle loop mode for the current track'),
 
     run: async (client, message) => {
-        const q = getQueue(message.guild?.id);
-        if (!q) return message.reply(em('ic_off', em('ic_off', '❌')) + ' Nothing is playing!').catch(() => {});
+        const q = getQueue(message.guild?.id), lang = pickLang(client, message.guild?.id, message);
+        if (!q) return message.reply(quiet(client, lang)).catch(() => {});
         q.loop = !q.loop;
-        await message.reply(`🔁 Loop ${q.loop ? 'enabled' : 'disabled'}`).catch(() => {});
+        await message.reply(state(q, lang)).catch(() => {});
     },
 
     execute: async (interaction) => {
-        const q = getQueue(interaction.guild?.id);
-        if (!q) return interaction.reply({ content: em('ic_off', em('ic_off', '❌')) + ' Nothing is playing!', flags: 64 });
-        q.loop = !q.loop;
-        if (q.loop && q.currentTrack) q.tracks.unshift({...q.currentTrack});
-        const embed = new EmbedBuilder().setColor(q.loop ? ARCHON.green : ARCHON.orange)
-            .setDescription(`\`\`\`ansi\n\u001b[1;${q.loop ? '32' : '33'}m▸ LOOP ${q.loop ? 'ENABLED' : 'DISABLED'}\u001b[0m\n\`\`\``);
-        await interaction.reply({ embeds: [embed] });
-    }
+        const q = getQueue(interaction.guild?.id), lang = pickLang(interaction.client, interaction.guildId, interaction);
+        if (!q) return interaction.reply({ content: quiet(interaction.client, lang), flags: 64 });
+        q.loop = !q.loop;   // the player replays the track by itself (plugins/music.js): adding it to the queue too played it twice
+        await interaction.reply(v2.card(q.loop ? ARCHON.green : ARCHON.orange, [{ text: state(q, lang) }]));
+    },
 };

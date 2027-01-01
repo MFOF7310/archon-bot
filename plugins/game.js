@@ -1,7 +1,6 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, ComponentType } = require('discord.js');
 const { iconObj } = require('../lib/ui/icons');
 const { icon } = require('../lib/ui/icons');
-const { resolveEmoji } = require('../lib/emoji-resolver');
 const { t } = require('../lib/i18n');
 const EMOJIS = require('../config/emojis');
 const v2 = require('../lib/games/v2');
@@ -132,10 +131,14 @@ function updateGameStats(db, client, userId, guildId, won, winnings, xpGain, ctx
     }
 }
 
+const poor = (lang, have) => t('game.insufficientCredits', lang, { have: `**${Number(have || 0).toLocaleString()}** ${EMOJIS.coins || '🪙'}` });
+// A bet outside the limits, in words; null when it is fine
+const badBet = (bet, lang) => (bet < 10 ? t('game.betLow', lang) : bet > 10000 ? t('game.betHigh', lang) : null);
+
 // The "not enough credits" card (private), with the real balance
 function noFunds(lang, client, userId, guildId) {
     const bal = client.liveCredits ? client.liveCredits(userId, guildId) : 0;
-    const c = v2.card(0xE24B4A, [{ text: `${t('game.insufficientCredits', lang)} **${Number(bal).toLocaleString()}** ${EMOJIS.coins || '🪙'}` }]);
+    const c = v2.card(0xE24B4A, [{ text: poor(lang, bal) }]);
     c.flags = 64 | 32768;
     return c;
 }
@@ -191,7 +194,7 @@ async function playSlots(ctx, client, db, lang, guildId, userId, bet) {
     let userData = client.getUserData ? client.getUserData(userId, guildId) : db.prepare("SELECT * FROM users WHERE id = ? AND guild_id = ?").get(userId, guildId);
     if (!userData) userData = { credits: 0 };
     if (userData.credits < bet) {
-        const card = v2.card(0xff4757, [{ text: `${t('game.insufficientCredits', lang)} **${userData.credits.toLocaleString()} 🪙**` }]);
+        const card = v2.card(0xff4757, [{ text: poor(lang, userData.credits) }]);
         card.flags = 64 | 32768;
         return ctx.reply(card);
     }
@@ -241,7 +244,7 @@ async function playTicTacToe(ctx, client, db, lang, guildId, userId, bet, oppone
 
     let userData = client.getUserData ? client.getUserData(userId, guildId) : db.prepare("SELECT * FROM users WHERE id = ? AND guild_id = ?").get(userId, guildId);
     if (!userData) userData = { credits: 0 };
-    if (userData.credits < bet) return ctx.reply(errCard(`${t('game.insufficientCredits', lang)} **${userData.credits.toLocaleString()} ${EMOJIS.coins}**`));
+    if (userData.credits < bet) return ctx.reply(errCard(poor(lang, userData.credits)));
     // Both players stake the same amount, taken only when the challenge is accepted. The old code took the
     // challenger's bet at once and never gave it back on a decline, a timeout or a draw; and an opponent who won
     // received twice a bet they never paid.
@@ -276,7 +279,7 @@ async function playTicTacToe(ctx, client, db, lang, guildId, userId, bet, oppone
 
         if (response.customId === 'ttt_decline') {
             return sent.edit(v2.card(0x95a5a6, [
-                { text: `## ${resolveEmoji('error', ctx)} ${t('game.challengeDeclined', lang)}` },
+                { text: t('game.challengeDeclined', lang, { user: `<@${opponent.id}>` }) },
                 { rule: true },
                 { text: tttFooter() },
             ])).catch(() => {});
@@ -288,8 +291,7 @@ async function playTicTacToe(ctx, client, db, lang, guildId, userId, bet, oppone
         if (!mePaid) {
             if (oppPaid) client.changeUser?.(opponent.id, guildId, { add: { credits: bet } }, opponent.username);
             return sent.edit(v2.card(0x95a5a6, [
-                { text: `## ${resolveEmoji('error', ctx)} ${t('game.insufficientCredits', lang)}` },
-                { text: `-# ${oppPaid ? ctx.user.username : opponent.username}` },
+                { text: t('game.otherPoor', lang, { user: `<@${oppPaid ? userId : opponent.id}>` }) },
             ])).catch(() => {});
         }
         gameStarted = true;
@@ -391,7 +393,7 @@ async function playTicTacToe(ctx, client, db, lang, guildId, userId, bet, oppone
                 client.changeUser?.(userId, guildId, { add: { credits: bet } }, ctx.user.username);
                 client.changeUser?.(opponent.id, guildId, { add: { credits: bet } }, opponent.username);
                 await sent.edit(v2.card(0x95a5a6, [
-                    { text: `## ${resolveEmoji('error', ctx)} ${t('game.timeout', lang)}` },
+                    { text: t('game.timeout', lang, { user: `<@${currentPlayer}>` }) },
                     { rule: true },
                     { text: tttFooter() },
                     ...makeRows(true).map(r => ({ row: r })),
@@ -402,7 +404,7 @@ async function playTicTacToe(ctx, client, db, lang, guildId, userId, bet, oppone
     } catch (e) {
         if (!gameStarted) {
             await sent.edit(v2.card(0x95a5a6, [
-                { text: `## ${resolveEmoji('error', ctx)} ${t('game.challengeDeclined', lang)}` },
+                { text: t('game.noAnswer', lang, { user: `<@${opponent.id}>` }) },   // it used to say "declined"
                 { rule: true },
                 { text: tttFooter() },
             ])).catch(() => {});
@@ -417,7 +419,7 @@ async function playBlackjack(ctx, client, db, lang, guildId, userId, bet) {
     let userData = client.getUserData ? client.getUserData(userId, guildId) : db.prepare("SELECT * FROM users WHERE id = ? AND guild_id = ?").get(userId, guildId);
     if (!userData) userData = { credits: 0 };
     if (userData.credits < bet) {
-        const card = v2.card(0xff4757, [{ text: `${t('game.insufficientCredits', lang)} **${userData.credits.toLocaleString()} ${EMOJIS.coins}**` }]);
+        const card = v2.card(0xff4757, [{ text: poor(lang, userData.credits) }]);
         card.flags = 64 | 32768;
         return ctx.reply(card);
     }
@@ -560,8 +562,7 @@ async function executeSlashCommand(interaction, client) {
     }
 
     const bet = interaction.options.getInteger('bet') || 100;
-    if (bet < 10) return interaction.reply({ content: t('game.invalidBet', lang) + '\n*' + t('game.minBet', lang) + '*', flags: 64 });
-    if (bet > 10000) return interaction.reply({ content: t('game.invalidBet', lang) + '\n*' + t('game.maxBet', lang) + '*', flags: 64 });
+    if (badBet(bet, lang)) return interaction.reply({ content: badBet(bet, lang), flags: 64 });
 
     if (sub === 'codm') return playCODM(ctx, client, db, lang, guildId, userId, bet);
     if (sub === 'slots') return playSlots(ctx, client, db, lang, guildId, userId, bet);
@@ -591,8 +592,7 @@ async function run(client, message, args, db, serverSettings, usedCommand, lang)
 
     if (directGame) {
         const bet = parseInt(args[0]) || 100;
-        if (bet < 10) return message.reply(`${t('game.invalidBet', lang)}\n*${t('game.minBet', lang)}*`).catch(() => {});
-        if (bet > 10000) return message.reply(`${t('game.invalidBet', lang)}\n*${t('game.maxBet', lang)}*`).catch(() => {});
+        if (badBet(bet, lang)) return message.reply(badBet(bet, lang)).catch(() => {});
         if (directGame === 'codm') return playCODM(ctx, client, db, lang, guildId, userId, bet);
         if (directGame === 'slots') return playSlots(ctx, client, db, lang, guildId, userId, bet);
         if (directGame === 'tictactoe') {
