@@ -257,11 +257,50 @@ async function aboutCard(client, lang, where) {
 }
 
 // ─── Invite: three steps ───
+// The steps are about the other server, so they never change. What changes is the server it is shown in: fully set up and
+// active, it becomes the proof. Not set up, the public card says nothing; an admin is told in private (setupNote).
+const DAY = 86400000;
+function essentials(client, guild) {   // the same list as /setup; null outside a server ARCHON is in
+    if (!guild || !client.guilds.cache.has(guild.id)) return null;
+    try { return require('../lib/setup-checklist').compute(client, guild).items.filter((i) => i.level === 'core'); } catch (e) { console.error('[BOT] checklist:', e.message); return null; }
+}
+
+function proofLine(client, lang, guild) {
+    const core = essentials(client, guild);
+    if (!core?.length || core.some((i) => !i.done)) return null;
+    const s = BotStats.getOrCreateBotStats(client.db, guild.id), n = (s.commands_served || 0) + (s.slash_commands_served || 0);
+    const days = Math.floor((Date.now() / 1000 - Number(s.join_date || Infinity)) * 1000 / DAY);
+    if (!(days >= 30) || n < 100) return null;   // "2 days here, 6 commands" would convince nobody
+    const [x, unit] = days >= 730 ? [Math.floor(days / 365), 'year'] : [Math.max(1, Math.floor(days / 30.44)), 'month'];
+    const time = new Intl.NumberFormat(locale(lang), { style: 'unit', unit, unitDisplay: 'long' }).format(x);
+    const name = String(guild.name || '').replace(/[*_`~|\\<>#[\]]/g, '').trim();
+    return `${icon('round_ok', guild)} **${tr(lang)('proof', { server: name })}**\n-# ${tr(lang)('proof_numbers', { time, n: num(n, lang) })}`;
+}
+
+// For an admin of a server whose essentials aren't finished: what is left. Once a week at most for each person
+function setupNote(client, lang, interaction) {
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) return null;
+    const core = essentials(client, interaction.guild), left = core?.filter((i) => !i.done);
+    if (!left?.length) return null;
+    const key = `invite_note:${interaction.guild.id}:${interaction.user.id}`, db = client.db;
+    try {
+        db.prepare('CREATE TABLE IF NOT EXISTS bot_meta (key TEXT PRIMARY KEY, value TEXT)').run();
+        if (Date.now() - Number(db.prepare('SELECT value FROM bot_meta WHERE key = ?').get(key)?.value || 0) < 7 * DAY) return null;
+        db.prepare('INSERT OR REPLACE INTO bot_meta (key, value) VALUES (?, ?)').run(key, String(Date.now()));
+    } catch (e) { console.error('[BOT] setup note:', e.message); return null; }
+    const names = left.map((i) => i.key === 'botRole' ? tr(lang)('note_role') : t(`setup.check.item_${i.key}`, lang));
+    return `${icon('tool', interaction)} **${tr(lang)('note_title', { done: core.length - left.length, total: core.length })}**\n`
+        + tr(lang)('note_left', { list: names.join(' · '), setup: mention(client, 'setup') });
+}
+
 function inviteCard(client, lang, guild, where) {
     const _ = tr(lang);
+    let proof = null;
+    try { proof = proofLine(client, lang, guild); } catch (e) { console.error('[BOT] invite:', e.message); }
     return v2.card(null, [
         { thumbnail: [`## ${_('invite_title')}\n${_('invite_desc')}`, face(client, 128)] },
         { rule: true },
+        ...(proof ? [{ text: proof }, { rule: true }] : []),
         { text: `${_('invite_steps', { setup: '`/setup`' })}\n-# ${_('invite_perms')}` },
         row(linkBtn(_('btn_add'), inviteUrl(client, guild ? 'bot' : 'dm'), 'robot', where), linkBtn(_('btn_help'), SUPPORT_URL, 'info', where)),
     ]);
@@ -363,6 +402,8 @@ module.exports = {
         const card = await build(sub, client, slashLang(interaction), client.db, interaction.guild, interaction);
         try { await (slow ? interaction.editReply(card) : interaction.reply(card)); } catch (e) { return console.error('[BOT]', sub, e.message); }
         if (sub === 'alive' && interaction.user.id === process.env.OWNER_ID) await interaction.followUp({ content: machine(client), flags: 64 }).catch(() => {});
+        const note = sub === 'invite' ? setupNote(client, slashLang(interaction), interaction) : null;
+        if (note) await interaction.followUp({ content: note, flags: 64 }).catch(() => {});
     },
 
     handleButton,
