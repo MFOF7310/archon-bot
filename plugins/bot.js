@@ -129,8 +129,11 @@ async function health(client, db) {
 async function aliveCard(client, lang, db, where) {
     const _ = tr(lang), h = await health(client, db), s = h.tiers;
     const line = (tier, name, word) => `${dot(tier, where)} **${name}** · ${word}`;
+    const fresh = process.uptime() < 600, state = worst(Object.values(s));
+    // Right after a restart the Discord link isn't measured yet: don't say everything works before it is
+    const waiting = fresh && state === 'ok' && s.link === 'wait';
     return v2.card(null, [
-        { text: `## ${_('alive_' + worst(Object.values(s)))}\n${process.uptime() < 600 ? _('alive_fresh') : _('alive_since', { time: uptime(process.uptime(), lang) })}` },
+        { text: `## ${_('alive_' + (waiting ? 'wait' : state))}\n${waiting ? _('alive_soon') : fresh ? _('alive_fresh') : _('alive_since', { time: uptime(process.uptime(), lang) })}` },
         { rule: true },
         { text: [
             line(s.link, 'Discord', _('link_' + s.link)),
