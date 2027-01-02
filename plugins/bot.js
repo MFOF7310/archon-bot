@@ -166,7 +166,7 @@ async function statsCard(client, lang, db, where) {
     return withBanner(where, 'archon-stats', () => require('../lib/bot-banner').stats({ icon: face(client), cells }), cells.map((x) => x.join(' ')).join(', '),
         `## ARCHON\n${cells.map(([v, k]) => `**${v}** ${k}`).join(' · ')}`, [
             ...(facts.length ? [{ text: facts.join('\n') }] : []),
-            row(linkBtn(_('btn_add'), inviteUrl(client), 'bot', where), linkBtn(_('btn_dashboard'), DASHBOARD_URL, 'dashboard', where)),
+            row(linkBtn(_('btn_add'), inviteUrl(client), 'robot', where), linkBtn(_('btn_dashboard'), DASHBOARD_URL, 'dashboard', where)),
         ]);
 }
 
@@ -252,7 +252,7 @@ async function aboutCard(client, lang, where) {
             { rule: true },
             { text: [['automod', 'about_safe'], ['ticket', 'about_tools'], ['games', 'about_fun'], ['broadcast', 'about_live'], ['brain', 'about_ai'], ['language', 'about_langs']]
                 .map(([k, key]) => `${icon(k, where)} ${_(key)}`).join('\n') },
-            row(linkBtn(_('btn_add'), inviteUrl(client), 'bot', where), linkBtn(_('btn_dashboard'), DASHBOARD_URL, 'dashboard', where), linkBtn(_('btn_vote'), voteUrl(client), 'votes', where)),
+            row(linkBtn(_('btn_add'), inviteUrl(client), 'robot', where), linkBtn(_('btn_dashboard'), DASHBOARD_URL, 'dashboard', where), linkBtn(_('btn_vote'), voteUrl(client), 'votes', where)),
         ]);
 }
 
@@ -263,7 +263,7 @@ function inviteCard(client, lang, guild, where) {
         { thumbnail: [`## ${_('invite_title')}\n${_('invite_desc')}`, face(client, 128)] },
         { rule: true },
         { text: `${_('invite_steps', { setup: '`/setup`' })}\n-# ${_('invite_perms')}` },
-        row(linkBtn(_('btn_add'), inviteUrl(client, guild ? 'bot' : 'dm'), 'bot', where), linkBtn(_('btn_help'), SUPPORT_URL, 'info', where)),
+        row(linkBtn(_('btn_add'), inviteUrl(client, guild ? 'bot' : 'dm'), 'robot', where), linkBtn(_('btn_help'), SUPPORT_URL, 'info', where)),
     ]);
 }
 
