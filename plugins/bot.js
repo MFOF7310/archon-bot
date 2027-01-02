@@ -213,13 +213,19 @@ function lastDays(db, gid, tz, now) {
     return { from, days };
 }
 
+// The last seven days and how they compare with the seven before. /dashboard shows the same numbers
+function weekNumbers(client, db, gid, tz, now = Date.now()) {
+    const { from, days } = lastDays(db, gid, tz, now);
+    const week = weekUsage(client, db, gid, from, now + 1);
+    const before = weekUsage(client, db, gid, from - 7 * 86400000, now - 7 * 86400000).total;   // the same hours, one week earlier
+    return { week, days, pct: before >= 10 ? Math.round((week.total - before) / before * 100) : null };   // +900 % after two commands says nothing
+}
+
 async function activityCard(client, lang, db, guild, where) {
     const _ = tr(lang);
     if (!guild) return v2.card(null, [{ text: `${icon('home', where)} ${_('activity_dm')}` }]);
-    const now = Date.now(), ss = client.getServerSettings?.(guild.id) || {};
-    const { from, days } = lastDays(db, guild.id, ss.timezone, now);
-    const week = weekUsage(client, db, guild.id, from, now + 1);
-    const before = weekUsage(client, db, guild.id, from - 7 * 86400000, now - 7 * 86400000).total;   // the same hours, one week earlier
+    const ss = client.getServerSettings?.(guild.id) || {};
+    const { week, days, pct } = weekNumbers(client, db, guild.id, ss.timezone);
     const s = BotStats.getOrCreateBotStats(db, guild.id);
     const all = (s.commands_served || 0) + (s.slash_commands_served || 0);
     const since = s.join_date ? { text: `-# ${_('act_since', { n: num(all, lang), when: `<t:${s.join_date}:R>` })}` } : null;
@@ -229,7 +235,6 @@ async function activityCard(client, lang, db, guild, where) {
         { text: `### ${_('act_quiet')}\n${_('act_quiet_tip', { help: mention(client, 'help') })}` }, ...(since ? [since] : []), insights,
     ]);
 
-    const pct = before >= 10 ? Math.round((week.total - before) / before * 100) : null;   // +900 % after two commands says nothing
     const trend = pct == null ? '' : `\n${_(pct > 0 ? 'act_more' : pct < 0 ? 'act_less' : 'act_same', { n: num(Math.abs(pct), lang) })}`;
     const slash = (k) => client.application?.commands?.cache?.find?.((c) => c.name === k) ? mention(client, k) : `\`${ss.prefix || process.env.PREFIX || '.'}${k}\``;
     const weekday = new Intl.DateTimeFormat(locale(lang), { weekday: 'short', timeZone: 'UTC' });
@@ -373,6 +378,7 @@ for (const [name, d] of Object.entries(SUB_DESC)) {
 }
 
 module.exports = {
+    _week: weekNumbers,
     name: 'bot',
     userApp: true,   // DMs too: /bot invite to share ARCHON in a conversation (lib/slash-payload.js)
     aliases: Object.values(SUB_ALIASES).flat(),
